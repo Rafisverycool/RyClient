@@ -242,6 +242,8 @@ public abstract class ModConfigSections {
         public int nuke = 0;
         /** Nuker on: walk to more trees when nothing is in reach (off: stand still). */
         public boolean nukeMove = false;
+        /** No rotate nuker: most the fake aim may turn in one tick, in degrees (0 = no limit). */
+        public int nukeTurn = 55;
         public int trees = 0;
         public List<String> blocks = new ArrayList<>();
         public int order = 1;
@@ -439,6 +441,8 @@ public abstract class ModConfigSections {
         public int nuke = 0;
         /** Nuker on: walk/teleport to more blocks when nothing is in reach (off: stand still). */
         public boolean nukeMove = false;
+        /** No rotate nuker: most the fake aim may turn in one tick, in degrees (0 = no limit). */
+        public int nukeTurn = 55;
         public boolean qolAutoMine = false;
         public List<String> qolBlocks = new ArrayList<>();
         public int qolPreset = 5;

@@ -47,8 +47,6 @@ public final class Nuker {
 
     /** Give up on a non-instamine block after this many ticks of swinging. */
     private static final int GIVE_UP = 60;
-    /** Server aim turn limit per tick in No rotate mode. */
-    private static final float MAX_TURN = 55.0F;
 
     private static long tick;
     /** Blocks hit recently: not picked again until this tick. */
@@ -86,6 +84,13 @@ public final class Nuker {
     /** SilentAim is wanted only while the nuker is actually aiming at something. */
     public static boolean silent() {
         return mode() == NO_ROTATE && (aiming != null || breaking != null);
+    }
+
+    /** Server aim turn limit per tick in No rotate mode, from the slider (0 = no limit). */
+    private static float maxTurn() {
+        ModConfig c = ModConfig.get();
+        int v = Forager.running() ? c.forage.nukeTurn : c.mining.nukeTurn;
+        return v <= 0 ? 180.0F : v;
     }
 
     public static int mined() {
@@ -262,15 +267,16 @@ public final class Nuker {
         return best == null ? null : new Target(best, bestScore);
     }
 
-    /** No rotate: move the server aim toward the block, at most MAX_TURN per tick. */
+    /** No rotate: move the server aim toward the block, at most the "Max turn per tick" slider per tick. */
     private static void turnTo(ClientLevel level, LocalPlayer p, BlockPos pos) {
         Vec3 eye = p.getEyePosition();
         Vec3 v = visiblePoint(level, p, eye, pos);
         float[] a = angles(eye, v == null ? Vec3.atCenterOf(pos) : v);
         float y0 = SilentAim.yaw(p);
         float p0 = SilentAim.pitch(p);
-        float dy = Mth.clamp(Mth.wrapDegrees(a[0] - y0), -MAX_TURN, MAX_TURN);
-        float dp = Mth.clamp(a[1] - p0, -MAX_TURN, MAX_TURN);
+        float max = maxTurn();
+        float dy = Mth.clamp(Mth.wrapDegrees(a[0] - y0), -max, max);
+        float dp = Mth.clamp(a[1] - p0, -max, max);
         SilentAim.look(p, y0 + dy, p0 + dp);
         aimed = true;
     }

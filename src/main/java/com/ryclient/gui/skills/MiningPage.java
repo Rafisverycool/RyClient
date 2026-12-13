@@ -289,6 +289,21 @@ public final class MiningPage {
             var4.nuke = k;
             SkillsScreen.save();
         });
+        if (var4.nuke == 1) {
+            var2 = s.slider(
+                var1,
+                "mNukeTurn",
+                "Max turn per tick",
+                "How far the fake server aim may turn in one tick. 0 = no limit (instant snaps). Higher = faster on blocks spread around you, but riskier: real players can't flick 150° every tick. Lower = safer and barely slower, since blocks next to each other are usually only 5-20° apart.",
+                var2,
+                () -> var4.nukeTurn,
+                v -> var4.nukeTurn = (int) v,
+                0.0,
+                180.0,
+                1.0,
+                new SkillsScreen.Unit(1.0, "°", 0)
+            );
+        }
         if (var4.nuke == 2) {
             var2 = s.toggleRow(
                 var1,
