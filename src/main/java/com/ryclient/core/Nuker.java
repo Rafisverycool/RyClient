@@ -83,8 +83,11 @@ public final class Nuker {
 
     /** SilentAim is wanted only while the nuker is actually aiming at something. */
     public static boolean silent() {
-        return mode() == NO_ROTATE && (aiming != null || breaking != null);
+        return mode() == NO_ROTATE && (aiming != null || breaking != null || warpSilent);
     }
+
+    /** Set by the mining travel while it etherwarps: with No rotate on, the warp is aimed server-side only too. */
+    public static boolean warpSilent;
 
     /** Server aim turn limit per tick in No rotate mode, from the slider (0 = no limit). */
     private static float maxTurn() {
@@ -160,7 +163,7 @@ public final class Nuker {
         if (t == null) {
             aiming = null;
             dropAim();
-            if (move && mode != NO_ROTATE) {
+            if (move) {
                 status = "";
                 return false;
             }

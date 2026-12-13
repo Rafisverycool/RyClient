@@ -304,12 +304,12 @@ public final class MiningPage {
                 new SkillsScreen.Unit(1.0, "°", 0)
             );
         }
-        if (var4.nuke == 2) {
+        if (var4.nuke != 0) {
             var2 = s.toggleRow(
                 var1,
                 "mNukeMove",
                 "Move while nuking",
-                "Off: you stand still and it only breaks the blocks around you. On: when nothing is left in reach, the macro walks or teleports to more blocks as usual (with your real rotation), then stops and nukes again. It never moves and breaks at the same time.",
+                "Off: you stand still and it only breaks the blocks around you. On: when nothing is left in reach, it goes to the next vein (Movement section). With No rotate the etherwarp is aimed server-side only too; walking always uses your real rotation. It never moves and breaks at the same time.",
                 var2,
                 var4.nukeMove,
                 () -> {

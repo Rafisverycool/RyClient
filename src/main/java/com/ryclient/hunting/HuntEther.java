@@ -588,6 +588,11 @@ public final class HuntEther {
     }
 
     static boolean crosshairOn(Minecraft client, LocalPlayer player, BlockPos block) {
+        if (SilentAim.using()) {
+            // aimed server-side only (No rotate): check the angle the server has, not the real crosshair
+            Vec3 eye = player.isShiftKeyDown() ? player.getEyePosition() : player.position().add(0.0, EtherRay.eyeHeight(client), 0.0);
+            return block.equals(EtherRay.cast(client.level, player, eye, SilentAim.yaw(player), SilentAim.pitch(player), range()));
+        }
         if (client.hitResult instanceof BlockHitResult hit && hit.getType() == Type.BLOCK && !hit.getBlockPos().equals(block)) {
             return false;
         } else {

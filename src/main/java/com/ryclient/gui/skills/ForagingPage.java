@@ -521,7 +521,7 @@ public final class ForagingPage {
                 new SkillsScreen.Unit(1.0, "°", 0)
             );
         }
-        if (var3.nuke == 2) {
+        if (var3.nuke != 0) {
             var2 = s.toggleRow(
                 var1,
                 "foNukeMove",

@@ -76,6 +76,7 @@ public final class VeinTravel {
         etherFailed = false;
         digging = null;
         middle = null;
+        com.ryclient.core.Nuker.warpSilent = false;
     }
 
     static void stop(Minecraft mc) {
@@ -184,12 +185,15 @@ public final class VeinTravel {
             case ETHER -> {
                 // our own warp: tell the failsafe so it doesn't count it as being teleported by staff
                 com.ryclient.core.Failsafes.expectMove(3000L);
+                // No rotate on: the warp is aimed server-side only; otherwise a normal camera turn
+                com.ryclient.core.Nuker.warpSilent = com.ryclient.core.Nuker.mode() == com.ryclient.core.Nuker.NO_ROTATE;
                 HuntEther.Result r = HuntEther.tick(mc, p, HuntWarps.etherSlot(p));
                 if (r == HuntEther.Result.GOING && ticks < 140) {
                     Miner.status = "Etherwarping to the next vein";
                     return Walker.Status.WALKING;
                 }
                 HuntEther.end(mc);
+                com.ryclient.core.Nuker.warpSilent = false;
                 if (r == HuntEther.Result.DONE) {
                     // landed next to the vein: now into its middle
                     how = How.MIDDLE;

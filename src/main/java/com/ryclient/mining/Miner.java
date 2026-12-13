@@ -465,9 +465,11 @@ public final class Miner {
             mc.options.keyAttack.setDown(false);
             InstaSnake.walk(mc, p, false);
             RowStrafe.stop(mc);
+            VeinTravel.stop(mc);
             Walker.halt();
             Rotator.settle();
             target = null;
+            walkTarget = null;
             phase = Miner.Phase.PICK;
         }
         if (nuking) {
