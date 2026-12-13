@@ -36,6 +36,13 @@ public final class VeinTravel {
     static BlockPos middle;
 
     /** Travel that mustn't be cut short just because some block came into reach. */
+    /** Mid-warp, or landed less than 5 ticks ago. */
+    static boolean warping() {
+        return how == How.ETHER || Miner.tickNo - landedTick < 5;
+    }
+
+    private static long landedTick = -100;
+
     static boolean busy() {
         return how == How.ETHER || how == How.MIDDLE;
     }
@@ -197,6 +204,7 @@ public final class VeinTravel {
                 HuntEther.end(mc);
                 com.ryclient.core.Nuker.warpSilent = false;
                 HuntEther.snap = false;
+                landedTick = Miner.tickNo;
                 if (r == HuntEther.Result.DONE) {
                     // landed next to the vein: now into its middle
                     how = How.MIDDLE;

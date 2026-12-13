@@ -68,6 +68,7 @@ public final class Miner {
     static List<Block> customList = List.of();
     static IntPredicate allow = var0 -> true;
     private static boolean nuking;
+    private static boolean nukerOff;
     static BlockPos anchor;
     static double anchorR;
     static boolean stayPut;
@@ -449,11 +450,16 @@ public final class Miner {
 
     /** Nuker on: it breaks what's in reach and the macro does nothing else that tick (see core.Nuker). */
     private static boolean nukeTick(Minecraft mc, LocalPlayer p, ModConfig.Mining c) {
-        if (VeinTravel.how == VeinTravel.How.ETHER && Nuker.on()) {
-            // a warp has started: finish it before nuking again (no re-planning every tick)
+        if (Nuker.on() && VeinTravel.warping()) {
+            // warping: the nuker is fully off (nothing queued, no fake aim) until a moment after landing
+            if (!nukerOff) {
+                Nuker.stop(mc);
+                nukerOff = true;
+            }
             nuking = false;
             return false;
         }
+        nukerOff = false;
         boolean wasOn = nuking;
         nuking = Nuker.tick(
             mc,
