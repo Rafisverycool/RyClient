@@ -413,6 +413,8 @@ public abstract class ModConfigSections {
         public boolean autoMsb = true;
         public boolean walk = true;
         public boolean moveCloser = false;
+        /** Ways to reach the next vein: 0 walk, 1 walk + etherwarp, 2 walk + mine through, 3 all three. */
+        public int travel = 3;
         public double closerRadius = 4.5;
         public boolean chasePriority = true;
         public boolean sneak = false;

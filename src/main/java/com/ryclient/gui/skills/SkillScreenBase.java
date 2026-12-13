@@ -58,7 +58,7 @@ public abstract class SkillScreenBase extends BrowserScreen {
     static final String[] ROT_SECTIONS = new String[]{"Speed", "Feel", "Self-learning", "Blatant", "Walking", "Etherwarp travel"};
     static final String[] ROT_FEATURES = new String[]{null, "rFeel", "rLearnF", "rBlat", "rWalk", "rEther"};
     static final String[] MINE_SECTIONS = new String[]{
-        "Overview", "Mithril", "Custom blocks", "Commissions", "Routes", "Tick gliding", "Rotations", "Walking", "Mining QoL"
+        "Overview", "Mithril", "Custom blocks", "Commissions", "Routes", "Tick gliding", "Rotations", "Movement", "Mining QoL"
     };
     static final String[] MINE_FEATURES = new String[]{null, "mBlocks", "mCustom", "mComm", "mRoute", "mGlide", "mRot", "mWalk", "mQol"};
     static final String[] FORAGE_SECTIONS = new String[]{"Overview", "Custom route", "Trees", "Selected trees", "Throw axe", "Moving", "Stopping"};

@@ -289,12 +289,12 @@ public final class MiningPage {
             var4.nuke = k;
             SkillsScreen.save();
         });
-        if (var4.nuke != 0) {
+        if (var4.nuke == 1) {
             var2 = s.slider(
                 var1,
                 "mNukeTurn",
-                "Max turn per tick (No rotate only)",
-                "Only used in No rotate mode (Nuker mode doesn't aim at all). How far the fake server aim may turn in one tick. 0 = no limit (instant snaps). Higher = faster on blocks spread around you, but riskier: real players can't flick 150° every tick. Lower = safer and barely slower, since blocks next to each other are usually only 5-20° apart.",
+                "Max turn per tick",
+                "How far the fake server aim may turn in one tick. 0 = no limit (instant snaps). Higher = faster on blocks spread around you, but riskier: real players can't flick 150° every tick. Lower = safer and barely slower, since blocks next to each other are usually only 5-20° apart.",
                 var2,
                 () -> var4.nukeTurn,
                 v -> var4.nukeTurn = (int) v,
@@ -394,6 +394,19 @@ public final class MiningPage {
 
     static int mineWalk(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Mining var4 = var3.mining;
+        var2 = s.dropdown(
+            var1,
+            "mTravel",
+            "Ways to move",
+            "How it gets to the next vein when nothing's left in reach. It always prefers a route it can walk without digging. Etherwarp: used when the vein is more than 10 blocks away and an Aspect of the Void is in your hotbar. Mine through: only when there's no walkable route at all, it tunnels straight there (never through lava or bedrock).",
+            var2,
+            com.ryclient.mining.VeinTravel.WAYS,
+            var4.travel,
+            k -> {
+                var4.travel = k;
+                SkillsScreen.save();
+            }
+        );
         var2 = s.toggleRow(
             var1,
             "mWalkOn",
@@ -403,6 +416,21 @@ public final class MiningPage {
             var4.walk,
             () -> var4.walk = !var4.walk
         );
+        if (var4.walk) {
+            var2 = s.slider(
+                var1,
+                "mRange",
+                UiText.title("mRange"),
+                UiText.desc("mRange"),
+                var2,
+                () -> var4.scanRange,
+                var1x -> var4.scanRange = (int)var1x,
+                8.0,
+                48.0,
+                1.0,
+                new SkillsScreen.Unit(1.0, " bl", 0)
+            );
+        }
         var2 = s.toggleRow(
             var1,
             "mCloser",
@@ -411,15 +439,6 @@ public final class MiningPage {
             var2,
             var4.moveCloser,
             () -> var4.moveCloser = !var4.moveCloser
-        );
-        var2 = s.toggleRow(
-            var1,
-            "mChase",
-            UiText.title("mChase"),
-            UiText.desc("mChase"),
-            var2,
-            var4.chasePriority,
-            () -> var4.chasePriority = !var4.chasePriority
         );
         if (var4.moveCloser) {
             var2 = s.slider(
@@ -436,22 +455,15 @@ public final class MiningPage {
                 SkillsScreen.BL
             );
         }
-
-        if (var4.walk) {
-            var2 = s.slider(
-                var1,
-                "mRange",
-                UiText.title("mRange"),
-                UiText.desc("mRange"),
-                var2,
-                () -> var4.scanRange,
-                var1x -> var4.scanRange = (int)var1x,
-                8.0,
-                48.0,
-                1.0,
-                new SkillsScreen.Unit(1.0, " bl", 0)
-            );
-        }
+        var2 = s.toggleRow(
+            var1,
+            "mChase",
+            UiText.title("mChase"),
+            UiText.desc("mChase"),
+            var2,
+            var4.chasePriority,
+            () -> var4.chasePriority = !var4.chasePriority
+        );
 
         return var2;
     }

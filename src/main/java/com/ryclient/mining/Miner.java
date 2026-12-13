@@ -334,6 +334,7 @@ public final class Miner {
             sneak(var0, false);
             InstaSnake.stop(var0);
             RowStrafe.stop(var0);
+            VeinTravel.stop(var0);
             Walker.stop();
             Rotator.settle();
             target = null;
@@ -393,6 +394,9 @@ public final class Miner {
             attack(var0, false);
             InstaSnake.walk(var0, var4, false);
             RowStrafe.stop(var0);
+            if (VeinTravel.how == VeinTravel.How.TUNNEL) {
+                var0.options.keyUp.setDown(false);
+            }
             Walker.halt();
             status = "Paused while a menu is open";
         } else {
@@ -524,6 +528,7 @@ public final class Miner {
         if (var2 != null) {
             if (phase == Miner.Phase.WALK) {
                 Walker.stop();
+                VeinTravel.stop(var0);
             }
 
             target = var2.pos;
@@ -689,19 +694,22 @@ public final class Miner {
                 pick(var0, var1);
             }
         } else {
-            if (walkTicks % 5 == 0 && walkTarget != null) {
+            if (walkTicks % 5 == 0 && walkTarget != null && VeinTravel.how != VeinTravel.How.ETHER) {
                 Miner.Target var2 = MinerTargets.bestInReach(var0, var1);
                 if (var2 != null) {
                     Walker.stop();
+                    VeinTravel.stop(var0);
                     phase = Miner.Phase.PICK;
                     pick(var0, var1);
                     return;
                 }
             }
 
-            if (walkTarget == null || walkTicks % 200 == 0) {
-                walkTarget = MinerTargets.findFar(var0, var1);
+            if (walkTarget == null || walkTicks % 200 == 0 && VeinTravel.how == VeinTravel.How.WALK) {
+                BlockPos was = walkTarget;
+                walkTarget = VeinTravel.find(var0, var1);
                 if (walkTarget == null) {
+                    VeinTravel.stop(var0);
                     Walker.stop();
                     phase = Miner.Phase.IDLE;
                     idleTicks = 0;
@@ -709,19 +717,26 @@ public final class Miner {
                     return;
                 }
 
-                status = "Walking to " + name(MinerTargets.kind(var0.level.getBlockState(walkTarget)));
+                status = "Walking to the next vein (" + name(MinerTargets.kind(var0.level.getBlockState(walkTarget))) + ")";
+                if (!walkTarget.equals(was)) {
+                    VeinTravel.begin(var0, var1, walkTarget);
+                }
             }
 
-            if (MinerTargets.kind(var0.level.getBlockState(walkTarget)) < 0) {
+            if (MinerTargets.kind(var0.level.getBlockState(walkTarget)) < 0 && VeinTravel.how != VeinTravel.How.ETHER) {
+                VeinTravel.stop(var0);
                 walkTarget = null;
             } else {
-                Walker.Status var7 = Walker.walkLooking(
-                    var0, var1, Vec3.atBottomCenterOf(walkTarget), cfg().moveCloser ? Math.clamp(cfg().closerRadius - 1.3, 0.8, 2.4) : 2.4, lookNear(var1)
+                Walker.Status var7 = VeinTravel.tick(
+                    var0, var1, walkTarget, cfg().moveCloser ? Math.clamp(cfg().closerRadius - 1.3, 0.8, 2.4) : 2.4
                 );
                 if (var7 == Walker.Status.FAILED) {
+                    VeinTravel.stop(var0);
+                    Walker.halt();
                     skip.put(walkTarget, System.currentTimeMillis() + 60000L);
                     walkTarget = null;
                 } else if (var7 == Walker.Status.ARRIVED) {
+                    VeinTravel.stop(var0);
                     Walker.halt();
                     Miner.Target var3 = MinerTargets.bestInReach(var0, var1);
                     if (var3 == null) {
