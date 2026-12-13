@@ -241,7 +241,11 @@ public final class HuntEther {
                     }
                 }
 
-                Hunter.lookNow(player, aimAt[0], aimAt[1]);
+                if (snap && !SilentAim.enabled()) {
+                    snapTo(player, aimAt[0], aimAt[1]);
+                } else {
+                    Hunter.lookNow(player, aimAt[0], aimAt[1]);
+                }
                 crouchT = crouched ? crouchT + 1 : 0;
                 float yaw = SilentAim.yaw(player);
                 float pitch = SilentAim.pitch(player);
@@ -548,6 +552,18 @@ public final class HuntEther {
         } else {
             return player.isShiftKeyDown() ? player.getEyeHeight() : EtherRay.eyeHeight(client);
         }
+    }
+
+    /** Set by the mining travel: aim each warp with an instant camera snap instead of a turn. */
+    public static boolean snap;
+
+    static void snapTo(LocalPlayer player, float yaw, float pitch) {
+        Rotator.settle();
+        float y = player.getYRot() + net.minecraft.util.Mth.wrapDegrees(yaw - player.getYRot());
+        player.setYRot(y);
+        player.setXRot(Math.clamp(pitch, -90.0F, 90.0F));
+        player.yRotO = y;
+        player.xRotO = player.getXRot();
     }
 
     public static int sneakWait() {

@@ -449,6 +449,11 @@ public final class Miner {
 
     /** Nuker on: it breaks what's in reach and the macro does nothing else that tick (see core.Nuker). */
     private static boolean nukeTick(Minecraft mc, LocalPlayer p, ModConfig.Mining c) {
+        if (VeinTravel.how == VeinTravel.How.ETHER && Nuker.on()) {
+            // a warp has started: finish it before nuking again (no re-planning every tick)
+            nuking = false;
+            return false;
+        }
         boolean wasOn = nuking;
         nuking = Nuker.tick(
             mc,

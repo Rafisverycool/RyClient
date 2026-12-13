@@ -77,6 +77,7 @@ public final class VeinTravel {
         digging = null;
         middle = null;
         com.ryclient.core.Nuker.warpSilent = false;
+        HuntEther.snap = false;
     }
 
     static void stop(Minecraft mc) {
@@ -161,7 +162,7 @@ public final class VeinTravel {
         double dist = p.position().distanceTo(Vec3.atCenterOf(middle));
         // walking not allowed: warp to any vein that isn't right next to you
         if (etherOk() && dist > (walkOk() ? 10.0 : 4.0) && HuntWarps.etherSlot(p) >= 0 && !LobbySwap.lowMana()) {
-            BlockPos spot = landingNear(mc, middle);
+            BlockPos spot = landingNear(mc, p, middle);
             if (spot == null) {
                 spot = HuntEther.ground(mc, vein, 3);
             }
@@ -187,6 +188,7 @@ public final class VeinTravel {
                 com.ryclient.core.Failsafes.expectMove(3000L);
                 // No rotate on: the warp is aimed server-side only; otherwise a normal camera turn
                 com.ryclient.core.Nuker.warpSilent = com.ryclient.core.Nuker.mode() == com.ryclient.core.Nuker.NO_ROTATE;
+                HuntEther.snap = true;
                 HuntEther.Result r = HuntEther.tick(mc, p, HuntWarps.etherSlot(p));
                 if (r == HuntEther.Result.GOING && ticks < 140) {
                     Miner.status = "Etherwarping to the next vein";
@@ -194,6 +196,7 @@ public final class VeinTravel {
                 }
                 HuntEther.end(mc);
                 com.ryclient.core.Nuker.warpSilent = false;
+                HuntEther.snap = false;
                 if (r == HuntEther.Result.DONE) {
                     // landed next to the vein: now into its middle
                     how = How.MIDDLE;
@@ -363,9 +366,10 @@ public final class VeinTravel {
     }
 
     /** Somewhere to land as close to the vein's middle as possible without standing on a vein block. */
-    static BlockPos landingNear(Minecraft mc, BlockPos mid) {
-        BlockPos best = null;
-        double bd = Double.MAX_VALUE;
+    static BlockPos landingNear(Minecraft mc, LocalPlayer p, BlockPos mid) {
+        record Spot(BlockPos pos, double d) {
+        }
+        List<Spot> spots = new ArrayList<>();
         Vec3 c = Vec3.atCenterOf(mid);
         for (int dx = -6; dx <= 6; dx++) {
             for (int dz = -6; dz <= 6; dz++) {
@@ -374,15 +378,25 @@ public final class VeinTravel {
                     if (!HuntEther.landing(mc, stand) || MinerTargets.kind(mc.level.getBlockState(stand)) >= 0) {
                         continue;
                     }
-                    double d = Vec3.atBottomCenterOf(stand.above()).add(0.0, 0.9, 0.0).distanceTo(c);
-                    if (d < bd) {
-                        bd = d;
-                        best = stand;
-                    }
+                    spots.add(new Spot(stand, Vec3.atBottomCenterOf(stand.above()).add(0.0, 0.9, 0.0).distanceTo(c)));
                 }
             }
         }
-        return best;
+        if (spots.isEmpty()) {
+            return null;
+        }
+        spots.sort((a, b) -> Double.compare(a.d, b.d));
+        // a spot one warp can reach straight away beats a slightly closer one that needs a multi-hop plan
+        Vec3 eye = p.position().add(0.0, com.ryclient.pathfinding.EtherRay.eyeHeight(mc), 0.0);
+        double limit = spots.get(0).d + 3.0;
+        for (int i = 0; i < Math.min(25, spots.size()) && spots.get(i).d <= limit; i++) {
+            BlockPos s = spots.get(i).pos;
+            float[] a = Rotator.anglesTo(eye, new Vec3(s.getX() + 0.5, s.getY() + 1.0, s.getZ() + 0.5));
+            if (s.equals(com.ryclient.pathfinding.EtherRay.cast(mc.level, p, eye, a[0], a[1], HuntEther.range()))) {
+                return s;
+            }
+        }
+        return spots.get(0).pos;
     }
 
     private static boolean danger(Minecraft mc, BlockPos b) {
