@@ -394,17 +394,20 @@ public final class MiningPage {
 
     static int mineWalk(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Mining var4 = var3.mining;
-        var2 = s.dropdown(
+        var2 = s.checkRow(
             var1,
             "mTravel",
             "Ways to move",
-            "How it gets to the next vein when nothing's left in reach. It always prefers a route it can walk without digging. Etherwarp: used when the vein is more than 10 blocks away and an Aspect of the Void is in your hotbar. Mine through: only when there's no walkable route at all, it tunnels straight there (never through lava or bedrock).",
+            "How it gets to the next vein when nothing's left in reach. Walk: the pathfinder (never digs). Etherwarp: when the vein is more than 10 blocks away and an Aspect of the Void is in your hotbar. In the Crystal Hollows it also mines through automatically when there's no walkable route at all (never through lava or bedrock).",
             var2,
-            com.ryclient.mining.VeinTravel.WAYS,
-            var4.travel,
+            new String[]{"Walk", "Etherwarp"},
+            new boolean[]{var4.travelWalk, var4.travelEther},
             k -> {
-                var4.travel = k;
-                SkillsScreen.save();
+                if (k == 0) {
+                    var4.travelWalk = !var4.travelWalk;
+                } else {
+                    var4.travelEther = !var4.travelEther;
+                }
             }
         );
         var2 = s.toggleRow(

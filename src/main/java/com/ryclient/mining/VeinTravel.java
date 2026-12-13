@@ -28,7 +28,6 @@ import net.minecraft.world.phys.Vec3;
  *   - no walkable route at all: tunnel straight at it, mining what's in the way.
  */
 public final class VeinTravel {
-    public static final String[] WAYS = {"Walk only", "Walk + etherwarp", "Walk + mine through", "Walk + etherwarp + mine through"};
 
     enum How { WALK, ETHER, TUNNEL }
 
@@ -42,14 +41,24 @@ public final class VeinTravel {
     }
 
     static boolean etherOk() {
-        int w = Miner.cfg().travel;
-        return w == 1 || w == 3;
+        return Miner.cfg().travelEther;
     }
 
-    static boolean tunnelOk() {
-        int w = Miner.cfg().travel;
-        return w == 2 || w == 3;
+    static boolean walkOk() {
+        return Miner.cfg().travelWalk;
     }
+
+    /** Mining through is automatic, but only in the Crystal Hollows (everywhere else it's off). */
+    static boolean tunnelOk() {
+        if (++areaCheck % 40 == 1 || hollows == null) {
+            String a = com.ryclient.npc.NpcFinder.area(Minecraft.getInstance());
+            hollows = a != null && a.toLowerCase(java.util.Locale.ROOT).contains("crystal hollows");
+        }
+        return hollows;
+    }
+
+    private static Boolean hollows;
+    private static int areaCheck;
 
     /** New trip: forget how the last one went. */
     static void reset() {
@@ -138,7 +147,8 @@ public final class VeinTravel {
     static void begin(Minecraft mc, LocalPlayer p, BlockPos vein) {
         reset();
         double dist = p.position().distanceTo(Vec3.atCenterOf(vein));
-        if (etherOk() && dist > 10.0 && HuntWarps.etherSlot(p) >= 0 && !LobbySwap.lowMana()) {
+        // walking not allowed: warp to any vein that isn't right next to you
+        if (etherOk() && dist > (walkOk() ? 10.0 : 4.0) && HuntWarps.etherSlot(p) >= 0 && !LobbySwap.lowMana()) {
             BlockPos spot = HuntEther.ground(mc, vein, 3);
             if (spot != null) {
                 Walker.halt();
@@ -168,16 +178,26 @@ public final class VeinTravel {
                     ticks = 0;
                     return p.position().distanceTo(Vec3.atCenterOf(vein)) < 6.0 ? Walker.Status.ARRIVED : Walker.Status.WALKING;
                 }
-                // couldn't warp (no line of sight, no mana...): walk instead
+                // couldn't warp (no line of sight, no mana...): walk instead, if walking is allowed
                 etherFailed = true;
                 how = How.WALK;
                 ticks = 0;
-                return Walker.Status.WALKING;
+                return walkOk() || tunnelOk() ? Walker.Status.WALKING : Walker.Status.FAILED;
             }
             case TUNNEL -> {
                 return tunnel(mc, p, vein);
             }
             default -> {
+                if (!walkOk()) {
+                    // walking not ticked: only etherwarp (or digging in the Hollows) gets there
+                    if (tunnelOk()) {
+                        how = How.TUNNEL;
+                        ticks = 0;
+                        digging = null;
+                        return Walker.Status.WALKING;
+                    }
+                    return Walker.Status.FAILED;
+                }
                 Walker.Status s = Walker.walkLooking(mc, p, Vec3.atBottomCenterOf(vein), closeEnough, Miner.lookNear(p));
                 if (s == Walker.Status.FAILED && tunnelOk()) {
                     // no route without digging: tunnel to it

@@ -554,7 +554,9 @@ public class SkillsScreen extends SkillScreenBase {
                     var1,
                     "mWalk",
                     "Movement",
-                    (var66.mining.walk ? new String[]{"Walk", "Walk + warp", "Walk + dig", "Walk + warp + dig"}[Math.clamp(var66.mining.travel, 0, 3)] : "Off")
+                    (var66.mining.walk
+                        ? (var66.mining.travelWalk && var66.mining.travelEther ? "Walk + warp" : var66.mining.travelWalk ? "Walk" : var66.mining.travelEther ? "Warp" : "No way picked")
+                        : "Off")
                         + (var66.mining.moveCloser ? ", closer " + BL.fmt(var66.mining.closerRadius) : ""),
                     var66.mining.walk || var66.mining.moveCloser,
                     var27,
