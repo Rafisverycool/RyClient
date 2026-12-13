@@ -29,7 +29,16 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class VeinTravel {
 
-    enum How { WALK, ETHER, TUNNEL }
+    /** MIDDLE: landed next to the vein, now walking / mining into its middle. */
+    enum How { WALK, ETHER, TUNNEL, MIDDLE }
+
+    /** The block nearest the middle of the vein we're going to. */
+    static BlockPos middle;
+
+    /** Travel that mustn't be cut short just because some block came into reach. */
+    static boolean busy() {
+        return how == How.ETHER || how == How.MIDDLE;
+    }
 
     static How how = How.WALK;
     private static int ticks;
@@ -66,13 +75,14 @@ public final class VeinTravel {
         ticks = 0;
         etherFailed = false;
         digging = null;
+        middle = null;
     }
 
     static void stop(Minecraft mc) {
         if (how == How.ETHER) {
             HuntEther.end(mc);
         }
-        if (how == How.TUNNEL) {
+        if (how == How.TUNNEL || how == How.MIDDLE) {
             mc.options.keyUp.setDown(false);
         }
         reset();
@@ -146,13 +156,18 @@ public final class VeinTravel {
     /** Called once when a new vein is chosen: etherwarp if it's far and allowed, otherwise walk. */
     static void begin(Minecraft mc, LocalPlayer p, BlockPos vein) {
         reset();
-        double dist = p.position().distanceTo(Vec3.atCenterOf(vein));
+        middle = middleOf(mc, vein);
+        double dist = p.position().distanceTo(Vec3.atCenterOf(middle));
         // walking not allowed: warp to any vein that isn't right next to you
         if (etherOk() && dist > (walkOk() ? 10.0 : 4.0) && HuntWarps.etherSlot(p) >= 0 && !LobbySwap.lowMana()) {
-            BlockPos spot = HuntEther.ground(mc, vein, 3);
+            BlockPos spot = landingNear(mc, middle);
+            if (spot == null) {
+                spot = HuntEther.ground(mc, vein, 3);
+            }
             if (spot != null) {
                 Walker.halt();
-                HuntEther.begin(spot, 2.5);
+                com.ryclient.core.Failsafes.expectMove(5000L);
+                HuntEther.begin(spot, 1.0);
                 how = How.ETHER;
                 Log.log("mine", "etherwarp to vein near %s (%.0f blocks)", Log.p(vein), dist);
             }
@@ -167,6 +182,8 @@ public final class VeinTravel {
         ticks++;
         switch (how) {
             case ETHER -> {
+                // our own warp: tell the failsafe so it doesn't count it as being teleported by staff
+                com.ryclient.core.Failsafes.expectMove(3000L);
                 HuntEther.Result r = HuntEther.tick(mc, p, HuntWarps.etherSlot(p));
                 if (r == HuntEther.Result.GOING && ticks < 140) {
                     Miner.status = "Etherwarping to the next vein";
@@ -174,9 +191,11 @@ public final class VeinTravel {
                 }
                 HuntEther.end(mc);
                 if (r == HuntEther.Result.DONE) {
-                    how = How.WALK;
+                    // landed next to the vein: now into its middle
+                    how = How.MIDDLE;
                     ticks = 0;
-                    return p.position().distanceTo(Vec3.atCenterOf(vein)) < 6.0 ? Walker.Status.ARRIVED : Walker.Status.WALKING;
+                    digging = null;
+                    return Walker.Status.WALKING;
                 }
                 // couldn't warp (no line of sight, no mana...): walk instead, if walking is allowed
                 etherFailed = true;
@@ -185,7 +204,16 @@ public final class VeinTravel {
                 return walkOk() || tunnelOk() ? Walker.Status.WALKING : Walker.Status.FAILED;
             }
             case TUNNEL -> {
-                return tunnel(mc, p, vein);
+                return tunnel(mc, p, middle == null ? vein : middle, false);
+            }
+            case MIDDLE -> {
+                // into the middle of the vein, mining vein blocks in the way; anything else in the way: mine from here
+                Walker.Status s = ticks > 200 ? Walker.Status.ARRIVED : tunnel(mc, p, middle == null ? vein : middle, true);
+                if (s != Walker.Status.WALKING) {
+                    mc.options.keyUp.setDown(false);
+                    return Walker.Status.ARRIVED;
+                }
+                return s;
             }
             default -> {
                 if (!walkOk()) {
@@ -198,7 +226,7 @@ public final class VeinTravel {
                     }
                     return Walker.Status.FAILED;
                 }
-                Walker.Status s = Walker.walkLooking(mc, p, Vec3.atBottomCenterOf(vein), closeEnough, Miner.lookNear(p));
+                Walker.Status s = Walker.walkLooking(mc, p, Vec3.atBottomCenterOf(middle == null ? vein : middle), closeEnough, Miner.lookNear(p));
                 if (s == Walker.Status.FAILED && tunnelOk()) {
                     // no route without digging: tunnel to it
                     Walker.halt();
@@ -214,7 +242,7 @@ public final class VeinTravel {
     }
 
     /** Walk straight at the vein, mining the feet and head blocks in the way. Never into lava or through bedrock. */
-    private static Walker.Status tunnel(Minecraft mc, LocalPlayer p, BlockPos vein) {
+    private static Walker.Status tunnel(Minecraft mc, LocalPlayer p, BlockPos vein, boolean intoVein) {
         if (ticks > 600) {
             mc.options.keyUp.setDown(false);
             return Walker.Status.FAILED;
@@ -249,6 +277,15 @@ public final class VeinTravel {
                 break;
             }
         }
+        if (intoVein && block != null && MinerTargets.kind(mc.level.getBlockState(block)) < 0 && !tunnelOk()) {
+            // walking into the vein but plain stone is in the way (outside the Hollows): just mine from here
+            return Walker.Status.ARRIVED;
+        }
+        if (block == null && floorGone(mc, ahead)) {
+            // a drop ahead: don't walk off it blind
+            mc.options.keyUp.setDown(false);
+            return intoVein ? Walker.Status.ARRIVED : Walker.Status.FAILED;
+        }
         if (block == null) {
             digging = null;
             Miner.attack(mc, false);
@@ -274,6 +311,74 @@ public final class VeinTravel {
         Miner.attack(mc, on);
         Miner.status = "Tunnelling to the next vein (mining the way)";
         return Walker.Status.WALKING;
+    }
+
+    private static boolean floorGone(Minecraft mc, BlockPos ahead) {
+        BlockPos f = ahead.below();
+        return mc.level.getBlockState(f).getCollisionShape(mc.level, f).isEmpty()
+            && mc.level.getBlockState(f.below()).getCollisionShape(mc.level, f.below()).isEmpty();
+    }
+
+    /** The vein this block belongs to (touching target blocks, up to 8 away), and the member nearest its middle. */
+    static BlockPos middleOf(Minecraft mc, BlockPos start) {
+        java.util.ArrayDeque<BlockPos> todo = new java.util.ArrayDeque<>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        List<BlockPos> vein = new ArrayList<>();
+        todo.add(start);
+        seen.add(start);
+        while (!todo.isEmpty() && vein.size() < 300) {
+            BlockPos b = todo.poll();
+            vein.add(b);
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                BlockPos n = b.relative(d);
+                if (seen.add(n) && n.distManhattan(start) <= 12) {
+                    int k = MinerTargets.kind(mc.level.getBlockState(n));
+                    if (k >= 0 && Miner.allow.test(k)) {
+                        todo.add(n);
+                    }
+                }
+            }
+        }
+        double x = 0, y = 0, z = 0;
+        for (BlockPos b : vein) {
+            x += b.getX();
+            y += b.getY();
+            z += b.getZ();
+        }
+        Vec3 c = new Vec3(x / vein.size() + 0.5, y / vein.size() + 0.5, z / vein.size() + 0.5);
+        BlockPos best = start;
+        double bd = Double.MAX_VALUE;
+        for (BlockPos b : vein) {
+            double d = Vec3.atCenterOf(b).distanceToSqr(c);
+            if (d < bd) {
+                bd = d;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /** Somewhere to land as close to the vein's middle as possible without standing on a vein block. */
+    static BlockPos landingNear(Minecraft mc, BlockPos mid) {
+        BlockPos best = null;
+        double bd = Double.MAX_VALUE;
+        Vec3 c = Vec3.atCenterOf(mid);
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dz = -6; dz <= 6; dz++) {
+                for (int dy = -6; dy <= 3; dy++) {
+                    BlockPos stand = mid.offset(dx, dy, dz);
+                    if (!HuntEther.landing(mc, stand) || MinerTargets.kind(mc.level.getBlockState(stand)) >= 0) {
+                        continue;
+                    }
+                    double d = Vec3.atBottomCenterOf(stand.above()).add(0.0, 0.9, 0.0).distanceTo(c);
+                    if (d < bd) {
+                        bd = d;
+                        best = stand;
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     private static boolean danger(Minecraft mc, BlockPos b) {

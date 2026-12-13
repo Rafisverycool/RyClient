@@ -394,7 +394,7 @@ public final class Miner {
             attack(var0, false);
             InstaSnake.walk(var0, var4, false);
             RowStrafe.stop(var0);
-            if (VeinTravel.how == VeinTravel.How.TUNNEL) {
+            if (VeinTravel.how == VeinTravel.How.TUNNEL || VeinTravel.how == VeinTravel.How.MIDDLE) {
                 var0.options.keyUp.setDown(false);
             }
             Walker.halt();
@@ -694,7 +694,7 @@ public final class Miner {
                 pick(var0, var1);
             }
         } else {
-            if (walkTicks % 5 == 0 && walkTarget != null && VeinTravel.how != VeinTravel.How.ETHER) {
+            if (walkTicks % 5 == 0 && walkTarget != null && !VeinTravel.busy()) {
                 Miner.Target var2 = MinerTargets.bestInReach(var0, var1);
                 if (var2 != null) {
                     Walker.stop();
@@ -723,7 +723,7 @@ public final class Miner {
                 }
             }
 
-            if (MinerTargets.kind(var0.level.getBlockState(walkTarget)) < 0 && VeinTravel.how != VeinTravel.How.ETHER) {
+            if (MinerTargets.kind(var0.level.getBlockState(walkTarget)) < 0 && VeinTravel.how == VeinTravel.How.WALK) {
                 VeinTravel.stop(var0);
                 walkTarget = null;
             } else {
