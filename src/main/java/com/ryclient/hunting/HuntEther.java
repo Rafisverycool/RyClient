@@ -407,6 +407,7 @@ public final class HuntEther {
                 HuntWarps.rememberWarp(client, player.position(), hop, range(), false);
             }
 
+            Log.log("ether", "no angle reaches %s from here (try %d of 4)", Log.p(hop), tries + 1);
             plan = null;
             hop = null;
             return ++tries >= 4 ? HuntEther.Result.FAILED : HuntEther.Result.GOING;
@@ -426,9 +427,10 @@ public final class HuntEther {
             client.options.keyJump.setDown(false);
             jumpHop = false;
             clearAim();
+            Log.log("ether", "jump warp to %s: landed back without clicking (crosshair never on it in the air), try %d", Log.p(hop), tries + 1);
             return ++tries >= 4 ? HuntEther.Result.FAILED : HuntEther.Result.GOING;
         } else {
-            client.options.keyJump.setDown(crouchT >= sneakWait() && (Rotator.blatant() || Rotator.near(2.0F)));
+            client.options.keyJump.setDown(crouchT >= sneakWait() && (Rotator.blatant() || snap || Rotator.near(2.0F)));
             airT = 0;
             return HuntEther.Result.GOING;
         }
@@ -552,6 +554,13 @@ public final class HuntEther {
         } else {
             return player.isShiftKeyDown() ? player.getEyeHeight() : EtherRay.eyeHeight(client);
         }
+    }
+
+    /** One line of where the warp is at, for stuck logs. */
+    public static String debug() {
+        return String.format(Locale.ROOT, "to %s hop %s plan %s flying %s jump %s crouch %d onTarget %d offTarget %d tries %d sneakWait %d",
+            to == null ? "-" : Log.p(to), hop == null ? "-" : Log.p(hop), plan == null ? "-" : plan.size(), inFlight != null, jumpHop,
+            crouchT, onT, offT, tries, sneakWait());
     }
 
     /** Set by the mining travel: aim each warp with an instant camera snap instead of a turn. */

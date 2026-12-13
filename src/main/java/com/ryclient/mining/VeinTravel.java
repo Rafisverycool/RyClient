@@ -176,7 +176,7 @@ public final class VeinTravel {
             if (spot != null) {
                 Walker.halt();
                 com.ryclient.core.Failsafes.expectMove(5000L);
-                HuntEther.begin(spot, 1.0);
+                HuntEther.begin(spot, 2.0);
                 how = How.ETHER;
                 Log.log("mine", "etherwarp to vein near %s (%.0f blocks)", Log.p(vein), dist);
             }
@@ -197,6 +197,9 @@ public final class VeinTravel {
                 com.ryclient.core.Nuker.warpSilent = com.ryclient.core.Nuker.mode() == com.ryclient.core.Nuker.NO_ROTATE;
                 HuntEther.snap = true;
                 HuntEther.Result r = HuntEther.tick(mc, p, HuntWarps.etherSlot(p));
+                if (r == HuntEther.Result.GOING && ticks >= 140) {
+                    Log.log("mine", "STUCK: etherwarp to %s still going after 7 s (%s), giving up on it", Log.p(vein), HuntEther.debug());
+                }
                 if (r == HuntEther.Result.GOING && ticks < 140) {
                     Miner.status = "Etherwarping to the next vein";
                     return Walker.Status.WALKING;
@@ -213,6 +216,7 @@ public final class VeinTravel {
                     return Walker.Status.WALKING;
                 }
                 // couldn't warp (no line of sight, no mana...): walk instead, if walking is allowed
+                Log.log("mine", "etherwarp to vein %s ended %s: %s", Log.p(vein), r, walkOk() || tunnelOk() ? "walking instead" : "walking is off, skipping the vein");
                 etherFailed = true;
                 how = How.WALK;
                 ticks = 0;
@@ -242,6 +246,9 @@ public final class VeinTravel {
                     return Walker.Status.FAILED;
                 }
                 Walker.Status s = Walker.walkLooking(mc, p, Vec3.atBottomCenterOf(middle == null ? vein : middle), closeEnough, Miner.lookNear(p));
+                if (s == Walker.Status.FAILED) {
+                    Log.log("mine", "no walkable path to %s from %s%s", Log.p(middle == null ? vein : middle), Log.p(p.position()), tunnelOk() ? ", tunnelling" : ", skipping it for 60 s");
+                }
                 if (s == Walker.Status.FAILED && tunnelOk()) {
                     // no route without digging: tunnel to it
                     Walker.halt();
@@ -260,6 +267,7 @@ public final class VeinTravel {
     private static Walker.Status tunnel(Minecraft mc, LocalPlayer p, BlockPos vein, boolean intoVein) {
         if (ticks > 600) {
             mc.options.keyUp.setDown(false);
+            Log.log("mine", "STUCK: tunnel to %s took over 30 s, giving up", Log.p(vein));
             return Walker.Status.FAILED;
         }
         Vec3 feet = p.position();
@@ -317,6 +325,7 @@ public final class VeinTravel {
         }
         if (++digTicks > 120) {
             // won't break (wrong tool, protected block...)
+            Log.log("mine", "STUCK: %s (%s) won't break after 6 s, giving up on the tunnel", Log.p(block), mc.level.getBlockState(block).getBlock().getName().getString());
             Miner.attack(mc, false);
             return Walker.Status.FAILED;
         }

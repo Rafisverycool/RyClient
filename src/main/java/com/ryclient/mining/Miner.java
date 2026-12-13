@@ -404,6 +404,7 @@ public final class Miner {
             long var5 = System.currentTimeMillis();
             tickNo++;
             skip.values().removeIf(var2x -> var2x < var5);
+            watchStuck(var4, var5);
             if (phase != Miner.Phase.MSB && nukeTick(var0, var4, var1)) {
                 return;
             }
@@ -445,6 +446,34 @@ public final class Miner {
             InstaSnake.tick(var0, var5);
             InstaSnake.walk(var0, var4, phase == Miner.Phase.MINE && InstaSnake.is(var0, target));
             RowStrafe.tick(var0, var4, phase == Miner.Phase.MINE && target != null && !InstaSnake.is(var0, target));
+        }
+    }
+
+    private static Vec3 stuckPos;
+    private static long stuckSince;
+    private static int stuckMined = -1;
+
+    /** Logs a STUCK line (with everything that matters) when you haven't moved or mined anything for 10 s. */
+    private static void watchStuck(LocalPlayer p, long now) {
+        int m = mined + Nuker.mined();
+        if (stuckPos == null || p.position().distanceTo(stuckPos) > 1.0 || m != stuckMined) {
+            stuckPos = p.position();
+            stuckMined = m;
+            stuckSince = now;
+            return;
+        }
+        if (now - stuckSince >= 10000L) {
+            stuckSince = now;
+            com.ryclient.core.Log.log(
+                "mine",
+                "STUCK 10 s at %s: phase %s, status '%s', target %s, vein %s via %s, nuker %s '%s', walker path %s, ether [%s]",
+                com.ryclient.core.Log.p(p.position()), phase, status,
+                target == null ? "-" : com.ryclient.core.Log.p(target),
+                walkTarget == null ? "-" : com.ryclient.core.Log.p(walkTarget), VeinTravel.how,
+                Nuker.MODES[Math.clamp(Nuker.mode(), 0, 2)], Nuker.status,
+                Walker.path() == null ? "none" : Walker.pathIndex() + "/" + Walker.path().size(),
+                com.ryclient.hunting.HuntEther.debug()
+            );
         }
     }
 
@@ -753,6 +782,7 @@ public final class Miner {
                     Walker.halt();
                     Miner.Target var3 = MinerTargets.bestInReach(var0, var1);
                     if (var3 == null) {
+                        com.ryclient.core.Log.log("mine", "reached vein %s but nothing minable in reach from %s: skipping it for 30 s", com.ryclient.core.Log.p(walkTarget), com.ryclient.core.Log.p(var1.position()));
                         skip.put(walkTarget, System.currentTimeMillis() + 30000L);
                     }
 
