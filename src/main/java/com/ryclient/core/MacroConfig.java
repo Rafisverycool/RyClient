@@ -38,9 +38,9 @@ public class MacroConfig extends MacroConfigSections {
     public MacroConfig.MiscCfg misc = new MacroConfig.MiscCfg();
     public MacroConfig.DungeonsCfg dungeons = new MacroConfig.DungeonsCfg();
     public MacroConfig.Stats stats = new MacroConfig.Stats();
-    public float themeHue = 28.0F;
-    public float themeSat = 0.62F;
-    public float themeVal = 0.98F;
+    public float themeHue = 228.0F;
+    public float themeSat = 0.565F;
+    public float themeVal = 1.0F;
     public float themeHue2 = 12.0F;
     public float themeSat2 = 0.7F;
     public float themeVal2 = 0.95F;
@@ -333,6 +333,16 @@ public class MacroConfig extends MacroConfigSections {
                             }
 
                             var1.lookVersion = 1;
+                            var1.save();
+                        }
+
+                        if (var1.lookVersion < 2) {
+                            // the new dashboard look: its blue accent replaces the old cosy theme colours
+                            var1.themeHue = 228.0F;
+                            var1.themeSat = 0.565F;
+                            var1.themeVal = 1.0F;
+                            var1.gradient = false;
+                            var1.lookVersion = 2;
                             var1.save();
                         }
 

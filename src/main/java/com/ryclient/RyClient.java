@@ -246,6 +246,10 @@ public class RyClient implements ClientModInitializer {
     }
 
     public void onInitializeClient() {
+        // UI icons are drawn with Java2D: keep AWT off-screen so it never opens a window or toolkit
+        if (System.getProperty("java.awt.headless") == null) {
+            System.setProperty("java.awt.headless", "true");
+        }
         Migrate.fromHearth();
         config = MacroConfig.load();
         com.ryclient.visuals.SkyblockItems.load();

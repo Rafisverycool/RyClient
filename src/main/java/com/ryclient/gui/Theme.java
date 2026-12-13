@@ -105,7 +105,7 @@ public final class Theme {
 
     public static boolean gradient() {
         MacroConfig var0 = cfg();
-        return var0 != null && var0.gradient;
+        return false;
     }
 
     public static int accent2Rgb() {
@@ -152,40 +152,47 @@ public final class Theme {
         return argb(var0, accentRgb());
     }
 
+    // The dashboard palette: flat dark surfaces, no outlines. Depth comes from shade alone.
+
+    /** Big page panels (the dashboard's frame colour). */
     public static int panel() {
-        return argb(opacity() * 255 / 100, tinted(43));
+        return 0xFA161A23;
     }
 
+    /** Outlines are gone: anything still drawn in this colour is invisible. */
     public static int edge() {
-        return argb(255, tinted(60));
+        return 0;
     }
 
     public static int header() {
-        return argb(255, tinted(28));
+        return 0xFF1C2130;
     }
 
+    /** Dims the world behind RyClient pages. */
     public static int backdrop() {
-        return argb(Math.min(255, opacity() * 250 / 100 + 10), tinted(27));
+        return 0xA00E1117;
     }
 
     public static int sidebar() {
-        return argb(Math.min(255, opacity() * 255 / 100 + 10), tinted(20));
+        return 0xFF12151D;
     }
 
     public static int active() {
-        return argb(255, tinted(69));
+        return 0xFF2E3650;
     }
 
     public static int tabStrip() {
-        return argb(255, tinted(18));
+        return 0xFF12151D;
     }
 
+    /** Pop-up menus. */
     public static int toolbar() {
-        return argb(255, tinted(38));
+        return 0xFF232939;
     }
 
+    /** Cards and text fields. */
     public static int field() {
-        return argb(255, tinted(24));
+        return 0xFF1C2130;
     }
 
     public static int hsvArgb(float var0, float var1, float var2) {

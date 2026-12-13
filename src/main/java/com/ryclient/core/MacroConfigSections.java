@@ -95,6 +95,10 @@ public abstract class MacroConfigSections {
         public boolean mobEspHideInvisible = true;
         /** Show each picked mob's face in the menu. */
         public boolean mobEspHeads = true;
+        /** UI font: "auto", "Minecraft", or a font name from config/ryclient/fonts or the computer. */
+        public String uiFont = "auto";
+        /** UI font size in GUI pixels (em). */
+        public float uiFontSize = 9.0F;
     }
 
     public static class BzFlip {

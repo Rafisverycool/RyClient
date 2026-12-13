@@ -166,7 +166,6 @@ public class SkillsScreen extends SkillScreenBase {
         var1.text(this.font, var6, 0, 0, -724230, false);
         var5.popMatrix();
         int var7 = this.left + 12 + Math.round(this.font.width(var6) * 1.4F) + 8;
-        var1.fill(var7, this.top + 9, var7 + 1, this.top + 21, 822083583);
         var1.text(
             this.font,
             this.fight
@@ -242,7 +241,6 @@ public class SkillsScreen extends SkillScreenBase {
         }
 
         GuiUtil.roundedPanel(var1, this.left, this.top + 34, this.w, this.h - 34, 9, Theme.panel(), 553648127);
-        var1.fill(this.left + this.catW, this.top + 40, this.left + this.catW + 1, this.top + this.h - 6, 419430399);
         var1.text(
             this.font,
             this.fight
@@ -298,7 +296,6 @@ public class SkillsScreen extends SkillScreenBase {
         }
 
         var13 += 8;
-        var1.fill(this.left + 12, var13, this.left + this.catW - 12, var13 + 1, 419430399);
         var13 += 8;
         var1.text(this.font, "CATEGORIES", this.left + 12, var13, -8948865, false);
         var13 += 14;
@@ -690,7 +687,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var1,
                     "fCombat",
                     "Combat",
-                    var66.combat.enabled ? KILL_SHORT[var66.combat.killMode] : "Auto-kill off",
+                    var66.combat.enabled ? KILL_SHORT[Math.clamp((long)var66.combat.killMode, 0, KILL_SHORT.length - 1)] : "Auto-kill off",
                     var66.combat.enabled,
                     var27,
                     var3x -> CombatPage.combatBody(this, var1, var3x, var66)

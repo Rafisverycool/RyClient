@@ -94,7 +94,6 @@ public class MiscScreen extends BrowserScreen {
         int var11 = this.w - var9 - 30;
         int var12 = var7 + 6;
         int var13 = var7 + var8 - 6;
-        var1.fill(this.left + var9, var12, this.left + var9 + 1, var13, 419430399);
         var1.text(this.font, "CATEGORIES", this.left + 12, var7 + 12, -8948865, false);
         int var14 = 0;
 

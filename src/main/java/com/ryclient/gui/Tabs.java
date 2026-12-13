@@ -18,8 +18,6 @@ import com.ryclient.gui.skills.SkillsScreen;
 import com.ryclient.gui.visuals.VisualsScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 /**
  * Every RyClient page and how to open it. The main menu is {@link DashboardScreen}; each module's settings page draws
@@ -111,76 +109,77 @@ public final class Tabs {
     }
 
     public static enum Tab {
-        HOME("Home", "ryclient://home", new ItemStack(Items.CAMPFIRE), "start new tab homepage cosy"),
-        ALTAR("Altar", "ryclient://altar", new ItemStack(Items.END_CRYSTAL), "altar dragon donate macro profit leaderboard flips"),
-        CRAFT("Bazaar", "ryclient://bazaar", new ItemStack(Items.CRAFTING_TABLE), "craft bazaar flipper flip flipping margin spread queue recipe buy order sell offer"),
-        STATS("Stats", "ryclient://stats", new ItemStack(Items.CLOCK), "stats profit hours time money coins"),
-        KEYS("Key Holder", "ryclient://keys", new ItemStack(Items.TRIPWIRE_HOOK), "keys keyboard sticky hold toggle wooting key holder"),
-        RECORDER("Recorder", "ryclient://recorder", new ItemStack(Items.REPEATER), "myom make your own macro record recorder replay play presets loader keys"),
+        HOME("Home", "ryclient://home", "home", "start new tab homepage cosy"),
+        ALTAR("Altar", "ryclient://altar", "flame", "altar dragon donate macro profit leaderboard flips"),
+        CRAFT("Bazaar", "ryclient://bazaar", "grid", "craft bazaar flipper flip flipping margin spread queue recipe buy order sell offer"),
+        STATS("Stats", "ryclient://stats", "chart", "stats profit hours time money coins"),
+        KEYS("Key Holder", "ryclient://keys", "key", "keys keyboard sticky hold toggle wooting key holder"),
+        RECORDER("Recorder", "ryclient://recorder", "rec", "myom make your own macro record recorder replay play presets loader keys"),
         SCHEDULER(
             "Scheduler",
             "ryclient://scheduler",
-            new ItemStack(Items.BELL),
+            "clock",
             "scheduler schedule timer plan actions after each other time queue order chain tasks repeat break disconnect rejoin"
         ),
         DUNGEONS(
             "Dungeons",
             "ryclient://dungeons",
-            new ItemStack(Items.WITHER_SKELETON_SKULL),
+            "door",
             "dungeons wardrobe swapper wd armor sets leap spirit leap menu teammates"
         ),
-        FISHING("Fishing", "ryclient://fishing", new ItemStack(Items.FISHING_ROD), "fishing autofish auto fish bite sea creature hyperion kill anti afk bob"),
+        FISHING("Fishing", "ryclient://fishing", "fish", "fishing autofish auto fish bite sea creature hyperion kill anti afk bob"),
         MINING(
             "Mining",
             "ryclient://mining",
-            new ItemStack(Items.DIAMOND_PICKAXE),
+            "pick",
             "mining mithril miner mine titanium msb mining speed boost dwarven mines blue green gray"
         ),
         FORAGING(
             "Foraging",
             "ryclient://foraging",
-            new ItemStack(Items.DIAMOND_AXE),
+            "tree",
             "foraging forage galatea tree trees fig mangrove log logs axe throw sweep chop wood"
         ),
         HUNTING(
             "Hunting",
             "ryclient://hunting",
-            new ItemStack(Items.ENDER_EYE),
+            "target",
             "hunting hunt mudworm lushlilac lilac azalea bush etherwarp aotv aspect of the void galatea shard warp mana"
         ),
-        COMBAT("Combat", "ryclient://combat", new ItemStack(Items.IRON_SWORD), "combat fight kill mobs slayer grind attack aura zombie spider sword"),
-        CATCH("Auto Catch", "ryclient://catch", new ItemStack(Items.LEAD), "auto catch hunting mobs lasso reel frog axolotl shard kill catch"),
-        VISUALS("Visuals", "ryclient://visuals", new ItemStack(Items.SPYGLASS), "visuals pack disabler resource pack fullbright brightness gamma night vision font vignette sparkles gui look"),
-        BAZAAR_UNLOCKER("Bazaar Unlocker", "ryclient://bazaarunlocker", new ItemStack(Items.GOLD_INGOT), "bazaar unlocker unlock bazaar coming soon"),
-        RIFT("Rift", "ryclient://rift", new ItemStack(Items.ENDER_PEARL), "rift motes timecharm vampire slayer wizard quest coming soon"),
+        COMBAT("Combat", "ryclient://combat", "sword", "combat fight kill mobs slayer grind attack aura zombie spider sword"),
+        CATCH("Auto Catch", "ryclient://catch", "target", "auto catch hunting mobs lasso reel frog axolotl shard kill catch"),
+        VISUALS("Visuals", "ryclient://visuals", "eye", "visuals pack disabler resource pack fullbright brightness gamma night vision font vignette sparkles gui look"),
+        BAZAAR_UNLOCKER("Bazaar Unlocker", "ryclient://bazaarunlocker", "coin", "bazaar unlocker unlock bazaar coming soon"),
+        RIFT("Rift", "ryclient://rift", "spark", "rift motes timecharm vampire slayer wizard quest coming soon"),
         FAILSAFES(
             "Failsafes",
             "ryclient://failsafes",
-            new ItemStack(Items.SHIELD),
+            "shield",
             "failsafes failsafe safety stop alert sound health death stuck inventory full restart rotation teleport disconnect"
         ),
-        NPCS("NPC finder", "ryclient://npcs", new ItemStack(Items.VILLAGER_SPAWN_EGG), "npc npcs finder find quest quests wiki location where walk talk accept"),
+        NPCS("NPC finder", "ryclient://npcs", "pin", "npc npcs finder find quest quests wiki location where walk talk accept"),
         ROTATIONS(
             "Rotations",
             "ryclient://rotations",
-            new ItemStack(Items.COMPASS),
+            "rotate",
             "rotations rotation multiplier speed turn smooth learn self learning curve tremor reaction walk sprint jump lookat"
         ),
-        MISC("Misc", "ryclient://misc", new ItemStack(Items.NAME_TAG), "misc name changer nick fake name server id hider hide streamer"),
-        MODULES("Modules", "ryclient://modules", new ItemStack(Items.CHEST), "modules features enable disable turn off on toggle"),
+        MISC("Misc", "ryclient://misc", "tag", "misc name changer nick fake name server id hider hide streamer"),
+        MODULES("Modules", "ryclient://modules", "box", "modules features enable disable turn off on toggle"),
         SETTINGS(
             "Settings",
             "ryclient://settings",
-            new ItemStack(Items.COMPARATOR),
+            "gear",
             "settings options delay speed colour color theme look opacity background accent hotbar order"
         );
 
         public final String title;
         public final String url;
         public final String keywords;
-        public final ItemStack icon;
+        /** Line icon name, see {@link com.ryclient.gui.render.Icons}. */
+        public final String icon;
 
-        private Tab(String nullxx, String nullxxx, ItemStack nullxxxx, String nullxxxxx) {
+        private Tab(String nullxx, String nullxxx, String nullxxxx, String nullxxxxx) {
             this.title = nullxx;
             this.url = nullxxx;
             this.icon = nullxxxx;

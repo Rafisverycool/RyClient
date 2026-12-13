@@ -9,9 +9,13 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class Ui {
-    public static final int TEXT = -724230;
-    public static final int MUTED = -6382936;
-    public static final int LINE = 587202559;
+    public static final int TEXT = 0xFFE9ECF2;
+    public static final int MUTED = 0xFF8A94A8;
+    /** Divider lines are gone: kept as a transparent colour for pages that still draw one. */
+    public static final int LINE = 0;
+    public static final int CHIP = 0xFF252B3C;
+    public static final int CHIP_HOVER = 0xFF2E3650;
+    public static final int TRACK = 0xFF363E53;
     private final List<Ui.Hit> hits = new ArrayList<>();
     private final Map<String, Float> anim = new HashMap<>();
     private long lastFrame = System.nanoTime();
@@ -72,13 +76,11 @@ public final class Ui {
     }
 
     public static void section(GuiGraphicsExtractor var0, Font var1, String var2, int var3, int var4, int var5) {
-        var0.text(var1, var2, var3, var4, -724230, false);
-        int var6 = var3 + var1.width(var2) + 8;
-        var0.fill(var6, var4 + 4, var3 + var5, var4 + 5, 587202559);
+        var0.text(var1, var2, var3, var4, MUTED, false);
     }
 
     public static void card(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4) {
-        GuiUtil.roundedPanel(var0, var1, var2, var3, var4, 7, 1073741824 | Theme.field() & 16777215, 486539263);
+        GuiUtil.roundedRect(var0, var1, var2, var3, var4, 8, Theme.field());
     }
 
     public static void label(GuiGraphicsExtractor var0, Font var1, String var2, String var3, int var4, int var5, int var6) {
@@ -92,13 +94,9 @@ public final class Ui {
         float var7 = this.ease("sw:" + var2, var5 ? 1.0F : 0.0F);
         byte var8 = 24;
         byte var9 = 13;
-        GuiUtil.roundedRect(var1, var3, var4, var8, var9, 6, 1090519039);
-        if (var7 > 0.01F) {
-            GuiUtil.roundedRect(var1, var3, var4, var8, var9, 6, Theme.accent(Math.round(255.0F * var7)));
-        }
-
-        int var10 = var3 + 1 + Math.round(11.0F * var7);
-        GuiUtil.roundedRect(var1, var10, var4 + 1, 11, 11, 5, -724230);
+        GuiUtil.roundedRect(var1, var3, var4, var8, var9, 6, blend(TRACK, Theme.accent(), var7));
+        int var10 = var3 + 2 + Math.round(11.0F * var7);
+        GuiUtil.roundedRect(var1, var10, var4 + 2, 9, 9, 4, 0xFFFFFFFF);
         this.hit(var3 - 2, var4 - 2, var8 + 4, var9 + 4, var6);
     }
 
@@ -121,21 +119,17 @@ public final class Ui {
         if (var11) {
             GuiUtil.accentRect(var1, var5, var6, var7, var8, Math.min(6, var8 / 2), 192 + Math.round(63.0F * var14));
         } else {
-            GuiUtil.roundedRect(var1, var5, var6, var7, var8, Math.min(6, var8 / 2), blend(620756991, Theme.accent(96), var14));
+            GuiUtil.roundedRect(var1, var5, var6, var7, var8, Math.min(6, var8 / 2), blend(CHIP, CHIP_HOVER, var14));
         }
 
         String var15 = var2.plainSubstrByWidth(var4, var7 - 6);
-        var1.text(var2, var15, var5 + (var7 - var2.width(var15)) / 2, var6 + (var8 - 8) / 2, var11 ? Theme.onAccent() : -724230, false);
+        var1.text(var2, var15, var5 + (var7 - var2.width(var15)) / 2, var6 + (var8 - 8) / 2, var11 ? Theme.onAccent() : TEXT, false);
         this.hit(var5, var6, var7, var8, var12);
     }
 
     public static void swatch(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4, int var5) {
         checker(var0, var1, var2, var3, var4);
         var0.fill(var1, var2, var1 + var3, var2 + var4, var5);
-        var0.fill(var1, var2, var1 + var3, var2 + 1, 1090519039);
-        var0.fill(var1, var2 + var4 - 1, var1 + var3, var2 + var4, 1090519039);
-        var0.fill(var1, var2, var1 + 1, var2 + var4, 1090519039);
-        var0.fill(var1 + var3 - 1, var2, var1 + var3, var2 + var4, 1090519039);
     }
 
     public static void checker(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4) {

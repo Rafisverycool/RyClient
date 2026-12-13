@@ -22,7 +22,8 @@
     "TooltipStyleMixin",
     "HeadSkinMixin",
     "LightmapMixin",
-    "GuiTextMixin"
+    "GuiTextMixin",
+    "StringSplitterMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -58,6 +58,7 @@ public final class ModConfig extends ModConfigSections {
         try {
             if (Files.notExists(PATH)) {
                 current = new ModConfig();
+                current.sanitize();
                 Files.createDirectories(PATH.getParent());
                 Files.writeString(PATH, GSON.toJson(current), StandardCharsets.UTF_8);
                 loadFailed = false;

@@ -159,7 +159,6 @@ public class StatsScreen extends BrowserScreen {
             }
         }
 
-        var1.fill(this.left + 12, var44 + 11, this.left + this.w - 12, var44 + 12, 553648127);
         ArrayList<Entry<String, MacroConfig.ItemStat>> var46 = new ArrayList<>(var5.items.entrySet());
         var46.sort((var0, var1x) -> Double.compare(var1x.getValue().earned - var1x.getValue().spent, var0.getValue().earned - var0.getValue().spent));
         int var47 = var44 + 16;

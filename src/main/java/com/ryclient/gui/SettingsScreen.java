@@ -6,7 +6,6 @@ import com.ryclient.core.MacroConfig;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -240,84 +239,35 @@ public class SettingsScreen extends BrowserScreen {
             )
         );
         this.add(new SettingHeader("GUI"));
-
-        for (int var1 = 0; var1 * 3 < Cozy.PRESETS.length; var1++) {
-            int var2 = var1 * 3;
-            String[] var3 = Arrays.copyOfRange(Cozy.PRESETS, var2, Math.min(Cozy.PRESETS.length, var2 + 3));
-            this.add(new SettingChoice(var1 == 0 ? "Style" : "", var3, () -> {
-                int var2x = Cozy.currentPreset();
-                return var2x >= var2 && var2x < var2 + var3.length ? var2x - var2 : -1;
-            }, var2xx -> {
-                Cozy.applyPreset(var2 + var2xx);
+        List<String> fonts = com.ryclient.gui.render.UiFonts.names();
+        for (int row = 0; row * 3 < fonts.size(); row++) {
+            int from = row * 3;
+            String[] names = fonts.subList(from, Math.min(fonts.size(), from + 3)).toArray(new String[0]);
+            this.add(new SettingChoice(row == 0 ? "Font" : "", names, () -> {
+                int at = fonts.indexOf(com.ryclient.gui.render.UiFonts.selected());
+                return at >= from && at < from + names.length ? at - from : -1;
+            }, k -> {
+                this.vis().uiFont = names[k];
                 GuiUtil.clickSound();
-                this.hexDirty = true;
             }));
         }
 
-        this.add(new SettingSwitch("Gradient accents", () -> this.cfg().gradient, () -> this.cfg().gradient = !this.cfg().gradient));
-        this.add(new SettingChoice("Font", new String[]{"Minecraft", "Unifont", "Bold"}, () -> {
-            int f = this.vis().font;
-            return f <= 2 ? f : -1;
-        }, var1x -> this.vis().font = var1x));
-        this.add(new SettingChoice("", new String[]{"Unifont bold", "Italic"}, () -> {
-            int f = this.vis().font;
-            return f >= 3 ? f - 3 : -1;
-        }, var1x -> this.vis().font = var1x + 3));
-        this.add(new SettingChoice("Ambience", new String[]{"Embers", "Snow", "Fireflies"}, () -> {
-            int a = this.cfg().ambience;
-            return a <= 2 ? a : -1;
-        }, var1x -> this.cfg().ambience = var1x));
-        this.add(new SettingChoice("", new String[]{"Petals", "Stars", "None"}, () -> {
-            int a = this.cfg().ambience;
-            return a == 4 ? 0 : (a == 5 ? 1 : (a == 3 ? 2 : -1));
-        }, var1x -> this.cfg().ambience = var1x == 0 ? 4 : (var1x == 1 ? 5 : 3)));
-        this.add(new SettingSwitch("Soft vignette", () -> this.vis().vignette, () -> this.vis().vignette = !this.vis().vignette));
-        this.add(new SettingSwitch("Sparkles behind your cursor", () -> this.vis().sparkles, () -> this.vis().sparkles = !this.vis().sparkles));
-        this.add(new SettingSwitch("Shimmering top bar", () -> this.vis().shimmer, () -> this.vis().shimmer = !this.vis().shimmer));
         this.add(
             new SettingSlider(
-                "How many",
-                0.0,
-                150.0,
-                1.0,
-                () -> this.cfg().ambienceAmount,
-                var1x -> this.cfg().ambienceAmount = (int)Math.round(var1x),
-                var0 -> String.valueOf(Math.round(var0))
+                "Font size", 7.0, 12.0, 0.5, () -> this.vis().uiFontSize, v -> this.vis().uiFontSize = (float)v.doubleValue(), v -> String.format(Locale.ROOT, "%.1f", v)
             )
         );
-        this.add(
-            new SettingSwitch(
-                "Ambience on every page", () -> this.cfg().ambienceEverywhere, () -> this.cfg().ambienceEverywhere = !this.cfg().ambienceEverywhere
-            )
-        );
-        this.add(
-            new SettingSlider(
-                "Firelight glow", 0.0, 100.0, 1.0, () -> this.cfg().glow, var1x -> this.cfg().glow = (int)Math.round(var1x), var0 -> Math.round(var0) + "%"
-            )
-        );
-        this.add(new SettingSwitch("Glow on every page", () -> this.cfg().glowEverywhere, () -> this.cfg().glowEverywhere = !this.cfg().glowEverywhere));
-        this.add(new SettingSwitch("Flickering firelight", () -> this.cfg().flicker, () -> this.cfg().flicker = !this.cfg().flicker));
-        this.add(
-            new SettingSlider(
-                "Corner roundness",
-                0.0,
-                200.0,
-                5.0,
-                () -> this.cfg().roundness,
-                var1x -> this.cfg().roundness = (int)Math.round(var1x),
-                var0 -> Math.round(var0) + "%"
-            )
-        );
-        this.add(new SettingSwitch("Candle in the sidebar", () -> this.cfg().candle, () -> this.cfg().candle = !this.cfg().candle));
-        this.add(new SettingSwitch("At-a-glance cards on Home", () -> this.cfg().showGlance, () -> this.cfg().showGlance = !this.cfg().showGlance));
-        this.add(new SettingSwitch("Little tips under the greeting", () -> this.cfg().showTips, () -> this.cfg().showTips = !this.cfg().showTips));
+        this.add(new SettingChoice("Your fonts", new String[]{"Open folder", "Reload"}, () -> -1, k -> {
+            GuiUtil.clickSound();
+            if (k == 0) {
+                com.ryclient.gui.render.UiFonts.openFolder();
+            } else {
+                com.ryclient.gui.render.UiFonts.reload();
+                Minecraft.getInstance().gui.setScreen(new SettingsScreen(this.parent, this.macro));
+            }
+        }));
         this.add(new SettingChoice("Clock", new String[]{"24h", "12h"}, () -> this.cfg().clock24 ? 0 : 1, var1x -> this.cfg().clock24 = var1x == 0));
         this.add(new SettingSwitch("Click sounds", () -> this.cfg().clickSounds, () -> this.cfg().clickSounds = !this.cfg().clickSounds));
-        this.lookCtls.add(new SettingChoice("", new String[]{"Main", "2nd", "Panels"}, () -> lookTarget, var1x -> {
-            lookTarget = var1x;
-            GuiUtil.clickSound();
-            this.hexDirty = true;
-        }));
         this.lookCtls
             .add(
                 new SettingSlider(
@@ -325,30 +275,11 @@ public class SettingsScreen extends BrowserScreen {
                     20.0,
                     100.0,
                     1.0,
-                    () -> lookTarget == 0 ? this.cfg().themeVal * 100.0F : (lookTarget == 1 ? this.cfg().themeVal2 * 100.0F : this.cfg().bgLight * 50.0F),
+                    () -> this.cfg().themeVal * 100.0F,
                     var1x -> {
-                        if (lookTarget == 0) {
-                            this.cfg().themeVal = (float)(var1x / 100.0);
-                        } else if (lookTarget == 1) {
-                            this.cfg().themeVal2 = (float)(var1x / 100.0);
-                        } else {
-                            this.cfg().bgLight = (float)(var1x / 50.0);
-                        }
-
+                        this.cfg().themeVal = (float)(var1x / 100.0);
                         this.hexDirty = true;
                     },
-                    var0 -> Math.round(var0) + "%"
-                )
-            );
-        this.lookCtls
-            .add(
-                new SettingSlider(
-                    "Panel opacity",
-                    30.0,
-                    100.0,
-                    1.0,
-                    () -> this.cfg().panelOpacity,
-                    var1x -> this.cfg().panelOpacity = (int)Math.round(var1x),
                     var0 -> Math.round(var0) + "%"
                 )
             );
@@ -366,7 +297,7 @@ public class SettingsScreen extends BrowserScreen {
         this.listW = this.lookX - this.listX - 24;
         this.listTop = this.top + 36;
         this.listBottom = this.top + this.h - 12;
-        this.wheelR = Math.min(52, (this.lookW - 20) / 2);
+        this.wheelR = Math.max(18, Math.min(Math.min(52, (this.lookW - 20) / 2), (this.h - 162) / 2));
         this.wheelCx = this.lookX + this.lookW / 2;
         this.wheelCy = this.listTop + 22 + this.wheelR;
         this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll()));
@@ -638,14 +569,14 @@ public class SettingsScreen extends BrowserScreen {
     @Override
     protected void extractPage(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
         GuiUtil.roundedRect(var1, this.left + 4, this.top + 4, this.w - 8, 22, 6, Theme.header());
-        var1.text(this.font, "Settings", this.left + 12, this.top + 11, Theme.accent(), true);
+        var1.text(this.font, "Settings", this.left + 12, this.top + 11, -724230, false);
         this.drawPageSwitch(var1);
         String var5 = this.resetArmed ? "Click again to reset" : "Reset to defaults";
         int var6 = this.font.width(var5) + 16;
         int var7 = this.left + this.w - 10 - var6;
         boolean var8 = var2 >= var7 && var2 < var7 + var6 && var3 >= this.top + 6 && var3 < this.top + 24;
         GuiUtil.roundedRect(var1, var7, this.top + 7, var6, 16, 6, this.resetArmed ? -1059037088 : (var8 ? Theme.accent(85) : 687865855));
-        var1.text(this.font, var5, var7 + 8, this.top + 11, -724230, true);
+        var1.text(this.font, var5, var7 + 8, this.top + 11, -724230, false);
         var1.enableScissor(this.listX - 2, this.listTop, this.listX + this.listW + 2, this.listBottom);
         if (pendingScroll && focusLabel != null) {
             int var9 = 0;
@@ -687,7 +618,7 @@ public class SettingsScreen extends BrowserScreen {
             GuiUtil.roundedRect(var1, this.listX + this.listW + 8, var22, 3, var19, 1, 1358954495);
         }
 
-        var1.text(this.font, "LOOK", this.lookX, this.listTop + 4, Theme.accent(), true);
+        var1.text(this.font, "Accent colour", this.lookX, this.listTop + 4, -724230, false);
         this.drawWheel(var1);
         int var18 = this.wheelCy + this.wheelR + 16;
 
@@ -704,7 +635,7 @@ public class SettingsScreen extends BrowserScreen {
         }
 
         GuiUtil.accentRect(var1, this.lookX + 6, var18 + 26, this.lookW - 12, 16, 8);
-        String var21 = Cozy.currentPreset() >= 0 ? Cozy.PRESETS[Cozy.currentPreset()] : "Custom";
+        String var21 = "Accent";
         var1.text(this.font, var21, this.lookX + 6 + (this.lookW - 12 - this.font.width(var21)) / 2, var18 + 30, Theme.onAccent(), false);
     }
 

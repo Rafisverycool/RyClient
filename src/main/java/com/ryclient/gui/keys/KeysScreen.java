@@ -197,7 +197,7 @@ public class KeysScreen extends BrowserScreen {
         GuiUtil.roundedRect(var1, this.left + 1, this.top + 1, this.w - 2, 32, 7, -14408921);
         GuiUtil.roundedRect(var1, this.left + 8, this.top + 4, 26, 26, 13, -868018);
         GuiUtil.roundedRect(var1, this.left + 10, this.top + 6, 22, 22, 11, -15001058);
-        var1.item(Tabs.Tab.KEYS.icon, this.left + 13, this.top + 9);
+        com.ryclient.gui.render.Icons.draw(var1, "key", this.left + 13, this.top + 9, 16, Theme.accent());
         var1.text(this.font, "Key Holder", this.left + 44, this.top + 13, -855819, false);
         int var5 = this.left + 44 + this.font.width("Key Holder") + 16;
         int[] var6 = new int[]{0, 1, 2};
@@ -244,7 +244,7 @@ public class KeysScreen extends BrowserScreen {
         int var14 = this.boardW + 24;
         int var15 = this.boardH + 22;
         GuiUtil.roundedRect(var1, var24 + 8, var25 + var15 - 4, var14 - 16, 16, 6, -14935265);
-        var1.item(Tabs.Tab.KEYS.icon, var24 + var14 / 2 - 8, var25 + var15 - 1);
+        com.ryclient.gui.render.Icons.draw(var1, "key", var24 + var14 / 2 - 8, var25 + var15 - 1, 16, Theme.accent());
         GuiUtil.roundedRect(var1, var24, var25, var14, var15, 8, -12961473);
         GuiUtil.roundedRect(var1, var24 + 1, var25 + 1, var14 - 2, var15 - 2, 7, -13882576);
         GuiUtil.roundedRect(var1, var24 - 3, var25 + 8, 8, Math.min(40, var15 / 3), 4, -12961473);

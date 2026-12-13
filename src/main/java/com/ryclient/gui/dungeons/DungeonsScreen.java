@@ -65,10 +65,8 @@ public class DungeonsScreen extends DungeonsScreenBase {
         var1.text(this.font, "Dungeons", 0, 0, -724230, false);
         var5.popMatrix();
         int var6 = this.left + 12 + Math.round(this.font.width("Dungeons") * 1.4F) + 8;
-        var1.fill(var6, this.top + 9, var6 + 1, this.top + 21, 822083583);
         var1.text(this.font, "Wardrobe, leap, equipment & pets", var6 + 8, this.top + 11, -6382936, false);
         GuiUtil.roundedPanel(var1, this.left, this.top + 34, this.w, this.h - 34, 9, Theme.panel(), 553648127);
-        var1.fill(this.left + this.catW, this.top + 40, this.left + this.catW + 1, this.top + this.h - 6, 419430399);
         var1.text(this.font, "Dungeons", this.left + 12, this.top + 46, -724230, false);
         int var7 = this.top + 60;
 
@@ -78,7 +76,6 @@ public class DungeonsScreen extends DungeonsScreenBase {
         }
 
         var7 += 8;
-        var1.fill(this.left + 12, var7, this.left + this.catW - 12, var7 + 1, 419430399);
         var7 += 8;
         var1.text(this.font, "CATEGORIES", this.left + 12, var7, -8948865, false);
         var7 += 14;

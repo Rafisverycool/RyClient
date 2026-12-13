@@ -1,6 +1,7 @@
 package com.ryclient.gui;
 
 import com.ryclient.RyClient;
+import com.ryclient.gui.render.Icons;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -14,7 +15,7 @@ import org.joml.Matrix3x2fStack;
 public abstract class BrowserScreen extends Screen {
     public static final int MENU_X = 8;
     public static final int MENU_W = 58;
-    private static final int BAR = 0xF012151D;
+    private static final int BAR = 0xFF12151D;
     private static final int CHIP = 0xFF252B3C;
     private static final int CHIP_HOVER = 0xFF2E3650;
     private static final int TEXT = 0xFFE9ECF2;
@@ -36,7 +37,6 @@ public abstract class BrowserScreen extends Screen {
     /** The page background every settings page draws first. */
     public static void background(GuiGraphicsExtractor g, int w, int h) {
         g.fill(0, 0, w, h, Theme.backdrop());
-        Cozy.pageBackground(g, w, h);
     }
 
     @Override
@@ -54,9 +54,7 @@ public abstract class BrowserScreen extends Screen {
             this.extractPage(g, px, py, pt);
             pose.popMatrix();
             g.nextStratum();
-            Cozy.vignette(g, this.width, this.height);
             this.drawBar(g, mx, my);
-            Cozy.sparkles(g, mx, my);
         } finally {
             GuiFont.active = false;
         }
@@ -67,16 +65,20 @@ public abstract class BrowserScreen extends Screen {
         int y = 6;
         boolean overMenu = Ui.in(mx, my, MENU_X, y, MENU_W, 16);
         GuiUtil.roundedRect(g, MENU_X, y, MENU_W, 16, 5, overMenu ? CHIP_HOVER : CHIP);
-        String menu = "‹ Menu";
-        g.text(this.font, menu, MENU_X + (MENU_W - this.font.width(menu)) / 2, y + 4, TEXT, false);
-        g.item(this.tab.icon, MENU_X + MENU_W + 10, y);
-        g.text(this.font, this.tab.title, MENU_X + MENU_W + 30, y + 4, TEXT, false);
+        String menu = "Menu";
+        int mw = 10 + 4 + this.font.width(menu);
+        int mx0 = MENU_X + (MENU_W - mw) / 2;
+        Icons.draw(g, "back", mx0, y + 3, 10, TEXT);
+        g.text(this.font, menu, mx0 + 14, y + 4, TEXT, false);
+        GuiUtil.roundedRect(g, MENU_X + MENU_W + 8, y - 1, 18, 18, 5, Theme.accent());
+        Icons.draw(g, this.tab.icon, MENU_X + MENU_W + 11, y + 2, 12, Theme.onAccent());
+        g.text(this.font, this.tab.title, MENU_X + MENU_W + 32, y + 4, TEXT, false);
         int cx = this.width - 22;
         boolean overClose = Ui.in(mx, my, cx - 4, y, 18, 16);
         if (overClose) {
             GuiUtil.roundedRect(g, cx - 4, y, 18, 16, 5, CHIP_HOVER);
         }
-        g.text(this.font, "×", cx + 2, y + 4, overClose ? TEXT : MUTED, false);
+        Icons.draw(g, "close", cx, y + 3, 10, overClose ? TEXT : MUTED);
     }
 
     protected void extractPage(GuiGraphicsExtractor g, int mx, int my, float pt) {

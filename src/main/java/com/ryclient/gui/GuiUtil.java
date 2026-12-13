@@ -179,9 +179,18 @@ public final class GuiUtil {
         }
     }
 
-    public static void roundedPanel(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4, int var5, int var6, int var7) {
-        roundedRect(var0, var1, var2, var3, var4, var5, var7);
-        roundedRect(var0, var1 + 1, var2 + 1, var3 - 2, var4 - 2, Math.max(0, var5 - 1), var6);
+    /**
+     * A filled panel. The old style drew {@code border} as a 1px outline; outlines are gone now, so a strong border
+     * colour (used to mark a selected card) only tints the fill instead.
+     */
+    public static void roundedPanel(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int fill, int border) {
+        int fillA = fill >>> 24;
+        int borderA = border >>> 24;
+        int color = fill;
+        if (borderA >= 0xC0 && (border & 0xFFFFFF) != (fill & 0xFFFFFF)) {
+            color = Math.max(fillA, 0x40) << 24 | Ui.blend(fill, border, 0.22F) & 0xFFFFFF;
+        }
+        roundedRect(g, x, y, w, h, r, color);
     }
 
     public static ItemStack armorIcon(String var0, String var1) {

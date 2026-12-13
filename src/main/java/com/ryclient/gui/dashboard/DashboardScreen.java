@@ -5,7 +5,9 @@ import com.ryclient.core.MacroConfig;
 import com.ryclient.gui.GuiFont;
 import com.ryclient.gui.GuiUtil;
 import com.ryclient.gui.Tabs;
+import com.ryclient.gui.Theme;
 import com.ryclient.gui.Ui;
+import com.ryclient.gui.render.Icons;
 import com.ryclient.gui.visuals.ItemChangerScreen;
 import com.ryclient.visuals.MobEsp;
 import java.util.ArrayList;
@@ -22,8 +24,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.joml.Matrix3x2fStack;
 
 /**
@@ -50,8 +50,8 @@ public class DashboardScreen extends Screen {
     private static final int MUTED = 0xFF8A94A8;
     private static final int FAINT = 0xFF7D879C;
     private static final int TRACK_OFF = 0xFF363E53;
-    private static final int ACCENT = 0xFF6F8CFF;
-    private static final int ON_ACCENT = 0xFF0C1020;
+
+
     private static final int GREEN = 0xFF3ECF8E;
     private static final int[] RANGES = {32, 64, 128, 256};
 
@@ -85,10 +85,10 @@ public class DashboardScreen extends Screen {
 
     // ------------------------------------------------------------------ data
 
-    private record Entry(String name, String desc, ItemStack icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
+    private record Entry(String name, String desc, String icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
     }
 
-    private record Cat(String name, ItemStack icon, String subtitle, List<Entry> entries) {
+    private record Cat(String name, String icon, String subtitle, List<Entry> entries) {
     }
 
     private static MacroConfig.VisualsCfg vis() {
@@ -112,7 +112,7 @@ public class DashboardScreen extends Screen {
             () -> Tabs.open(tab, RyClient.macro()), tab.keywords);
     }
 
-    private static Entry feature(String name, String desc, ItemStack icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
+    private static Entry feature(String name, String desc, String icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
         return new Entry(name, desc, icon, on, () -> {
             flip.run();
             save();
@@ -122,27 +122,27 @@ public class DashboardScreen extends Screen {
     private List<Cat> cats() {
         MacroConfig.VisualsCfg v = vis();
         List<Entry> visuals = List.of(
-            feature("Fullbright", "Everything lit like night vision, caves too.", new ItemStack(Items.GLOWSTONE_DUST),
+            feature("Fullbright", "Everything lit like night vision, caves too.", "sun",
                 () -> v.fullbright, () -> v.fullbright = !v.fullbright, null, "brightness gamma night vision"),
-            feature("Pack Disabler", "Skips the SkyBlock pack, keeps real item looks.", new ItemStack(Items.PAINTING),
+            feature("Pack Disabler", "Skips the SkyBlock pack, keeps real item looks.", "layers",
                 () -> v.packDisabler, () -> v.packDisabler = !v.packDisabler, null, "resource pack texture"),
-            feature("Mob ESP", "Boxes around the mobs you pick, through walls.", new ItemStack(Items.ENDER_EYE),
+            feature("Mob ESP", "Boxes around the mobs you pick, through walls.", "scan",
                 () -> v.mobEsp, () -> v.mobEsp = !v.mobEsp, () -> this.espOpen = !this.espOpen, "esp mobs highlight tracers"),
-            feature("Item Changer", "Make held items look like something else.", new ItemStack(Items.ARMOR_STAND),
+            feature("Item Changer", "Make held items look like something else.", "swap",
                 () -> v.itemChanger, () -> v.itemChanger = !v.itemChanger,
                 () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand"),
             page(Tabs.Tab.VISUALS)
         );
         List<Cat> cats = new ArrayList<>();
         List<Cat> rest = List.of(
-            new Cat("Combat", new ItemStack(Items.IRON_SWORD), "Fight mobs and run dungeons", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS))),
-            new Cat("Mining", new ItemStack(Items.DIAMOND_PICKAXE), "Mines, commissions and QoL", List.of(page(Tabs.Tab.MINING))),
-            new Cat("Skills", new ItemStack(Items.FISHING_ROD), "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING))),
-            new Cat("Visuals", new ItemStack(Items.SPYGLASS), "How the game looks", visuals),
-            new Cat("Bazaar", new ItemStack(Items.GOLD_INGOT), "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
-            new Cat("Tools", new ItemStack(Items.REPEATER), "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
-            new Cat("Misc", new ItemStack(Items.NAME_TAG), "Small extras", List.of(page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
-            new Cat("Settings", new ItemStack(Items.COMPARATOR), "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
+            new Cat("Combat", "sword", "Fight mobs and run dungeons", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS))),
+            new Cat("Mining", "pick", "Mines, commissions and QoL", List.of(page(Tabs.Tab.MINING))),
+            new Cat("Skills", "tree", "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING))),
+            new Cat("Visuals", "eye", "How the game looks", visuals),
+            new Cat("Bazaar", "coin", "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
+            new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
+            new Cat("Misc", "spark", "Small extras", List.of(page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
+            new Cat("Settings", "gear", "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
         );
         List<Entry> running = new ArrayList<>();
         for (Cat c : rest) {
@@ -152,7 +152,7 @@ public class DashboardScreen extends Screen {
                 }
             }
         }
-        cats.add(new Cat("Home", new ItemStack(Items.CAMPFIRE), "Everything running right now", running));
+        cats.add(new Cat("Home", "home", "Everything running right now", running));
         cats.addAll(rest);
         return cats;
     }
@@ -165,7 +165,7 @@ public class DashboardScreen extends Screen {
 
     private void switchAt(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, boolean on, Runnable flip) {
         float t = this.ui.ease("sw:" + id, on ? 1.0F : 0.0F);
-        GuiUtil.roundedRect(g, x, y, w, h, h / 2, Ui.blend(TRACK_OFF, ACCENT, t));
+        GuiUtil.roundedRect(g, x, y, w, h, h / 2, Ui.blend(TRACK_OFF, Theme.accent(), t));
         int k = h - 4;
         GuiUtil.roundedRect(g, x + 2 + Math.round((w - k - 4) * t), y + 2, k, k, k / 2, 0xFFFFFFFF);
     }
@@ -205,13 +205,7 @@ public class DashboardScreen extends Screen {
         int bg = focused ? FIELD_FOCUS : (this.over(x, y, w, h) ? CARD_HOVER : base);
         GuiUtil.roundedRect(g, x, y, w, h, 6, bg);
         int ty = y + (h - 8) / 2;
-        // magnifier
-        g.fill(x + 8, ty, x + 13, ty + 1, MUTED);
-        g.fill(x + 8, ty + 5, x + 13, ty + 6, MUTED);
-        g.fill(x + 7, ty + 1, x + 8, ty + 5, MUTED);
-        g.fill(x + 13, ty + 1, x + 14, ty + 5, MUTED);
-        g.fill(x + 14, ty + 6, x + 15, ty + 7, MUTED);
-        g.fill(x + 15, ty + 7, x + 16, ty + 8, MUTED);
+        Icons.draw(g, "search", x + 7, y + (h - 10) / 2, 10, MUTED);
         int tx = x + 21;
         int rightW = right == null ? 0 : this.font.width(right) + 8;
         int avail = w - 21 - 8 - rightW - (text.isEmpty() ? 0 : 12);
@@ -231,7 +225,7 @@ public class DashboardScreen extends Screen {
         this.ui.hit(x, y, w, h, onFocus);
         if (!text.isEmpty()) {
             int cx = x + w - 15;
-            g.text(this.font, "×", cx, ty, this.over(cx - 3, y, 12, h) ? TEXT : MUTED, false);
+            Icons.draw(g, "close", cx - 1, y + (h - 8) / 2, 8, this.over(cx - 3, y, 12, h) ? TEXT : MUTED);
             this.ui.hit(cx - 3, y, 12, h, onClear);
         }
     }
@@ -278,42 +272,49 @@ public class DashboardScreen extends Screen {
         GuiUtil.roundedRect(g, fx, fy, navW, fh, 12, NAV);
         g.fill(fx + navW - 12, fy, fx + navW, fy + fh, NAV);
         int ny = fy + 12;
-        GuiUtil.roundedRect(g, fx + 10, ny, 16, 16, 5, ACCENT);
-        g.text(this.font, "R", fx + 10 + (16 - this.font.width("R")) / 2, ny + 4, ON_ACCENT, false);
+        GuiUtil.roundedRect(g, fx + 10, ny, 16, 16, 5, Theme.accent());
+        g.text(this.font, "R", fx + 10 + (16 - this.font.width("R")) / 2, ny + 4, Theme.onAccent(), false);
         g.text(this.font, "RyClient", fx + 32, ny + 4, TEXT, false);
         ny += 26;
         int running = cats.get(0).entries().size();
+        // rows shrink to fit short windows; the status line goes first if even that is not enough
+        int step = Math.min(22, (fy + fh - 32 - ny) / cats.size());
+        boolean status = step >= 16;
+        if (!status) {
+            step = Math.max(12, Math.min(22, (fy + fh - 6 - ny) / cats.size()));
+        }
+        int rowH = step - 2;
         for (int i = 0; i < cats.size(); i++) {
             Cat c = cats.get(i);
             boolean sel = i == selected && !searching;
             int ix = fx + 6;
             int iw = navW - 12;
-            boolean hov = this.over(ix, ny, iw, 20);
+            boolean hov = this.over(ix, ny, iw, rowH);
             if (sel) {
-                GuiUtil.roundedRect(g, ix, ny, iw, 20, 6, ACCENT);
+                GuiUtil.roundedRect(g, ix, ny, iw, rowH, 6, Theme.accent());
             } else if (hov) {
-                GuiUtil.roundedRect(g, ix, ny, iw, 20, 6, 0x14FFFFFF);
+                GuiUtil.roundedRect(g, ix, ny, iw, rowH, 6, 0x14FFFFFF);
             }
-            g.item(c.icon(), ix + 3, ny + 2);
-            g.text(this.font, this.font.plainSubstrByWidth(c.name(), iw - 50), ix + 24, ny + 6, sel ? ON_ACCENT : (hov ? TEXT : NAV_TEXT), false);
+            Icons.draw(g, c.icon(), ix + 5, ny + (rowH - 12) / 2, 12, sel ? Theme.onAccent() : (hov ? TEXT : NAV_TEXT));
+            g.text(this.font, this.font.plainSubstrByWidth(c.name(), iw - 50), ix + 24, ny + (rowH - 8) / 2, sel ? Theme.onAccent() : (hov ? TEXT : NAV_TEXT), false);
             String n = String.valueOf(i == 0 ? running : c.entries().size());
             int pw = Math.max(14, this.font.width(n) + 8);
-            this.pill(g, n, ix + iw - 4 - pw, ny + 5, sel ? 0x2E0C1020 : FIELD, sel ? ON_ACCENT : MUTED);
+            this.pill(g, n, ix + iw - 4 - pw, ny + (rowH - 11) / 2, sel ? 0x2E0C1020 : FIELD, sel ? Theme.onAccent() : MUTED);
             int k = i;
-            this.ui.hit(ix, ny, iw, 20, () -> {
+            this.ui.hit(ix, ny, iw, rowH, () -> {
                 selected = k;
                 this.query.setLength(0);
                 this.focus = 0;
                 this.adding = false;
                 this.scroll = 0;
             });
-            ny += 22;
+            ny += step;
         }
         int sy = fy + fh - 28;
-        if (sy > ny + 4) {
+        if (status && sy > ny + 2) {
             GuiUtil.roundedRect(g, fx + 6, sy, navW - 12, 22, 7, STATUS);
             GuiUtil.roundedRect(g, fx + 13, sy + 8, 6, 6, 3, GREEN);
-            g.text(this.font, running + " running", fx + 25, sy + 7, 0xFFA9B2C4, false);
+            g.text(this.font, running + " modules on", fx + 25, sy + 7, 0xFFA9B2C4, false);
         }
 
         // ---- header
@@ -427,17 +428,17 @@ public class DashboardScreen extends Screen {
         boolean hov = this.over(x, y, w, h) && this.my >= 0;
         GuiUtil.roundedRect(g, x, y, w, h, 10, open ? CARD_OPEN : (hov && e.open() != null ? CARD_HOVER : CARD));
         // icon tile
-        GuiUtil.roundedRect(g, x + 10, y + 10, 24, 24, 7, on ? ACCENT : CHIP);
-        g.item(e.icon(), x + 14, y + 14);
+        GuiUtil.roundedRect(g, x + 10, y + 10, 24, 24, 7, on ? Theme.accent() : CHIP);
+        Icons.draw(g, e.icon(), x + 15, y + 15, 14, on ? Theme.onAccent() : DESC);
         // text
         int tx = x + 44;
         int tw = w - 44 - 44;
         String name = e.name();
         g.text(this.font, this.font.plainSubstrByWidth(name, tw), tx, y + 11, TEXT, false);
         if (esp) {
-            g.text(this.font, open ? "▴" : "▾", tx + this.font.width(name) + 4, y + 11, FAINT, false);
+            Icons.draw(g, open ? "chevronUp" : "chevronDown", tx + this.font.width(name) + 3, y + 11, 8, FAINT);
         } else if (e.open() != null && e.on() == null) {
-            g.text(this.font, "›", x + w - 16, y + 11, FAINT, false);
+            Icons.draw(g, "chevronRight", x + w - 18, y + 11, 9, FAINT);
         }
         int ly = y + 23;
         for (String line : this.wrap(e.desc(), tw, 2)) {
@@ -518,8 +519,8 @@ public class DashboardScreen extends Screen {
             int by = y + oy;
             boolean active = "1".equals(o[1]);
             boolean hov = this.over(bx, by, bw, 16);
-            GuiUtil.roundedRect(g, bx, by, bw, 16, 5, active ? ACCENT : (hov ? CHIP_HOVER : CHIP));
-            g.text(this.font, o[0], bx + 7, by + 4, active ? ON_ACCENT : 0xFFC3CAD8, false);
+            GuiUtil.roundedRect(g, bx, by, bw, 16, 5, active ? Theme.accent() : (hov ? CHIP_HOVER : CHIP));
+            g.text(this.font, o[0], bx + 7, by + 4, active ? Theme.onAccent() : 0xFFC3CAD8, false);
             String key = o[1].equals("2") ? "range" : o[0];
             this.ui.hit(bx, by, bw, 16, () -> this.flipOption(key));
             ox += bw + 4;
@@ -594,8 +595,8 @@ public class DashboardScreen extends Screen {
         String addLabel = this.adding ? "Done" : "+ Add mob";
         int aw = this.font.width(addLabel) + 16;
         int ax = x + w - 12 - aw;
-        GuiUtil.roundedRect(g, ax, hy, aw, 16, 5, this.adding ? (this.over(ax, hy, aw, 16) ? CHIP_HOVER : CHIP) : ACCENT);
-        g.text(this.font, addLabel, ax + 8, hy + 4, this.adding ? 0xFFC3CAD8 : ON_ACCENT, false);
+        GuiUtil.roundedRect(g, ax, hy, aw, 16, 5, this.adding ? (this.over(ax, hy, aw, 16) ? CHIP_HOVER : CHIP) : Theme.accent());
+        g.text(this.font, addLabel, ax + 8, hy + 4, this.adding ? 0xFFC3CAD8 : Theme.onAccent(), false);
         this.ui.hit(ax, hy, aw, 16, () -> {
             this.adding = !this.adding;
             this.mobQuery.setLength(0);
@@ -637,7 +638,7 @@ public class DashboardScreen extends Screen {
             GuiUtil.roundedRect(g, dx + 4, cy + 6, 8, 8, 4, color);
             this.ui.hit(dx, cy, 16, 20, () -> MobEsp.nextColor(t));
             int xx = dx + 18;
-            g.text(this.font, "×", xx, cy + 6, this.over(xx - 3, cy, 12, 20) ? TEXT : FAINT, false);
+            Icons.draw(g, "close", xx - 1, cy + 6, 8, this.over(xx - 3, cy, 12, 20) ? TEXT : FAINT);
             this.ui.hit(xx - 3, cy, 12, 20, () -> MobEsp.toggle(t));
             cx += cw2 + 4;
         }
@@ -661,7 +662,7 @@ public class DashboardScreen extends Screen {
                 GuiUtil.roundedRect(g, tx, ty, tileW, 22, 6, hov ? CHIP_HOVER : CHIP);
                 MobHeads.draw(g, t, tx + 4, ty + 3, 16);
                 g.text(this.font, this.font.plainSubstrByWidth(MobEsp.name(t), tileW - 36), tx + 25, ty + 7, hov ? TEXT : 0xFFC3CAD8, false);
-                g.text(this.font, "+", tx + tileW - 11, ty + 7, FAINT, false);
+                Icons.draw(g, "plus", tx + tileW - 13, ty + 6, 9, FAINT);
                 this.ui.hit(tx, ty, tileW, 22, () -> MobEsp.toggle(t));
             }
         }

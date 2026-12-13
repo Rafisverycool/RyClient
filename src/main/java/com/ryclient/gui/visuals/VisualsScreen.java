@@ -3,8 +3,6 @@ package com.ryclient.gui.visuals;
 import com.ryclient.RyClient;
 import com.ryclient.core.MacroConfig;
 import com.ryclient.gui.BrowserScreen;
-import com.ryclient.gui.Cozy;
-import com.ryclient.gui.GuiFont;
 import com.ryclient.gui.GuiUtil;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
@@ -87,20 +85,11 @@ public class VisualsScreen extends BrowserScreen {
         this.ui.begin();
         MacroConfig c = cfg();
         MacroConfig.VisualsCfg v = vis();
-        GuiUtil.roundedPanel(g, this.left, this.top, this.w, 30, 9, Theme.panel(), 553648127);
+        GuiUtil.roundedRect(g, this.left, this.top, this.w, 30, 9, Theme.panel());
         g.text(this.font, "Visuals", this.left + 12, this.top + 11, -724230, false);
         g.text(this.font, "How RyClient and the game look", this.left + 22 + this.font.width("Visuals"), this.top + 11, -6382936, false);
 
         int y = this.top + 40;
-        y = this.section(g, "GUI", y);
-        y = this.choiceCard(g, "font", "Font", GuiFont.NAMES, GuiFont.choice(), k -> v.font = k, y, mx, my);
-        y = this.choiceCard(g, "amb", "Ambience", Cozy.AMBIENCE, c.ambience, k -> c.ambience = k, y, mx, my);
-        y = this.toggleCard(g, "vig", "Soft vignette", "A dark frame around the page, like the firelight only reaches the middle.", v.vignette, () -> v.vignette = !v.vignette, y);
-        y = this.toggleCard(g, "spark", "Cursor sparkles", "Little embers follow your mouse around RyClient's pages.", v.sparkles, () -> v.sparkles = !v.sparkles, y);
-        y = this.toggleCard(g, "shim", "Shimmering top bar", "A slow light glides along the top bar.", v.shimmer, () -> v.shimmer = !v.shimmer, y);
-        y = this.toggleCard(g, "cand", "Candle in the sidebar", "The little flickering candle under the tabs.", c.candle, () -> c.candle = !c.candle, y);
-        g.text(this.font, "Colours, styles, glow and corners: Settings -> GUI.", this.left + 6, y + 1, -8948865, false);
-        y += 18;
 
         y = this.section(g, "VISUALS", y);
         y = this.toggleCard(

@@ -36,7 +36,6 @@ public final class SettingHeader extends SettingCtl {
         boolean var6 = !SettingsScreen.COLLAPSED.contains(this.label);
         String var7 = (var6 ? "▾ " : "▸ ") + this.label.toUpperCase(Locale.ROOT);
         var2.text(var1.font(), var7, var3, var4 + 9, Theme.accent(), true);
-        var2.fill(var3 + var1.font().width(var7) + 6, var4 + 13, var3 + var5, var4 + 14, 553648127);
     }
 
     @Override

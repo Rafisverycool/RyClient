@@ -176,7 +176,6 @@ public final class MenuLookPage {
                 DungeonsScreen.save();
             });
             var30 += 24;
-            var1.fill(s.cx + 10, var30 + 2, s.cx + s.cw - 10, var30 + 3, 352321535);
             var1.text(s.font(), "COLORS", s.cx + 12, var30 + 8, -8948865, false);
             var30 += 20;
             var1.text(s.font(), "Custom colors", s.cx + 12, var30 + 4, -724230, false);
