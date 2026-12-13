@@ -506,12 +506,12 @@ public final class ForagingPage {
             var3.nuke = k;
             SkillsScreen.save();
         });
-        if (var3.nuke == 1) {
+        if (var3.nuke != 0) {
             var2 = s.slider(
                 var1,
                 "foNukeTurn",
-                "Max turn per tick",
-                "How far the fake server aim may turn in one tick. 0 = no limit (instant snaps). Higher = faster on blocks spread around you, but riskier: real players can't flick 150° every tick. Lower = safer and barely slower, since blocks next to each other are usually only 5-20° apart.",
+                "Max turn per tick (No rotate only)",
+                "Only used in No rotate mode (Nuker mode doesn't aim at all). How far the fake server aim may turn in one tick. 0 = no limit (instant snaps). Higher = faster on blocks spread around you, but riskier: real players can't flick 150° every tick. Lower = safer and barely slower, since blocks next to each other are usually only 5-20° apart.",
                 var2,
                 () -> var3.nukeTurn,
                 v -> var3.nukeTurn = (int) v,
