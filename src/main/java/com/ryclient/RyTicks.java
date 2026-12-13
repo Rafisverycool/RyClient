@@ -28,6 +28,7 @@ import com.ryclient.hunting.Catcher;
 import com.ryclient.hunting.HuntRender;
 import com.ryclient.hunting.Hunter;
 import com.ryclient.hunting.LushEsp;
+import com.ryclient.visuals.MobEsp;
 import com.ryclient.keys.KeyHolder;
 import com.ryclient.mining.Commissions;
 import com.ryclient.mining.Miner;
@@ -175,6 +176,7 @@ final class RyTicks {
                     RouteRender.draw();
                     ForagerRender.draw();
                     LushEsp.draw();
+                    MobEsp.draw();
                     HuntRender.draw();
                     Catcher.draw();
                     Fighter.draw();
@@ -218,8 +220,12 @@ final class RyTicks {
                     com.ryclient.visuals.ItemCommand.openNow = false;
                     var0.gui.setScreen(new com.ryclient.gui.visuals.ItemChangerScreen(null));
                 }
+                if (MobEsp.openNow && var0.gui.screen() == null) {
+                    MobEsp.openNow = false;
+                    var0.gui.setScreen(com.ryclient.gui.dashboard.DashboardScreen.visuals());
+                }
                 if ((RyClient.openGui || RyClient.openPage != null) && var0.gui.screen() == null) {
-                    Tabs.Tab var8 = RyClient.openPage != null ? RyClient.openPage : Tabs.current();
+                    Tabs.Tab var8 = RyClient.openPage != null ? RyClient.openPage : Tabs.Tab.HOME;
                     RyClient.openGui = false;
                     RyClient.openPage = null;
                     var0.gui.setScreen(Tabs.create(var8));

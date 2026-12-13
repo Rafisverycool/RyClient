@@ -1,0 +1,738 @@
+package com.ryclient.gui.dashboard;
+
+import com.ryclient.RyClient;
+import com.ryclient.core.MacroConfig;
+import com.ryclient.gui.GuiFont;
+import com.ryclient.gui.GuiUtil;
+import com.ryclient.gui.Tabs;
+import com.ryclient.gui.Ui;
+import com.ryclient.gui.visuals.ItemChangerScreen;
+import com.ryclient.visuals.MobEsp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.joml.Matrix3x2fStack;
+
+/**
+ * RyClient's main menu: categories on the left, a search bar, and every module or feature as a card with its own
+ * switch. Clicking a module card opens its full settings page. The Visuals page also holds the Mob ESP target list.
+ */
+public class DashboardScreen extends Screen {
+    // palette (no outlines anywhere: depth comes from background shades only)
+    private static final int DIM = 0xA00E1117;
+    private static final int FRAME = 0xFA161A23;
+    private static final int NAV = 0xFF12151D;
+    private static final int CARD = 0xFF1C2130;
+    private static final int CARD_HOVER = 0xFF232939;
+    private static final int CARD_OPEN = 0xFF202636;
+    private static final int CHIP = 0xFF252B3C;
+    private static final int CHIP_HOVER = 0xFF2E3650;
+    private static final int FIELD = 0xFF1E2331;
+    private static final int FIELD_DARK = 0xFF161A23;
+    private static final int FIELD_FOCUS = 0xFF262D3F;
+    private static final int STATUS = 0xFF1A1F2B;
+    private static final int TEXT = 0xFFE9ECF2;
+    private static final int NAV_TEXT = 0xFFB8C0D0;
+    private static final int DESC = 0xFFA2ABBD;
+    private static final int MUTED = 0xFF8A94A8;
+    private static final int FAINT = 0xFF7D879C;
+    private static final int TRACK_OFF = 0xFF363E53;
+    private static final int ACCENT = 0xFF6F8CFF;
+    private static final int ON_ACCENT = 0xFF0C1020;
+    private static final int GREEN = 0xFF3ECF8E;
+    private static final int[] RANGES = {32, 64, 128, 256};
+
+    /** Set by /ry dash or the menu key: opened next tick, once the chat box has closed. */
+    public static volatile boolean openNow;
+    private static int selected = 4; // Visuals
+
+    private final Ui ui = new Ui();
+    private final StringBuilder query = new StringBuilder();
+    private final StringBuilder mobQuery = new StringBuilder();
+    /** 0 nothing, 1 module search, 2 mob search. */
+    private int focus;
+    private boolean adding;
+    private boolean espOpen = true;
+    private int scroll;
+    private int maxScroll;
+    private int mx;
+    private int my;
+
+    public DashboardScreen() {
+        super(Component.literal("RyClient"));
+    }
+
+    /** The menu opened on Visuals, Mob ESP targets showing (used by /ry esp). */
+    public static DashboardScreen visuals() {
+        selected = 4;
+        DashboardScreen s = new DashboardScreen();
+        s.espOpen = true;
+        return s;
+    }
+
+    // ------------------------------------------------------------------ data
+
+    private record Entry(String name, String desc, ItemStack icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
+    }
+
+    private record Cat(String name, ItemStack icon, String subtitle, List<Entry> entries) {
+    }
+
+    private static MacroConfig.VisualsCfg vis() {
+        MacroConfig c = RyClient.config();
+        if (c.visuals == null) {
+            c.visuals = new MacroConfig.VisualsCfg();
+        }
+        return c.visuals;
+    }
+
+    private static void save() {
+        RyClient.config().save();
+    }
+
+    private static Entry page(Tabs.Tab tab) {
+        boolean sw = Modules.switchable(tab);
+        String d = Modules.desc(tab);
+        return new Entry(tab.title, d.isEmpty() ? "Open " + tab.title + " settings." : d, tab.icon,
+            sw ? () -> Modules.on(tab) : null,
+            sw ? () -> Modules.set(tab, !Modules.on(tab)) : null,
+            () -> Tabs.open(tab, RyClient.macro()), tab.keywords);
+    }
+
+    private static Entry feature(String name, String desc, ItemStack icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
+        return new Entry(name, desc, icon, on, () -> {
+            flip.run();
+            save();
+        }, open, keywords);
+    }
+
+    private List<Cat> cats() {
+        MacroConfig.VisualsCfg v = vis();
+        List<Entry> visuals = List.of(
+            feature("Fullbright", "Everything lit like night vision, caves too.", new ItemStack(Items.GLOWSTONE_DUST),
+                () -> v.fullbright, () -> v.fullbright = !v.fullbright, null, "brightness gamma night vision"),
+            feature("Pack Disabler", "Skips the SkyBlock pack, keeps real item looks.", new ItemStack(Items.PAINTING),
+                () -> v.packDisabler, () -> v.packDisabler = !v.packDisabler, null, "resource pack texture"),
+            feature("Mob ESP", "Boxes around the mobs you pick, through walls.", new ItemStack(Items.ENDER_EYE),
+                () -> v.mobEsp, () -> v.mobEsp = !v.mobEsp, () -> this.espOpen = !this.espOpen, "esp mobs highlight tracers"),
+            feature("Item Changer", "Make held items look like something else.", new ItemStack(Items.ARMOR_STAND),
+                () -> v.itemChanger, () -> v.itemChanger = !v.itemChanger,
+                () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand"),
+            page(Tabs.Tab.VISUALS)
+        );
+        List<Cat> cats = new ArrayList<>();
+        List<Cat> rest = List.of(
+            new Cat("Combat", new ItemStack(Items.IRON_SWORD), "Fight mobs and run dungeons", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS))),
+            new Cat("Mining", new ItemStack(Items.DIAMOND_PICKAXE), "Mines, commissions and QoL", List.of(page(Tabs.Tab.MINING))),
+            new Cat("Skills", new ItemStack(Items.FISHING_ROD), "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING))),
+            new Cat("Visuals", new ItemStack(Items.SPYGLASS), "How the game looks", visuals),
+            new Cat("Bazaar", new ItemStack(Items.GOLD_INGOT), "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
+            new Cat("Tools", new ItemStack(Items.REPEATER), "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
+            new Cat("Misc", new ItemStack(Items.NAME_TAG), "Small extras", List.of(page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
+            new Cat("Settings", new ItemStack(Items.COMPARATOR), "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
+        );
+        List<Entry> running = new ArrayList<>();
+        for (Cat c : rest) {
+            for (Entry e : c.entries()) {
+                if (e.on() != null && e.on().getAsBoolean()) {
+                    running.add(e);
+                }
+            }
+        }
+        cats.add(new Cat("Home", new ItemStack(Items.CAMPFIRE), "Everything running right now", running));
+        cats.addAll(rest);
+        return cats;
+    }
+
+    // ------------------------------------------------------------------ small drawing helpers
+
+    private boolean over(int x, int y, int w, int h) {
+        return Ui.in(this.mx, this.my, x, y, w, h);
+    }
+
+    private void switchAt(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, boolean on, Runnable flip) {
+        float t = this.ui.ease("sw:" + id, on ? 1.0F : 0.0F);
+        GuiUtil.roundedRect(g, x, y, w, h, h / 2, Ui.blend(TRACK_OFF, ACCENT, t));
+        int k = h - 4;
+        GuiUtil.roundedRect(g, x + 2 + Math.round((w - k - 4) * t), y + 2, k, k, k / 2, 0xFFFFFFFF);
+    }
+
+    private int pill(GuiGraphicsExtractor g, String text, int x, int y, int bg, int fg) {
+        int w = Math.max(14, this.font.width(text) + 8);
+        GuiUtil.roundedRect(g, x, y, w, 11, 4, bg);
+        g.text(this.font, text, x + (w - this.font.width(text)) / 2, y + 2, fg, false);
+        return w;
+    }
+
+    private List<String> wrap(String s, int w, int max) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : s.split(" ")) {
+            String next = line.isEmpty() ? word : line + " " + word;
+            if (this.font.width(next) > w && !line.isEmpty()) {
+                out.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(next);
+            }
+        }
+        if (!line.isEmpty()) {
+            out.add(line.toString());
+        }
+        if (out.size() > max) {
+            List<String> cut = new ArrayList<>(out.subList(0, max));
+            cut.set(max - 1, this.font.plainSubstrByWidth(cut.get(max - 1), w - this.font.width("...")) + "...");
+            return cut;
+        }
+        return out;
+    }
+
+    /** A search field with no outline: lighter when hovered or typing. */
+    private void field(GuiGraphicsExtractor g, int x, int y, int w, int h, int base, StringBuilder text, String hint, boolean focused, String right, Runnable onFocus, Runnable onClear) {
+        int bg = focused ? FIELD_FOCUS : (this.over(x, y, w, h) ? CARD_HOVER : base);
+        GuiUtil.roundedRect(g, x, y, w, h, 6, bg);
+        int ty = y + (h - 8) / 2;
+        // magnifier
+        g.fill(x + 8, ty, x + 13, ty + 1, MUTED);
+        g.fill(x + 8, ty + 5, x + 13, ty + 6, MUTED);
+        g.fill(x + 7, ty + 1, x + 8, ty + 5, MUTED);
+        g.fill(x + 13, ty + 1, x + 14, ty + 5, MUTED);
+        g.fill(x + 14, ty + 6, x + 15, ty + 7, MUTED);
+        g.fill(x + 15, ty + 7, x + 16, ty + 8, MUTED);
+        int tx = x + 21;
+        int rightW = right == null ? 0 : this.font.width(right) + 8;
+        int avail = w - 21 - 8 - rightW - (text.isEmpty() ? 0 : 12);
+        if (text.isEmpty() && !focused) {
+            g.text(this.font, this.font.plainSubstrByWidth(hint, avail), tx, ty, FAINT, false);
+        } else {
+            String shown = this.font.plainSubstrByWidth(text.toString(), avail, true);
+            g.text(this.font, shown, tx, ty, TEXT, false);
+            if (focused && System.currentTimeMillis() / 500L % 2L == 0L) {
+                int cx = tx + this.font.width(shown) + 1;
+                g.fill(cx, ty - 1, cx + 1, ty + 9, TEXT);
+            }
+        }
+        if (right != null) {
+            g.text(this.font, right, x + w - 8 - this.font.width(right) - (text.isEmpty() ? 0 : 12), ty, FAINT, false);
+        }
+        this.ui.hit(x, y, w, h, onFocus);
+        if (!text.isEmpty()) {
+            int cx = x + w - 15;
+            g.text(this.font, "×", cx, ty, this.over(cx - 3, y, 12, h) ? TEXT : MUTED, false);
+            this.ui.hit(cx - 3, y, 12, h, onClear);
+        }
+    }
+
+    // ------------------------------------------------------------------ frame
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float pt) {
+        this.mx = mouseX;
+        this.my = mouseY;
+        this.ui.begin();
+        GuiFont.active = true;
+        try {
+            this.drawAll(g);
+        } finally {
+            GuiFont.active = false;
+        }
+    }
+
+    private void drawAll(GuiGraphicsExtractor g) {
+        g.fill(0, 0, this.width, this.height, DIM);
+        List<Cat> cats = this.cats();
+        selected = Math.max(0, Math.min(selected, cats.size() - 1));
+        boolean searching = !this.query.toString().isBlank();
+
+        int pad = Math.max(8, Math.min(24, this.width / 40));
+        int fx = pad;
+        int fy = pad;
+        int fw = this.width - pad * 2;
+        int fh = this.height - pad * 2;
+        GuiUtil.roundedRect(g, fx, fy, fw, fh, 12, FRAME);
+
+        // ---- sidebar
+        int navW = Math.max(110, Math.min(150, fw / 6));
+        GuiUtil.roundedRect(g, fx, fy, navW, fh, 12, NAV);
+        g.fill(fx + navW - 12, fy, fx + navW, fy + fh, NAV);
+        int ny = fy + 12;
+        GuiUtil.roundedRect(g, fx + 10, ny, 16, 16, 5, ACCENT);
+        g.text(this.font, "R", fx + 10 + (16 - this.font.width("R")) / 2, ny + 4, ON_ACCENT, false);
+        g.text(this.font, "RyClient", fx + 32, ny + 4, TEXT, false);
+        ny += 26;
+        int running = cats.get(0).entries().size();
+        for (int i = 0; i < cats.size(); i++) {
+            Cat c = cats.get(i);
+            boolean sel = i == selected && !searching;
+            int ix = fx + 6;
+            int iw = navW - 12;
+            boolean hov = this.over(ix, ny, iw, 20);
+            if (sel) {
+                GuiUtil.roundedRect(g, ix, ny, iw, 20, 6, ACCENT);
+            } else if (hov) {
+                GuiUtil.roundedRect(g, ix, ny, iw, 20, 6, 0x14FFFFFF);
+            }
+            g.item(c.icon(), ix + 3, ny + 2);
+            g.text(this.font, this.font.plainSubstrByWidth(c.name(), iw - 50), ix + 24, ny + 6, sel ? ON_ACCENT : (hov ? TEXT : NAV_TEXT), false);
+            String n = String.valueOf(i == 0 ? running : c.entries().size());
+            int pw = Math.max(14, this.font.width(n) + 8);
+            this.pill(g, n, ix + iw - 4 - pw, ny + 5, sel ? 0x2E0C1020 : FIELD, sel ? ON_ACCENT : MUTED);
+            int k = i;
+            this.ui.hit(ix, ny, iw, 20, () -> {
+                selected = k;
+                this.query.setLength(0);
+                this.focus = 0;
+                this.adding = false;
+                this.scroll = 0;
+            });
+            ny += 22;
+        }
+        int sy = fy + fh - 28;
+        if (sy > ny + 4) {
+            GuiUtil.roundedRect(g, fx + 6, sy, navW - 12, 22, 7, STATUS);
+            GuiUtil.roundedRect(g, fx + 13, sy + 8, 6, 6, 3, GREEN);
+            g.text(this.font, running + " running", fx + 25, sy + 7, 0xFFA9B2C4, false);
+        }
+
+        // ---- header
+        int cx = fx + navW + 16;
+        int cw = fx + fw - 16 - cx;
+        int hy = fy + 14;
+        Cat cat = cats.get(selected);
+        String title = searching ? "Search" : cat.name();
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(cx, hy);
+        pose.scale(1.5F, 1.5F);
+        g.text(this.font, title, 0, 0, TEXT, false);
+        pose.popMatrix();
+
+        List<Entry> entries = new ArrayList<>();
+        if (searching) {
+            String q = this.query.toString().toLowerCase(Locale.ROOT).trim();
+            for (int i = 1; i < cats.size(); i++) {
+                for (Entry e : cats.get(i).entries()) {
+                    String hay = (e.name() + " " + e.desc() + " " + e.keywords() + " " + cats.get(i).name()).toLowerCase(Locale.ROOT);
+                    if (hay.contains(q) && entries.stream().noneMatch(x -> x.name().equals(e.name()))) {
+                        entries.add(e);
+                    }
+                }
+            }
+        } else {
+            entries.addAll(cat.entries());
+        }
+        String sub = searching ? entries.size() + (entries.size() == 1 ? " result" : " results") + " for “" + this.query.toString().trim() + "”" : cat.subtitle();
+        g.text(this.font, sub, cx, hy + 16, MUTED, false);
+        int sw = Math.min(180, cw / 2 - 10);
+        this.field(g, cx + cw - sw, hy, sw, 20, FIELD, this.query, "Search modules", this.focus == 1, null,
+            () -> this.focus = 1, () -> {
+                this.query.setLength(0);
+                this.scroll = 0;
+            });
+
+        // ---- scrolling content
+        int top = hy + 32;
+        int bottom = fy + fh - 10;
+        int contentX = cx;
+        int contentW = cw - 8;
+        g.enableScissor(contentX - 2, top, contentX + contentW + 2, bottom);
+        this.ui.clip(top, bottom);
+        int y = top - this.scroll;
+        y = this.drawCards(g, entries, contentX, y, contentW, top, bottom, searching);
+        if (!searching && "Visuals".equals(cat.name())) {
+            y = this.drawTargets(g, contentX, y + 2, contentW);
+        }
+        this.ui.unclip();
+        g.disableScissor();
+        int contentH = y + this.scroll - top;
+        this.maxScroll = Math.max(0, contentH - (bottom - top));
+        this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll));
+        if (this.maxScroll > 0) {
+            int trackH = bottom - top;
+            int barH = Math.max(18, trackH * trackH / (trackH + this.maxScroll));
+            int barY = top + (trackH - barH) * this.scroll / this.maxScroll;
+            GuiUtil.roundedRect(g, contentX + contentW + 4, barY, 3, barH, 1, 0xFF323A50);
+        }
+    }
+
+    // ------------------------------------------------------------------ module cards
+
+    private int cardHeight(Entry e, int w) {
+        int lines = this.wrap(e.desc(), w - 46 - 34, 2).size();
+        int h = Math.max(42, 12 + 10 + 2 + lines * 10 + 10);
+        if (this.isEsp(e) && this.espOpen) {
+            h += 8 + this.optionsHeight(w - 46 - 10);
+        }
+        return h;
+    }
+
+    private boolean isEsp(Entry e) {
+        return "Mob ESP".equals(e.name());
+    }
+
+    private int drawCards(GuiGraphicsExtractor g, List<Entry> entries, int x, int y, int w, int top, int bottom, boolean searching) {
+        if (entries.isEmpty()) {
+            GuiUtil.roundedRect(g, x, y, w, 44, 10, CARD);
+            String t = searching ? "Nothing matches that search." : "Nothing is running yet. Pick a category and flip a switch.";
+            g.text(this.font, t, x + (w - this.font.width(t)) / 2, y + 18, DESC, false);
+            return y + 52;
+        }
+        int cols = w >= 380 ? 2 : 1;
+        int gap = 8;
+        int cardW = (w - gap * (cols - 1)) / cols;
+        for (int i = 0; i < entries.size(); i += cols) {
+            int rowH = 0;
+            for (int c = 0; c < cols && i + c < entries.size(); c++) {
+                rowH = Math.max(rowH, this.cardHeight(entries.get(i + c), cardW));
+            }
+            for (int c = 0; c < cols && i + c < entries.size(); c++) {
+                Entry e = entries.get(i + c);
+                int ex = x + c * (cardW + gap);
+                int eh = this.cardHeight(e, cardW);
+                if (y + eh >= top && y <= bottom) {
+                    this.drawCard(g, e, ex, y, cardW, eh);
+                }
+            }
+            y += rowH + gap;
+        }
+        return y;
+    }
+
+    private void drawCard(GuiGraphicsExtractor g, Entry e, int x, int y, int w, int h) {
+        boolean esp = this.isEsp(e);
+        boolean open = esp && this.espOpen;
+        boolean on = e.on() != null && e.on().getAsBoolean();
+        boolean hov = this.over(x, y, w, h) && this.my >= 0;
+        GuiUtil.roundedRect(g, x, y, w, h, 10, open ? CARD_OPEN : (hov && e.open() != null ? CARD_HOVER : CARD));
+        // icon tile
+        GuiUtil.roundedRect(g, x + 10, y + 10, 24, 24, 7, on ? ACCENT : CHIP);
+        g.item(e.icon(), x + 14, y + 14);
+        // text
+        int tx = x + 44;
+        int tw = w - 44 - 44;
+        String name = e.name();
+        g.text(this.font, this.font.plainSubstrByWidth(name, tw), tx, y + 11, TEXT, false);
+        if (esp) {
+            g.text(this.font, open ? "▴" : "▾", tx + this.font.width(name) + 4, y + 11, FAINT, false);
+        } else if (e.open() != null && e.on() == null) {
+            g.text(this.font, "›", x + w - 16, y + 11, FAINT, false);
+        }
+        int ly = y + 23;
+        for (String line : this.wrap(e.desc(), tw, 2)) {
+            g.text(this.font, line, tx, ly, DESC, false);
+            ly += 10;
+        }
+        if (e.open() != null) {
+            this.ui.hit(x, y, w, 44, e.open());
+        } else if (e.flip() != null) {
+            this.ui.hit(x, y, w, 44, e.flip());
+        }
+        if (e.on() != null) {
+            this.switchAt(g, name, x + w - 36, y + 15, 24, 13, on, e.flip());
+            this.ui.hit(x + w - 42, y + 8, 38, 28, e.flip());
+        }
+        if (open) {
+            this.drawOptions(g, x + 44, y + h - 8 - this.optionsHeight(w - 46 - 10), w - 46 - 10);
+        }
+    }
+
+    // ------------------------------------------------------------------ Mob ESP options
+
+    private List<String[]> options() {
+        MacroConfig.VisualsCfg v = vis();
+        return List.of(
+            new String[]{"Through walls", v.mobEspThroughWalls ? "1" : "0"},
+            new String[]{"Tracers", v.mobEspTracers ? "1" : "0"},
+            new String[]{"Names", v.mobEspLabels ? "1" : "0"},
+            new String[]{"Fill", v.mobEspFill ? "1" : "0"},
+            new String[]{"Skip invisible", v.mobEspHideInvisible ? "1" : "0"},
+            new String[]{"Range " + v.mobEspRange + "m", "2"}
+        );
+    }
+
+    private void flipOption(String key) {
+        MacroConfig.VisualsCfg v = vis();
+        switch (key) {
+            case "Through walls" -> v.mobEspThroughWalls = !v.mobEspThroughWalls;
+            case "Tracers" -> v.mobEspTracers = !v.mobEspTracers;
+            case "Names" -> v.mobEspLabels = !v.mobEspLabels;
+            case "Fill" -> v.mobEspFill = !v.mobEspFill;
+            case "Skip invisible" -> v.mobEspHideInvisible = !v.mobEspHideInvisible;
+            default -> {
+                int i = 0;
+                while (i < RANGES.length && RANGES[i] != v.mobEspRange) {
+                    i++;
+                }
+                v.mobEspRange = RANGES[(i + 1) % RANGES.length];
+            }
+        }
+        save();
+    }
+
+    private int optionsHeight(int w) {
+        int x = 0;
+        int rows = 1;
+        for (String[] o : this.options()) {
+            int bw = this.font.width(o[0]) + 14;
+            if (x + bw > w && x > 0) {
+                rows++;
+                x = 0;
+            }
+            x += bw + 4;
+        }
+        return rows * 20 - 4;
+    }
+
+    private void drawOptions(GuiGraphicsExtractor g, int x, int y, int w) {
+        int ox = 0;
+        int oy = 0;
+        for (String[] o : this.options()) {
+            int bw = this.font.width(o[0]) + 14;
+            if (ox + bw > w && ox > 0) {
+                ox = 0;
+                oy += 20;
+            }
+            int bx = x + ox;
+            int by = y + oy;
+            boolean active = "1".equals(o[1]);
+            boolean hov = this.over(bx, by, bw, 16);
+            GuiUtil.roundedRect(g, bx, by, bw, 16, 5, active ? ACCENT : (hov ? CHIP_HOVER : CHIP));
+            g.text(this.font, o[0], bx + 7, by + 4, active ? ON_ACCENT : 0xFFC3CAD8, false);
+            String key = o[1].equals("2") ? "range" : o[0];
+            this.ui.hit(bx, by, bw, 16, () -> this.flipOption(key));
+            ox += bw + 4;
+        }
+    }
+
+    // ------------------------------------------------------------------ ESP targets
+
+    private List<EntityType<?>> picked() {
+        List<EntityType<?>> out = new ArrayList<>();
+        for (String id : vis().mobEspMobs.keySet()) {
+            Identifier key = Identifier.tryParse(id);
+            if (key != null) {
+                BuiltInRegistries.ENTITY_TYPE.getOptional(key).ifPresent(out::add);
+            }
+        }
+        return out;
+    }
+
+    private List<EntityType<?>> addable() {
+        String q = this.mobQuery.toString().toLowerCase(Locale.ROOT).trim();
+        List<EntityType<?>> out = new ArrayList<>();
+        for (EntityType<?> t : MobEsp.mobTypes()) {
+            if (!MobEsp.picked(t) && (q.isEmpty() || MobEsp.name(t).toLowerCase(Locale.ROOT).contains(q))) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    private int chipW(EntityType<?> t, boolean heads) {
+        return (heads ? 22 : 8) + this.font.width(MobEsp.name(t)) + 6 + 16 + 14;
+    }
+
+    private int drawTargets(GuiGraphicsExtractor g, int x, int y, int w) {
+        MacroConfig.VisualsCfg v = vis();
+        boolean heads = v.mobEspHeads;
+        List<EntityType<?>> picked = this.picked();
+        List<EntityType<?>> addable = this.adding ? this.addable() : List.of();
+        int left = 0;
+        for (EntityType<?> t : MobEsp.mobTypes()) {
+            if (!MobEsp.picked(t)) {
+                left++;
+            }
+        }
+
+        // measure
+        int inner = w - 24;
+        int chipRows = 1;
+        int px = 0;
+        for (EntityType<?> t : picked) {
+            int cw2 = this.chipW(t, heads);
+            if (px + cw2 > inner && px > 0) {
+                chipRows++;
+                px = 0;
+            }
+            px += cw2 + 4;
+        }
+        int cols = Math.max(2, inner / 120);
+        int tileW = (inner - 4 * (cols - 1)) / cols;
+        int tileRows = (addable.size() + cols - 1) / cols;
+        int h = 12 + 16 + 10 + chipRows * 24 - 4 + 12;
+        if (this.adding) {
+            h += 6 + 20 + 8 + Math.max(1, tileRows) * 26 - 4 + 2;
+        }
+        GuiUtil.roundedRect(g, x, y, w, h, 10, CARD);
+
+        // header row
+        int hy = y + 12;
+        g.text(this.font, "ESP targets", x + 12, hy + 4, TEXT, false);
+        this.pill(g, String.valueOf(picked.size()), x + 18 + this.font.width("ESP targets"), hy + 3, CHIP, 0xFFA9B2C4);
+        String addLabel = this.adding ? "Done" : "+ Add mob";
+        int aw = this.font.width(addLabel) + 16;
+        int ax = x + w - 12 - aw;
+        GuiUtil.roundedRect(g, ax, hy, aw, 16, 5, this.adding ? (this.over(ax, hy, aw, 16) ? CHIP_HOVER : CHIP) : ACCENT);
+        g.text(this.font, addLabel, ax + 8, hy + 4, this.adding ? 0xFFC3CAD8 : ON_ACCENT, false);
+        this.ui.hit(ax, hy, aw, 16, () -> {
+            this.adding = !this.adding;
+            this.mobQuery.setLength(0);
+            this.focus = this.adding ? 2 : 0;
+        });
+        String hl = "Head icons";
+        int hw = 26 + this.font.width(hl) + 12;
+        int hx = ax - 6 - hw;
+        GuiUtil.roundedRect(g, hx, hy, hw, 16, 5, this.over(hx, hy, hw, 16) ? CHIP_HOVER : CHIP);
+        this.switchAt(g, "heads", hx + 6, hy + 3, 18, 10, heads, null);
+        g.text(this.font, hl, hx + 28, hy + 4, 0xFFC3CAD8, false);
+        this.ui.hit(hx, hy, hw, 16, () -> {
+            v.mobEspHeads = !v.mobEspHeads;
+            save();
+        });
+
+        // picked chips
+        int cy = hy + 26;
+        int cx = x + 12;
+        if (picked.isEmpty()) {
+            g.text(this.font, "No mobs picked yet. Add one to start highlighting.", cx, cy + 6, MUTED, false);
+        }
+        for (EntityType<?> t : picked) {
+            int cw2 = this.chipW(t, heads);
+            if (cx + cw2 > x + 12 + inner && cx > x + 12) {
+                cx = x + 12;
+                cy += 24;
+            }
+            boolean hov = this.over(cx, cy, cw2, 20);
+            GuiUtil.roundedRect(g, cx, cy, cw2, 20, 6, hov ? CHIP_HOVER : CHIP);
+            int ix = cx + 6;
+            if (heads) {
+                MobHeads.draw(g, t, ix - 2, cy + 2, 16);
+                ix += 18;
+            }
+            g.text(this.font, MobEsp.name(t), ix, cy + 6, TEXT, false);
+            int dx = ix + this.font.width(MobEsp.name(t)) + 6;
+            int color = 0xFF000000 | MobEsp.color(t);
+            GuiUtil.roundedRect(g, dx + 4, cy + 6, 8, 8, 4, color);
+            this.ui.hit(dx, cy, 16, 20, () -> MobEsp.nextColor(t));
+            int xx = dx + 18;
+            g.text(this.font, "×", xx, cy + 6, this.over(xx - 3, cy, 12, 20) ? TEXT : FAINT, false);
+            this.ui.hit(xx - 3, cy, 12, 20, () -> MobEsp.toggle(t));
+            cx += cw2 + 4;
+        }
+        int after = y + 12 + 16 + 10 + chipRows * 24 - 4;
+
+        // add panel: search + grid of faces
+        if (this.adding) {
+            int ay = after + 6;
+            this.field(g, x + 12, ay, inner, 20, FIELD_DARK, this.mobQuery, "Search mobs, e.g. zombie", this.focus == 2,
+                addable.size() + " of " + left, () -> this.focus = 2, () -> this.mobQuery.setLength(0));
+            int gy = ay + 28;
+            if (addable.isEmpty()) {
+                String t = left == 0 ? "Every mob is already picked." : "No mob matches “" + this.mobQuery.toString().trim() + "”.";
+                g.text(this.font, t, x + 14, gy + 6, MUTED, false);
+            }
+            for (int i = 0; i < addable.size(); i++) {
+                EntityType<?> t = addable.get(i);
+                int tx = x + 12 + (i % cols) * (tileW + 4);
+                int ty = gy + (i / cols) * 26;
+                boolean hov = this.over(tx, ty, tileW, 22);
+                GuiUtil.roundedRect(g, tx, ty, tileW, 22, 6, hov ? CHIP_HOVER : CHIP);
+                MobHeads.draw(g, t, tx + 4, ty + 3, 16);
+                g.text(this.font, this.font.plainSubstrByWidth(MobEsp.name(t), tileW - 36), tx + 25, ty + 7, hov ? TEXT : 0xFFC3CAD8, false);
+                g.text(this.font, "+", tx + tileW - 11, ty + 7, FAINT, false);
+                this.ui.hit(tx, ty, tileW, 22, () -> MobEsp.toggle(t));
+            }
+        }
+        return y + h + 8;
+    }
+
+    // ------------------------------------------------------------------ input
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        this.scroll = Math.max(0, Math.min(this.maxScroll, this.scroll - (int) Math.signum(sy) * 26));
+        return true;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
+        int before = this.focus;
+        this.focus = 0;
+        if (this.ui.click(e.x(), e.y())) {
+            return true;
+        }
+        return before != 0 || super.mouseClicked(e, dbl);
+    }
+
+    private StringBuilder typing() {
+        return this.focus == 2 ? this.mobQuery : (this.focus == 1 ? this.query : null);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent e) {
+        if (this.focus == 0) {
+            // typing anywhere searches: mobs while the add panel is open, modules otherwise
+            this.focus = this.adding ? 2 : 1;
+        }
+        this.typing().append(e.codepointAsString());
+        this.scroll = this.focus == 1 ? 0 : this.scroll;
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent e) {
+        StringBuilder t = this.typing();
+        if (t != null) {
+            if (e.key() == 259) {
+                if (!t.isEmpty()) {
+                    t.setLength(t.length() - 1);
+                }
+                return true;
+            }
+            if (e.key() == 256) {
+                if (!t.isEmpty()) {
+                    t.setLength(0);
+                } else {
+                    this.focus = 0;
+                }
+                return true;
+            }
+            if (e.key() == 257) {
+                this.focus = 0;
+                return true;
+            }
+        } else if (e.key() == 256 && this.adding) {
+            this.adding = false;
+            return true;
+        }
+        return super.keyPressed(e);
+    }
+
+    @Override
+    public void onClose() {
+        save();
+        Minecraft.getInstance().gui.setScreen(null);
+    }
+}

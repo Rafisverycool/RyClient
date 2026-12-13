@@ -14,7 +14,7 @@ import com.ryclient.core.MacroConfig;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.FlatButton;
 import com.ryclient.gui.GuiUtil;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -510,7 +510,7 @@ public class CraftScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        TabChrome.drawBackground(var1, this.width, this.height);
+        BrowserScreen.background(var1, this.width, this.height);
         GuiUtil.roundedPanel(var1, this.left, this.top, this.w, this.h, 8, this.BG, this.EDGE);
         GuiUtil.roundedRect(var1, this.sx - 4, this.colTop - 4, this.sw + 8, this.bottom - this.colTop + 8, 6, 352321535);
         GuiUtil.roundedRect(var1, this.fx - 6, this.colTop - 4, this.fw + 12, this.bottom - this.colTop + 8, 6, 805306368);

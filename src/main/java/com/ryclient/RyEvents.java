@@ -6,8 +6,6 @@ import com.ryclient.core.Log;
 import com.ryclient.foraging.Forager;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Hud;
-import com.ryclient.gui.TabChrome;
-import com.ryclient.gui.TabPicker;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.dungeons.LoadoutScreen;
 import com.ryclient.gui.dungeons.PetsScreen;
@@ -86,14 +84,6 @@ final class RyEvents {
                     KeyHolder.frame(var2);
                 }
                 Hud.draw(var0, var2);
-        });
-        ScreenEvents.AFTER_INIT.register((var0, var1, var2, var3) -> {
-                if (var1 instanceof BrowserScreen) {
-                    ScreenMouseEvents.beforeMouseDrag(var1).register((BeforeMouseDrag)(var0x, var1x, var2x, var4) -> Tabs.drag(var1x.y()));
-                    ScreenMouseEvents.beforeMouseRelease(var1).register((BeforeMouseRelease)(var0x, var1x) -> Tabs.release());
-                    ScreenMouseEvents.allowMouseScroll(var1).register((AllowMouseScroll)(var0x, var1x, var3x, var5, var7) -> !TabPicker.scroll(var1x, var3x, var7));
-                    ScreenMouseEvents.allowMouseClick(var1).register((AllowMouseClick)(var0x, var1x) -> !TabChrome.sideButton(var1x.button()));
-                }
         });
         ScreenEvents.AFTER_INIT.register((var0, var1, var2, var3) -> {
                 if (var1 instanceof AbstractContainerScreen var4) {

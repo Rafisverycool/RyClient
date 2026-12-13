@@ -835,6 +835,7 @@ final class RyCommands {
                                 return 1;
                     }))
                     .then(com.ryclient.visuals.ItemCommand.command("item"))
+                    .then(com.ryclient.visuals.MobEsp.command("esp"))
                     .then(Miner.command("mine"))
                     .then(Forager.command("forage"))
                     .then(Hunter.command("hunting"))

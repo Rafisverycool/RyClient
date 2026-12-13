@@ -3,84 +3,94 @@ package com.ryclient.gui;
 import com.ryclient.RyClient;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
 
+/**
+ * Base of every module settings page: draws the page, then a slim bar on top with "Menu" (back to the dashboard),
+ * the page's name and a close button. Esc also goes back to the menu.
+ */
 public abstract class BrowserScreen extends Screen {
+    public static final int MENU_X = 8;
+    public static final int MENU_W = 58;
+    private static final int BAR = 0xF012151D;
+    private static final int CHIP = 0xFF252B3C;
+    private static final int CHIP_HOVER = 0xFF2E3650;
+    private static final int TEXT = 0xFFE9ECF2;
+    private static final int MUTED = 0xFF8A94A8;
     protected final Tabs.Tab tab;
     private final long openedAt = System.currentTimeMillis();
 
-    protected float intro(float var1) {
-        float var2 = Math.min(1.0F, (float)(System.currentTimeMillis() - this.openedAt) / var1);
-        return 1.0F - (1.0F - var2) * (1.0F - var2) * (1.0F - var2);
+    protected float intro(float ms) {
+        float t = Math.min(1.0F, (float) (System.currentTimeMillis() - this.openedAt) / ms);
+        return 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
     }
 
-    protected BrowserScreen(Component var1, Tabs.Tab var2) {
-        super(var1);
-        this.tab = var2;
-        Tabs.setCurrent(var2);
+    protected BrowserScreen(Component title, Tabs.Tab tab) {
+        super(title);
+        this.tab = tab;
+        Tabs.setCurrent(tab);
+    }
+
+    /** The page background every settings page draws first. */
+    public static void background(GuiGraphicsExtractor g, int w, int h) {
+        g.fill(0, 0, w, h, Theme.backdrop());
+        Cozy.pageBackground(g, w, h);
     }
 
     @Override
-    public final void extractRenderState(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        boolean var5 = var3 < 28 || var2 < TabPicker.leftEdge();
-        int var6 = var5 ? -1000 : var2;
-        int var7 = var5 ? -1000 : var3;
-        float var8 = this.intro(240.0F);
-        Matrix3x2fStack var9 = var1.pose();
-        var9.pushMatrix();
-        var9.translate(0.0F, (1.0F - var8) * 12.0F);
+    public final void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        boolean onBar = my < Tabs.BAR_H;
+        int px = onBar ? -1000 : mx;
+        int py = onBar ? -1000 : my;
+        float in = this.intro(240.0F);
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(0.0F, (1.0F - in) * 12.0F);
         GuiFont.active = true;
         try {
-            super.extractRenderState(var1, var6, var7, var4);
-            this.extractPage(var1, var6, var7, var4);
-            var9.popMatrix();
-            var1.nextStratum();
-            Cozy.vignette(var1, this.width, this.height);
-            TabChrome.drawChrome(var1, this.font, this.tab, this.width, this.height, var2, var3);
-            Cozy.shimmer(var1, this.width);
-            Cozy.sparkles(var1, var2, var3);
+            super.extractRenderState(g, px, py, pt);
+            this.extractPage(g, px, py, pt);
+            pose.popMatrix();
+            g.nextStratum();
+            Cozy.vignette(g, this.width, this.height);
+            this.drawBar(g, mx, my);
+            Cozy.sparkles(g, mx, my);
         } finally {
             GuiFont.active = false;
         }
     }
 
-    protected void extractPage(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-    }
-
-    @Override
-    public boolean mouseClicked(MouseButtonEvent var1, boolean var2) {
-        return Tabs.click(var1.x(), var1.y(), this.tab, RyClient.macro()) ? true : super.mouseClicked(var1, var2);
-    }
-
-    @Override
-    public boolean keyPressed(KeyEvent var1) {
-        return TabSearch.keyPressed(var1, this.tab) ? true : super.keyPressed(var1);
-    }
-
-    @Override
-    public boolean charTyped(CharacterEvent var1) {
-        return TabSearch.charTyped(var1) ? true : super.charTyped(var1);
-    }
-
-    @Override
-    public void removed() {
-        if (TabSearch.focused()) {
-            GuiUtil.textInput(Tabs.SEARCH_INPUT, false);
+    private void drawBar(GuiGraphicsExtractor g, int mx, int my) {
+        g.fill(0, 0, this.width, Tabs.BAR_H, BAR);
+        int y = 6;
+        boolean overMenu = Ui.in(mx, my, MENU_X, y, MENU_W, 16);
+        GuiUtil.roundedRect(g, MENU_X, y, MENU_W, 16, 5, overMenu ? CHIP_HOVER : CHIP);
+        String menu = "‹ Menu";
+        g.text(this.font, menu, MENU_X + (MENU_W - this.font.width(menu)) / 2, y + 4, TEXT, false);
+        g.item(this.tab.icon, MENU_X + MENU_W + 10, y);
+        g.text(this.font, this.tab.title, MENU_X + MENU_W + 30, y + 4, TEXT, false);
+        int cx = this.width - 22;
+        boolean overClose = Ui.in(mx, my, cx - 4, y, 18, 16);
+        if (overClose) {
+            GuiUtil.roundedRect(g, cx - 4, y, 18, 16, 5, CHIP_HOVER);
         }
+        g.text(this.font, "×", cx + 2, y + 4, overClose ? TEXT : MUTED, false);
+    }
 
-        super.removed();
+    protected void extractPage(GuiGraphicsExtractor g, int mx, int my, float pt) {
     }
 
     @Override
-    public void added() {
-        super.added();
-        if (TabSearch.focused()) {
-            GuiUtil.textInput(Tabs.SEARCH_INPUT, true);
-        }
+    public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
+        return Tabs.click(e.x(), e.y(), this.tab, RyClient.macro()) || super.mouseClicked(e, dbl);
+    }
+
+    @Override
+    public void onClose() {
+        RyClient.config().save();
+        Tabs.menu();
     }
 
     @Override

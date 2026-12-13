@@ -8,7 +8,7 @@ import com.ryclient.bazaar.flipper.BazaarFlipper;
 import com.ryclient.core.MacroConfig;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.GuiUtil;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Ui;
 import java.util.List;
@@ -61,7 +61,7 @@ public class BazaarFlipScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
-        TabChrome.drawBackground(g, this.width, this.height);
+        BrowserScreen.background(g, this.width, this.height);
     }
 
     private static int idx(long[] arr, long v) {

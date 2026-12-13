@@ -84,6 +84,17 @@ public abstract class MacroConfigSections {
         public float handPitch = 0.0F;
         public float handYaw = 0.0F;
         public float handRoll = 0.0F;
+        /** Mob ESP: entity type id (e.g. minecraft:zombie) -> box colour (RRGGBB). A mob is highlighted when it is in here. */
+        public boolean mobEsp = false;
+        public Map<String, Integer> mobEspMobs = new LinkedHashMap<>();
+        public int mobEspRange = 64;
+        public boolean mobEspThroughWalls = true;
+        public boolean mobEspTracers = false;
+        public boolean mobEspLabels = true;
+        public boolean mobEspFill = true;
+        public boolean mobEspHideInvisible = true;
+        /** Show each picked mob's face in the menu. */
+        public boolean mobEspHeads = true;
     }
 
     public static class BzFlip {

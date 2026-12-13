@@ -4,7 +4,7 @@ import com.ryclient.gui.Theme;
 import com.ryclient.RyClient;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.GuiUtil;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Ui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -37,7 +37,7 @@ public class RiftScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float pt) {
-        TabChrome.drawBackground(g, this.width, this.height);
+        BrowserScreen.background(g, this.width, this.height);
     }
 
     @Override

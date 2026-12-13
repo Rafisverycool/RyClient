@@ -9,7 +9,7 @@ import com.ryclient.fish.core.AutomationController;
 import com.ryclient.fish.core.AutomationState;
 import com.ryclient.foraging.Forager;
 import com.ryclient.gui.GuiUtil;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Ui;
 import com.ryclient.hunting.Catcher;
@@ -141,7 +141,7 @@ public class SkillsScreen extends SkillScreenBase {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        TabChrome.drawBackground(var1, this.width, this.height);
+        BrowserScreen.background(var1, this.width, this.height);
     }
 
     @Override

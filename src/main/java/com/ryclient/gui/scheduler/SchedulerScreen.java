@@ -5,7 +5,7 @@ import com.ryclient.RyClient;
 import com.ryclient.core.MacroConfig;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.GuiUtil;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Ui;
 import com.ryclient.recorder.RecordingFiles;
@@ -71,7 +71,7 @@ public class SchedulerScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        TabChrome.drawBackground(var1, this.width, this.height);
+        BrowserScreen.background(var1, this.width, this.height);
     }
 
     @Override

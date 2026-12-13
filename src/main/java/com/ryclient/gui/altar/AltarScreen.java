@@ -14,7 +14,7 @@ import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.FlatButton;
 import com.ryclient.gui.GuiUtil;
 import com.ryclient.gui.SettingsScreen;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Ui;
 import java.util.ArrayList;
@@ -282,7 +282,7 @@ public class AltarScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        TabChrome.drawBackground(var1, this.width, this.height);
+        BrowserScreen.background(var1, this.width, this.height);
         this.panel(var1, this.listX, this.listY, this.listW, this.listH);
         if (!expanded) {
             this.panel(var1, this.barX, this.barY, this.barW, this.barH);

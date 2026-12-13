@@ -627,7 +627,7 @@ public class SettingsScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        TabChrome.drawBackground(var1, this.width, this.height);
+        BrowserScreen.background(var1, this.width, this.height);
         GuiUtil.roundedPanel(var1, this.left, this.top, this.w, this.h, 8, Theme.panel(), Theme.edge());
         GuiUtil.roundedRect(var1, this.lookX - 6, this.listTop - 4, this.lookW + 12, this.h - 40, 8, 352321535);
         if (this.hexBg != null) {

@@ -6,7 +6,7 @@ import com.ryclient.core.MacroConfig;
 import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.FlatButton;
 import com.ryclient.gui.GuiUtil;
-import com.ryclient.gui.TabChrome;
+import com.ryclient.gui.BrowserScreen;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Ui;
 import com.ryclient.recorder.Playback;
@@ -427,7 +427,7 @@ public class MyomScreen extends BrowserScreen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        TabChrome.drawBackground(var1, this.width, this.height);
+        BrowserScreen.background(var1, this.width, this.height);
         GuiUtil.roundedPanel(var1, this.left, this.top, this.w, this.h, 8, Theme.panel(), Theme.edge());
         if (view == 0) {
             GuiUtil.roundedRect(var1, this.listX - 4, this.bodyTop, this.listW + 8, this.bodyBottom - this.bodyTop, 8, 352321535);
