@@ -83,7 +83,7 @@ public final class ForagerWalk {
 
     static void lookAround(Minecraft var0, LocalPlayer var1) {
         if (Forager.ticks % 40 == 1 && TreeScanner.findTree(var1.blockPosition(), 48, 16, 16)) {
-            Forager.status = "Found a Forager.tree further away";
+            Forager.status = "Found a tree further away";
             Forager.progressAt = System.currentTimeMillis();
             Forager.set(Forager.Phase.PICK);
         } else if (Forager.ticks > 127) {
@@ -151,7 +151,7 @@ public final class ForagerWalk {
         }
 
         if (var6 == Walker.Status.WALKING && Forager.walkStill > 40) {
-            Log.log("forager", "walking to %s for log %s: not moving, giving that Forager.spot up", Log.p(Forager.spot), Log.p(Forager.walkLog));
+            Log.log("forager", "walking to %s for log %s: not moving, giving that spot up", Log.p(Forager.spot), Log.p(Forager.walkLog));
             var6 = Walker.Status.FAILED;
         }
 

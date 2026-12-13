@@ -155,7 +155,7 @@ public final class TreeScanner {
                         Forager.spot = null;
                         Forager.throwNext = null;
                         Forager.set(Forager.Phase.PICK);
-                        Forager.status = "Going back for " + var6.size() + " Forager.logs at the Forager.bottom";
+                        Forager.status = "Going back for " + var6.size() + " logs at the bottom";
                         return;
                     }
                 } else {
@@ -430,9 +430,9 @@ public final class TreeScanner {
                     var3 ? ChatFormatting.RED : ChatFormatting.GREEN,
                     "That tree: "
                         + var2.size()
-                        + " Forager.logs, "
+                        + " logs, "
                         + Forager.SIZES[size(var2.size())].toLowerCase(Locale.ROOT)
-                        + (var3 ? ". Protected honey tree: never chopped." : (sizeOk(var2.size()) ? ", chopped." : ", that size is switched Forager.off."))
+                        + (var3 ? ". Protected honey tree: never chopped." : (sizeOk(var2.size()) ? ", chopped." : ", that size is switched off."))
                 );
             }
         }

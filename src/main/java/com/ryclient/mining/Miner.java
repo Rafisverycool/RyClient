@@ -249,6 +249,7 @@ public final class Miner {
 
         mode = var1;
         customList = List.copyOf(var2);
+        InstaSnake.load(customList);
         allow = var3;
         anchor = var4;
         anchorR = var5;
@@ -327,6 +328,7 @@ public final class Miner {
             activeMs = activeMs + (System.currentTimeMillis() - sessionStart);
             attack(var0, false);
             sneak(var0, false);
+            InstaSnake.stop(var0);
             Walker.stop();
             Rotator.settle();
             target = null;
@@ -384,6 +386,7 @@ public final class Miner {
             sneak(var0, false);
         } else if (var0.gui.screen() != null) {
             attack(var0, false);
+            InstaSnake.walk(var0, var4, false);
             Walker.halt();
             status = "Paused while a menu is open";
         } else {
@@ -425,6 +428,8 @@ public final class Miner {
             }
 
             sneak(var0, running && var1.sneak && phase != Miner.Phase.WALK);
+            InstaSnake.tick(var0, var5);
+            InstaSnake.walk(var0, var4, phase == Miner.Phase.MINE && InstaSnake.is(var0, target));
         }
     }
 
@@ -441,6 +446,14 @@ public final class Miner {
 
         if (var2 == null) {
             var2 = MinerTargets.bestInReach(var0, var1);
+        }
+
+        // instamine blocks: the next one along the left-right snake instead of the "best" one
+        if (var2 != null && InstaSnake.is(var0.level.getBlockState(var2.pos))) {
+            Miner.Target snake = InstaSnake.next(var0, var1);
+            if (snake != null) {
+                var2 = snake;
+            }
         }
 
         if (var2 != null && !stayPut && cfg().chasePriority) {
@@ -485,7 +498,7 @@ public final class Miner {
             mineTicks = 0;
             precisionAim = false;
             phase = Miner.Phase.MINE;
-            status = (TickGlide.insta(var2.kind) ? "Insta-mining " : "Mining ") + name(var2.kind);
+            status = (TickGlide.insta(var2.kind) || InstaSnake.is(var0, var2.pos) ? "Insta-mining " : "Mining ") + name(var2.kind);
             turn(var2.kind, var2.yaw, var2.pitch);
         } else if (stayPut || !cfg().walk && !cfg().moveCloser) {
             phase = Miner.Phase.IDLE;
@@ -514,6 +527,20 @@ public final class Miner {
             mineTicks++;
             if (MinerTargets.onTarget(var0) && attackHeld) {
                 heldTicks++;
+            }
+
+            if (InstaSnake.is(var4)) {
+                // instamine: one tick on it is enough, don't wait for it to break
+                if (heldTicks >= 1) {
+                    InstaSnake.moved(target, var2);
+                    pick(var0, var1);
+                    return;
+                }
+                if (mineTicks > 40) {
+                    skip.put(target, var2 + 3000L);
+                    phase = Miner.Phase.PICK;
+                    return;
+                }
             }
 
             int var5 = targetKind + (msbActive() ? 5 : 0);
@@ -564,7 +591,7 @@ public final class Miner {
                     turn(targetKind, var14[0], var14[1]);
                     boolean var10 = MinerTargets.onTarget(var0);
                     // insta-minable: left click stays down through the sweep (only ever over ore), like a real player
-                    attack(var0, var10 || TickGlide.insta(targetKind) && overOre(var0));
+                    attack(var0, var10 || (TickGlide.insta(targetKind) || InstaSnake.is(var4)) && overOre(var0));
                     if (var10) {
                         offTicks = 0;
                     } else if (!Rotator.busy() && ++offTicks % 10 == 0) {
@@ -669,7 +696,7 @@ public final class Miner {
     }
 
     static void turn(int kind, float yaw, float pitch) {
-        if (TickGlide.insta(kind) && !precisionAim) {
+        if ((TickGlide.insta(kind) || InstaSnake.is(Minecraft.getInstance(), target)) && !precisionAim) {
             Rotator.sweepTo(yaw, pitch);
         } else {
             Rotator.lookAt(yaw, pitch, MinerLearning.turnSpeed());

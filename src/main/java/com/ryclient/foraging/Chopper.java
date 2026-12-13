@@ -117,7 +117,7 @@ public final class Chopper {
                 Forager.progressAt = var1;
                 Forager.footAt = var1;
                 Forager.set(Forager.Phase.PICK);
-                Forager.status = "Clearing the Forager.bottom of the Forager.tree";
+                Forager.status = "Clearing the bottom of the tree";
                 return true;
             }
         } else {
@@ -242,7 +242,7 @@ public final class Chopper {
                     Forager.hopping = false;
                     Forager.lowHead.add(var1.blockPosition().atY((int)Math.floor(Forager.groundY + 0.01)));
                     TreePicker.pick(var0, var1, var2);
-                    Forager.status = "Hit its head, moving to a clearer Forager.spot";
+                    Forager.status = "Hit its head, moving to a clearer spot";
                 } else {
                     double var8 = var1.getY() - Forager.groundY;
                     boolean var10 = var8 > Forager.shot.lo() + 0.1 && var8 < Forager.shot.rise() - 0.1;

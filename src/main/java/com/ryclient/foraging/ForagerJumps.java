@@ -138,7 +138,7 @@ public final class ForagerJumps {
                         Forager.drift = null;
                         Forager.off = 0;
                         Forager.set(Forager.Phase.CHOP);
-                        Forager.status = "Jumping for high Forager.logs";
+                        Forager.status = "Jumping for high logs";
                         Chopper.look(var1.getEyePosition(), Forager.shot.aim());
                         return true;
                     }

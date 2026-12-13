@@ -424,6 +424,9 @@ public abstract class ModConfigSections {
         public Map<String, ModConfig.MineProfile> profiles = new HashMap<>();
         public int mode = 0;
         public List<String> customBlocks = new ArrayList<>();
+        /** Custom blocks marked "Instamine": never waited on, mined in a left-right snake. */
+        public List<String> instaBlocks = new ArrayList<>();
+        public boolean instaWalk = true;
         public boolean qolAutoMine = false;
         public List<String> qolBlocks = new ArrayList<>();
         public int qolPreset = 5;

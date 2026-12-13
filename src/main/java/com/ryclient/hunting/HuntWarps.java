@@ -148,7 +148,7 @@ public final class HuntWarps {
 
                 if (++Hunter.noWay >= 3) {
                     Hunter.noWay = 0;
-                    Log.log("hunt", "stuck at %s: no route to anything 3 times Hunter.running", Log.p(var1.position()));
+                    Log.log("hunt", "stuck at %s: no route to anything 3 times running", Log.p(var1.position()));
                     if (Hunter.cfg().rewarp != 0) {
                         Hunter.say(var0, ChatFormatting.YELLOW, "Stuck somewhere it can't warp out of: rewarping.");
                         Hunter.rewarpStep = 0;

@@ -456,12 +456,22 @@ public final class MiningPage {
     }
 
     static int mineCustom(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
-        return MiningListsPage.blockList(s, 
+        var2 = MiningListsPage.blockList(s, 
             var1,
             var2,
             var3.mining.customBlocks,
             "Blocks to mine",
-            "Search and click to add. Top of the list = mined first (each step down is worth the Priority vs turning degrees). Uses every setting below: move closer, walking, sneak, rotations, precision, tick gliding."
+            "Search and click to add. Top of the list = mined first (each step down is worth the Priority vs turning degrees). Instamine: the block is assumed to break the moment it's hit, so it never waits on it and sweeps on to the next one, left-right-left.",
+            var3.mining.instaBlocks
+        );
+        return s.toggleRow(
+            var1,
+            "mInstaWalk",
+            "Walk while instamining",
+            "Holds W and strafes the way it's sweeping (D sweeping right, A sweeping left), like a player insta-mining a strip. Stops stepping where there's no ground or a wall ahead.",
+            var2,
+            var3.mining.instaWalk,
+            () -> var3.mining.instaWalk = !var3.mining.instaWalk
         );
     }
 }

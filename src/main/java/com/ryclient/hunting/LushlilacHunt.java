@@ -71,7 +71,7 @@ public final class LushlilacHunt {
                 BlockPos var2 = pick == null ? null : pick.bush();
                 double var3 = pick == null ? 0.0 : pick.distanceSq();
                 if (var2 == null) {
-                    Hunter.status = "No Lushlilac Hunter.bushes in sight";
+                    Hunter.status = "No Lushlilac bushes in sight";
                     if (++Hunter.idle > 200 && Hunter.cfg().rewarp != 0) {
                         Hunter.idle = 0;
                         Hunter.rewarpStep = 0;
@@ -353,7 +353,7 @@ public final class LushlilacHunt {
                 Hunter.look(var1, var10[0], var10[1]);
                 boolean var11 = MudwormHunt.crosshairCanHit(var0, var1, Hunter.bush);
                 Hunter.attack(var0, false);
-                Hunter.status = "Breaking Hunter.bushes(" + var2.size() + " in reach)";
+                Hunter.status = "Breaking bushes (" + var2.size() + " in reach)";
                 if (var11 && Hunter.takeActionTick()) {
                     hitNow(var0, var1);
                     long now = System.currentTimeMillis();

@@ -455,7 +455,7 @@ public final class HuntEther {
     static HuntEther.Result waitForLanding(Minecraft client, LocalPlayer player, int slot, boolean hunting) {
         Vec3 feet = player.position();
         if (landedOn(player, inFlight.hop(), hunting)) {
-            Log.log("ether", "landed %s after %d Hunter.ticks", Log.p(feet), t);
+            Log.log("ether", "landed %s after %d ticks", Log.p(feet), t);
             settle(client, true, true, hunting);
             if (hunting) {
                 if (Hunter.cfg().mode == 0 && Hunter.worm == null && MudwormHunt.pickLocalWorm(client, player)) {
@@ -474,7 +474,7 @@ public final class HuntEther {
             plan = null;
             return tick(client, player, slot, hunting);
         } else if (System.currentTimeMillis() - Hunter.noManaAt < 2000L) {
-            Log.log("ether", "NO Hunter.MANA");
+            Log.log("ether", "NO MANA");
             settle(client, false, false, hunting);
             plan = null;
             return HuntEther.Result.NO_MANA;

@@ -85,6 +85,11 @@ public final class MiningListsPage {
     }
 
     static int blockList(SkillsScreen s, GuiGraphicsExtractor var1, int var2, List<String> var3, String var4, String var5) {
+        return blockList(s, var1, var2, var3, var4, var5, null);
+    }
+
+    /** insta: when not null, every row gets an "Instamine" switch that adds/removes the block from this list. */
+    static int blockList(SkillsScreen s, GuiGraphicsExtractor var1, int var2, List<String> var3, String var4, String var5, List<String> insta) {
         String tag = Integer.toHexString(System.identityHashCode(var3));
         int var6 = s.labelCard(var1, var4, var5, var2, 10);
         var2 += var6 + 4;
@@ -95,9 +100,20 @@ public final class MiningListsPage {
             Ui.card(var1, s.cx, var2, s.cw, 22);
             var1.item(new ItemStack(var9.asItem()), s.cx + 6, var2 + 3);
             var1.text(
-                s.font(), s.font().plainSubstrByWidth(var8 + 1 + ". " + var9.getName().getString(), s.cw - 120), s.cx + 28, var2 + 7, -724230, false
+                s.font(), s.font().plainSubstrByWidth(var8 + 1 + ". " + var9.getName().getString(), s.cw - (insta != null ? 200 : 120)), s.cx + 28, var2 + 7, -724230, false
             );
             int var10 = var8;
+            if (insta != null) {
+                String id = blockId(var9);
+                boolean on = insta.contains(id);
+                s.ui.button(var1, s.font(), "mCInsta" + tag + var8, on ? "Instamine ✔" : "Instamine", s.cx + s.cw - 142, var2 + 3, 78, 16, s.pmx, s.pmy, on, () -> {
+                    if (!insta.remove(id)) {
+                        insta.add(id);
+                    }
+
+                    SkillsScreen.save();
+                });
+            }
             if (var8 > 0) {
                 s.ui.button(var1, s.font(), "mCUp" + tag + var8, "↑", s.cx + s.cw - 60, var2 + 3, 22, 16, s.pmx, s.pmy, false, () -> {
                     Collections.swap(var3, var10, var10 - 1);
@@ -107,7 +123,10 @@ public final class MiningListsPage {
 
             s.ui.button(var1, s.font(), "mCDel" + tag + var8, "✕", s.cx + s.cw - 32, var2 + 3, 22, 16, s.pmx, s.pmy, false, () -> {
                 if (var10 < var3.size()) {
-                    var3.remove(var10);
+                    String gone = var3.remove(var10);
+                    if (insta != null) {
+                        insta.remove(gone);
+                    }
                 }
 
                 SkillsScreen.save();

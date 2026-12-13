@@ -67,7 +67,7 @@ public final class TreePicker {
                 Forager.wholeHop = false;
                 Forager.off = 0;
                 Forager.set(Forager.Phase.CHOP);
-                Forager.status = "Jumping for high Forager.logs";
+                Forager.status = "Jumping for high logs";
                 return;
             }
 
@@ -182,7 +182,7 @@ public final class TreePicker {
                         Forager.groundY = var1.getY();
                         Forager.roof = var18;
                         Forager.set(Forager.Phase.CHOP);
-                        Forager.status = var11.rise() > 0.0 ? "Jumping for high Forager.logs" : "Chopping";
+                        Forager.status = var11.rise() > 0.0 ? "Jumping for high logs" : "Chopping";
                         return;
                     }
 
@@ -279,7 +279,7 @@ public final class TreePicker {
         } else {
             Forager.skip.keySet().removeAll(Forager.tree);
             TreeWhitelist.forget();
-            Forager.status = "Going over the last " + var1 + " Forager.logs";
+            Forager.status = "Going over the last " + var1 + " logs";
             return true;
         }
     }

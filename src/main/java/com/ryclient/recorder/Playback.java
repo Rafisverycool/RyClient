@@ -82,7 +82,7 @@ public final class Playback {
                 Recorder.say(var0, ChatFormatting.GRAY, "Walking to the start block first...");
             }
 
-            Recorder.say(var0, ChatFormatting.AQUA, "▶ Playing \"" + var3.name + "\"" + (var2 ? " on Recorder.loop" : "") + " (" + Recorder.clock(var3.frames.size()) + ").");
+            Recorder.say(var0, ChatFormatting.AQUA, "▶ Playing \"" + var3.name + "\"" + (var2 ? " on loop" : "") + " (" + Recorder.clock(var3.frames.size()) + ").");
             return true;
         } else {
             Recorder.say(var0, ChatFormatting.RED, "No recording called \"" + var1 + "\".");

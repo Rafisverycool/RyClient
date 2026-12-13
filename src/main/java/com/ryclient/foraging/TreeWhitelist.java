@@ -98,11 +98,11 @@ public final class TreeWhitelist {
             BlockHitResult var2 = RouteLoader.lookedAt(var0, var0.player, 60.0);
             Set<BlockPos> var3 = var2 == null ? Set.of() : treeAt(var2.getBlockPos());
             if (var3.isEmpty()) {
-                AltarMacro.say(var0, ChatFormatting.RED, "No Forager.tree there. Look at its trunk, branches or TreeScanner.leaves(set to chop: " + Forager.TREES[Forager.cfg().trees] + ").");
+                AltarMacro.say(var0, ChatFormatting.RED, "No tree there. Look at its trunk, branches or leaves (set to chop: " + Forager.TREES[Forager.cfg().trees] + ").");
             } else {
                 boolean var4 = Forager.cfg().treeMarks.removeIf(var1x -> matches(var1x, var3));
                 if (var1 < 0) {
-                    AltarMacro.say(var0, var4 ? ChatFormatting.GRAY : ChatFormatting.RED, var4 ? "Tree unselected." : "That Forager.tree isn't selected.");
+                    AltarMacro.say(var0, var4 ? ChatFormatting.GRAY : ChatFormatting.RED, var4 ? "Tree unselected." : "That tree isn't selected.");
                 } else {
                     int var5 = Integer.MAX_VALUE;
                     int var6 = 0;
@@ -139,7 +139,7 @@ public final class TreeWhitelist {
                         ChatFormatting.GREEN,
                         "Tree selected ("
                             + var3.size()
-                            + " Forager.logs, "
+                            + " logs, "
                             + Forager.SIZES[TreeScanner.size(var3.size())].toLowerCase(Locale.ROOT)
                             + "), "
                             + var15
@@ -209,7 +209,7 @@ public final class TreeWhitelist {
 
     static void listMarks(Minecraft var0) {
         if (Forager.cfg().treeMarks.isEmpty()) {
-            AltarMacro.say(var0, ChatFormatting.GRAY, "No trees selected. Look at one and use /h foraging add Forager.tree.");
+            AltarMacro.say(var0, ChatFormatting.GRAY, "No trees selected. Look at one and use /h foraging add tree.");
         } else {
             AltarMacro.say(var0, ChatFormatting.AQUA, "Selected trees (" + Forager.TREE_MODES[Forager.cfg().treeMode].toLowerCase(Locale.ROOT) + "):");
 
