@@ -71,6 +71,19 @@ public abstract class MacroConfigSections {
         public boolean vignette = true;
         public boolean sparkles = true;
         public boolean shimmer = true;
+        /** Item changer: client-side look of items. Swaps: SkyBlock id (or vanilla id) -> vanilla item id. */
+        public boolean itemChanger = true;
+        public Map<String, String> itemSwaps = new LinkedHashMap<>();
+        /** Held item (first person): size, offset (blocks) and turn (degrees). */
+        public float handWidth = 1.0F;
+        public float handHeight = 1.0F;
+        public float handDepth = 1.0F;
+        public float handX = 0.0F;
+        public float handY = 0.0F;
+        public float handZ = 0.0F;
+        public float handPitch = 0.0F;
+        public float handYaw = 0.0F;
+        public float handRoll = 0.0F;
     }
 
     public static class BzFlip {

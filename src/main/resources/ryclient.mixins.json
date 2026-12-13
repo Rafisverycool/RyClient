@@ -17,6 +17,9 @@
     "SilentRotationMixin",
     "PackPushMixin",
     "ItemModelMixin",
+    "HeldItemMixin",
+    "TooltipStyleMixin",
+    "HeadSkinMixin",
     "LightmapMixin",
     "GuiTextMixin"
   ],

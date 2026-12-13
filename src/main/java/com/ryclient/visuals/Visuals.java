@@ -60,20 +60,44 @@ public final class Visuals {
 
     /** The model an item should use: its vanilla one when Pack Disabler is on and the item points into a pack. */
     public static Identifier itemModel(ItemStack stack, Identifier model) {
-        if (model == null || !packDisabler()) {
+        Identifier swap = ItemChanger.swapModel(stack);
+        if (swap != null) {
+            return swap;
+        }
+        if (model == null || !packDisabler() || "minecraft".equals(model.getNamespace())) {
             return model;
         }
-        if ("minecraft".equals(model.getNamespace())) {
-            return model;
+        // the item's real look (from the SkyBlock item table), else whatever vanilla item it's sent as
+        Identifier real = SkyblockItems.model(SkyblockItems.id(stack));
+        return real != null ? real : BuiltInRegistries.ITEM.getKey(stack.getItem());
+    }
+
+    /** Tooltip backgrounds from a server pack don't exist when it's disabled: fall back to the normal one. */
+    public static Identifier tooltipStyle(Identifier style) {
+        return style != null && packDisabler() && !"minecraft".equals(style.getNamespace()) ? null : style;
+    }
+
+    /** Head items: SkyBlock items shown as a head use their real skin (pet skins included). */
+    public static Object headProfile(ItemStack stack, Object current) {
+        if (!packDisabler() || stack.isEmpty() || stack.is(net.minecraft.world.item.Items.PLAYER_HEAD) && current != null) {
+            return current;
         }
-        return BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String id = SkyblockItems.id(stack);
+        if (id == null) {
+            return current;
+        }
+        Object skin = SkyblockItems.profile(SkyblockItems.skinId(stack));
+        if (skin == null) {
+            skin = SkyblockItems.profile(id);
+        }
+        return skin != null ? skin : current;
     }
 
     /** Only used to keep the component lookup in one spot for the mixin. */
     public static Object component(ItemStack stack, net.minecraft.core.component.DataComponentType<?> type) {
         Object v = stack.get(type);
-        if (type == DataComponents.ITEM_MODEL && v instanceof Identifier id) {
-            return itemModel(stack, id);
+        if (type == DataComponents.ITEM_MODEL && (v == null || v instanceof Identifier)) {
+            return itemModel(stack, (Identifier) v);
         }
         return v;
     }

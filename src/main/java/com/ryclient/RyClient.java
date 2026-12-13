@@ -248,6 +248,7 @@ public class RyClient implements ClientModInitializer {
     public void onInitializeClient() {
         Migrate.fromHearth();
         config = MacroConfig.load();
+        com.ryclient.visuals.SkyblockItems.load();
         Guard.install();
         Wardrobe.install();
         Loadouts.install();

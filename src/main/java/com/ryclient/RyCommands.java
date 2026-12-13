@@ -834,6 +834,7 @@ final class RyCommands {
                                 RyClient.openFiles();
                                 return 1;
                     }))
+                    .then(com.ryclient.visuals.ItemCommand.command("item"))
                     .then(Miner.command("mine"))
                     .then(Forager.command("forage"))
                     .then(Hunter.command("hunting"))

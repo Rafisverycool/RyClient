@@ -105,7 +105,7 @@ public class VisualsScreen extends BrowserScreen {
         y = this.section(g, "VISUALS", y);
         y = this.toggleCard(
             g, "pack", "Pack Disabler",
-            "Hypixel SkyBlock's resource pack is answered as loaded but never applied; items keep their vanilla look. Rejoin to apply."
+            "Hypixel SkyBlock's resource pack is answered as loaded but never applied. SkyBlock items get their real vanilla look and head skins back. Rejoin to apply."
                 + (Visuals.blocked > 0 ? " Skipped " + Visuals.blocked + " this session." : ""),
             v.packDisabler, () -> v.packDisabler = !v.packDisabler, y
         );
@@ -113,6 +113,9 @@ public class VisualsScreen extends BrowserScreen {
         g.text(this.font, note, this.left + this.w - 8 - this.font.width(note), y - 2, PINK, false);
         y += 12;
         y = this.toggleCard(g, "bright", "Fullbright", "Everything lit like full night vision, caves and night included.", v.fullbright, () -> v.fullbright = !v.fullbright, y);
+        Ui.card(g, this.left, y, this.w, 34);
+        Ui.label(g, this.font, "Item changer", "Make any item look like another one, and resize, move or turn what you hold. Client side only. Also /ry item.", this.left + 10, y + 7, this.w - 110);
+        this.ui.button(g, this.font, "itemch", "Open", this.left + this.w - 78, y + 9, 70, 16, mx, my, false, () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)));
     }
 
     @Override
