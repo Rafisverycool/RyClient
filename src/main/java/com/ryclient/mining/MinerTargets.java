@@ -1,6 +1,5 @@
 package com.ryclient.mining;
 
-import com.ryclient.core.Nuker;
 import com.ryclient.fish.config.ModConfig;
 import com.ryclient.mining.Miner.*;
 import com.ryclient.rotation.Rotator;
@@ -140,17 +139,6 @@ public final class MinerTargets {
     }
 
     static Miner.Target visible(Minecraft var0, LocalPlayer var1, BlockPos var2, int var3) {
-        if (Nuker.mode() == Nuker.NUKER) {
-            // RDBT style: only reach matters, not whether it can be seen
-            Vec3 eye = var1.getEyePosition();
-            Vec3 c = Vec3.atCenterOf(var2);
-            if (c.distanceTo(eye) > Miner.mineReach(var1) + 0.8) {
-                return null;
-            }
-            Direction f = Nuker.nearestFace(eye, var2);
-            float[] a = Rotator.anglesTo(eye, c);
-            return new Miner.Target(var2, var3, c, f, a[0], a[1]);
-        }
         Vec3 var4 = var1.getEyePosition();
         double var5 = Miner.mineReach(var1);
         ModConfig.MineProfile var7 = MinerLearning.learned();
@@ -311,9 +299,6 @@ public final class MinerTargets {
     }
 
     static boolean onTarget(Minecraft var0) {
-        if (Nuker.on()) {
-            return Nuker.on(var0, Miner.target);
-        }
         return var0.hitResult instanceof BlockHitResult var1 && var1.getType() == Type.BLOCK && var1.getBlockPos().equals(Miner.target);
     }
 }

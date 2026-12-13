@@ -67,6 +67,7 @@ public final class Miner {
     static Miner.Mode mode = Miner.Mode.MITHRIL;
     static List<Block> customList = List.of();
     static IntPredicate allow = var0 -> true;
+    private static boolean nuking;
     static BlockPos anchor;
     static double anchorR;
     static boolean stayPut;
@@ -398,6 +399,9 @@ public final class Miner {
             long var5 = System.currentTimeMillis();
             tickNo++;
             skip.values().removeIf(var2x -> var2x < var5);
+            if (phase != Miner.Phase.MSB && nukeTick(var0, var4, var1)) {
+                return;
+            }
             TickGlide.checkLeft(var0, var5);
             TickGlide.checkPending(var0, var5);
             if (var1.autoMsb && !msbActive() && var5 >= msbReadyAt && (phase == Miner.Phase.MINE || phase == Miner.Phase.WAIT)) {
@@ -439,6 +443,35 @@ public final class Miner {
         }
     }
 
+    /** Nuker on: it breaks what's in reach and the macro does nothing else that tick (see core.Nuker). */
+    private static boolean nukeTick(Minecraft mc, LocalPlayer p, ModConfig.Mining c) {
+        boolean wasOn = nuking;
+        nuking = Nuker.tick(
+            mc,
+            (pos, s) -> {
+                int k = MinerTargets.kind(s);
+                return k >= 0 && allow.test(k) && !skip.containsKey(pos);
+            },
+            s -> InstaSnake.is(s) || TickGlide.insta(MinerTargets.kind(s)),
+            c.nukeMove
+        );
+        if (nuking && !wasOn) {
+            // the nuker takes over: let go of everything the macro was holding
+            attack(mc, false);
+            mc.options.keyAttack.setDown(false);
+            InstaSnake.walk(mc, p, false);
+            RowStrafe.stop(mc);
+            Walker.halt();
+            Rotator.settle();
+            target = null;
+            phase = Miner.Phase.PICK;
+        }
+        if (nuking) {
+            status = Nuker.status;
+        }
+        return nuking;
+    }
+
     static void pick(Minecraft var0, LocalPlayer var1) {
         Miner.Target var2 = null;
         if (again != null) {
@@ -460,9 +493,7 @@ public final class Miner {
             if (snake != null) {
                 var2 = snake;
             }
-            if (!Nuker.on() && !InstaSnake.blatant(var0, var2.pos)) {
-                var2 = InstaSnake.lessTurn(var0, var1, var2);
-            }
+            var2 = InstaSnake.lessTurn(var0, var1, var2);
         }
 
         if (var2 != null && !stayPut && cfg().chasePriority) {
@@ -536,17 +567,6 @@ public final class Miner {
             mineTicks++;
             if (MinerTargets.onTarget(var0) && attackHeld) {
                 heldTicks++;
-            }
-
-            if (InstaSnake.blatant(var0, target) && !Nuker.on()) {
-                // blatant: snapped onto it last tick (so the server has the new angle), hit it now, snap to the next
-                if (var0.gameMode != null) {
-                    var0.gameMode.startDestroyBlock(target, aimFace);
-                    var1.swing(net.minecraft.world.InteractionHand.MAIN_HAND, var1.getMainHandItem().getAttackAnimation(), false);
-                }
-                InstaSnake.moved(target, var2);
-                pick(var0, var1);
-                return;
             }
 
             if (InstaSnake.is(var4)) {
@@ -716,15 +736,6 @@ public final class Miner {
     }
 
     static void turn(int kind, float yaw, float pitch) {
-        if (Nuker.on()) {
-            // no camera turn: server-side aim (No rotate) or none at all (Nuker)
-            Nuker.aim(yaw, pitch);
-            return;
-        }
-        if (InstaSnake.blatant(Minecraft.getInstance(), target)) {
-            InstaSnake.snap(yaw, pitch);
-            return;
-        }
         if ((TickGlide.insta(kind) || InstaSnake.is(Minecraft.getInstance(), target)) && !precisionAim) {
             Rotator.sweepTo(yaw, pitch);
         } else {
@@ -733,18 +744,10 @@ public final class Miner {
     }
 
     static boolean overOre(Minecraft var0) {
-        if (Nuker.on()) {
-            BlockHitResult h = Nuker.hit(var0, target);
-            return h != null && MinerTargets.kind(var0.level.getBlockState(h.getBlockPos())) >= 0;
-        }
         return var0.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK && MinerTargets.kind(var0.level.getBlockState(var2.getBlockPos())) >= 0;
     }
 
     static void holdIfOnOre(Minecraft var0) {
-        if (Nuker.on()) {
-            attack(var0, overOre(var0));
-            return;
-        }
         boolean var1 = var0.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK && MinerTargets.kind(var0.level.getBlockState(var2.getBlockPos())) >= 0;
         attack(var0, var1);
     }
@@ -762,17 +765,6 @@ public final class Miner {
     }
 
     static void attack(Minecraft var0, boolean var1) {
-        if (Nuker.on()) {
-            // break through the game directly instead of holding left click
-            if (keyDown) {
-                var0.options.keyAttack.setDown(false);
-                keyDown = false;
-            }
-            Nuker.hold(var0, var1, target);
-            attackHeld = var1;
-            return;
-        }
-        keyDown = var1;
         if (var1 != attackHeld || var1) {
             var0.options.keyAttack.setDown(var1);
             attackHeld = var1;
@@ -831,7 +823,6 @@ public final class Miner {
     }
 
     /** Whether RyClient itself is holding the real left click key. */
-    private static boolean keyDown;
 
     record Target(BlockPos pos, int kind, Vec3 aim, Direction face, float yaw, float pitch) {
     }

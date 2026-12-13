@@ -4,26 +4,40 @@ import com.ryclient.fish.config.ModConfig;
 import com.ryclient.foraging.Forager;
 import com.ryclient.mining.Miner;
 import com.ryclient.pathfinding.SilentAim;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Block breaking without turning the camera, shared by every mining macro (Miner, Forager).
+ * Block nuker shared by the mining macros (Miner, Forager), built the way RDBT's nuker works.
  *
- * NO_ROTATE: the server is told you look at the block (SilentAim swaps the angle into the movement packet only),
- *   and a block is only hit when a ray along that angle really reaches it, so never through walls.
- * NUKER: RDBT style. No rotation at all, not even server side: "start breaking" is sent for the block straight
- *   away, on the side nearest your eyes, as long as it's in reach.
+ * Each tick it takes one wanted block in reach and sends "start breaking" for it straight to the server, on the
+ * side nearest your eyes, then swings (Hypixel counts the swings). Instamine blocks are fire and forget: a new block
+ * every tick. Other blocks get swung at until they change, then it moves on.
  *
- * The macros keep doing their own targeting and timing; they just call aim / hit / hold here instead of turning
- * the camera, reading the crosshair and holding left click.
+ * NUKER: no aim at all, reach only, through walls too.
+ * NO_ROTATE: the server is told you look at the block first (your camera doesn't move), the server aim turns a
+ *   limited amount per tick, and a block is only hit once that aim really reaches it, so never through walls.
+ *
+ * While the nuker owns the tick the macro does nothing else: no walking, no teleports, no camera turns. With
+ * "Move while nuking" off you just stand there. With it on, the macro gets the tick back whenever nothing is in reach,
+ * and the fake server aim is dropped first, so its walking and AOTV use your real rotation.
  */
 public final class Nuker {
     public static final int OFF = 0;
@@ -31,8 +45,24 @@ public final class Nuker {
     public static final int NUKER = 2;
     public static final String[] MODES = {"Off", "No rotate", "Nuker"};
 
+    /** Give up on a non-instamine block after this many ticks of swinging. */
+    private static final int GIVE_UP = 60;
+    /** Server aim turn limit per tick in No rotate mode. */
+    private static final float MAX_TURN = 55.0F;
+
+    private static long tick;
+    /** Blocks hit recently: not picked again until this tick. */
+    private static final Map<BlockPos, Long> recent = new HashMap<>();
     private static BlockPos breaking;
-    private static Direction breakingFace;
+    private static BlockState breakingState;
+    private static int breakingTicks;
+    /** No rotate: the block being aimed at, not hit yet. */
+    private static BlockPos aiming;
+    private static int aimTicks;
+    private static int mined;
+    /** The nuker told SilentAim where to look. */
+    private static boolean aimed;
+    public static String status = "";
 
     private Nuker() {
     }
@@ -53,77 +83,259 @@ public final class Nuker {
         return mode() != OFF;
     }
 
+    /** SilentAim is wanted only while the nuker is actually aiming at something. */
     public static boolean silent() {
-        return mode() == NO_ROTATE;
+        return mode() == NO_ROTATE && (aiming != null || breaking != null);
     }
 
-    /** Instead of turning the camera. */
-    public static void aim(float yaw, float pitch) {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (p != null && silent()) {
-            SilentAim.look(p, yaw, pitch);
-        }
+    public static int mined() {
+        return mined;
     }
 
-    /** The block the macro is "looking at" right now (instead of the crosshair). */
-    public static BlockHitResult hit(Minecraft mc, BlockPos want) {
+    /**
+     * One nuker tick. Returns true if the nuker used this tick (the macro must do nothing else), false if the macro
+     * should run as normal (nuker off, or nothing in reach and moving is allowed).
+     *
+     * @param want  which blocks to break
+     * @param insta which of those break in one hit (no waiting)
+     * @param move  whether the macro may move when nothing is in reach
+     */
+    public static boolean tick(Minecraft mc, BiPredicate<BlockPos, BlockState> want, Predicate<BlockState> insta, boolean move) {
+        int mode = mode();
         LocalPlayer p = mc.player;
-        if (p == null || mc.level == null) {
-            return null;
+        ClientLevel level = mc.level;
+        if (mode == OFF || p == null || level == null || mc.getConnection() == null) {
+            if (breaking != null || aiming != null || aimed) {
+                reset();
+            }
+            return false;
         }
-        if (mode() == NUKER) {
-            if (want == null || mc.level.getBlockState(want).isAir()) {
-                return null;
+        tick++;
+        recent.values().removeIf(t -> t < tick);
+        double reach = p.blockInteractionRange();
+
+        // still working on a slow block: keep swinging until it changes
+        if (breaking != null) {
+            BlockState now = level.getBlockState(breaking);
+            if (now != breakingState || !want.test(breaking, now)) {
+                mined++;
+                recent.put(breaking, tick + 10);
+                breaking = null;
+            } else if (++breakingTicks > GIVE_UP || !inReach(p, breaking, reach) || mode == NO_ROTATE && !aimedAt(mc, p, breaking)) {
+                send(mc, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, breaking, nearestFace(p.getEyePosition(), breaking));
+                recent.put(breaking, tick + 40);
+                breaking = null;
+            } else {
+                if (mode == NO_ROTATE) {
+                    SilentAim.look(p, SilentAim.yaw(p), SilentAim.pitch(p));
+                }
+                swing(p);
+                status = "Nuking (" + breakingTicks + " ticks on this block)";
+                return true;
             }
-            Vec3 eye = p.getEyePosition();
-            AABB box = new AABB(want);
-            double cx = Math.clamp(eye.x, box.minX, box.maxX);
-            double cy = Math.clamp(eye.y, box.minY, box.maxY);
-            double cz = Math.clamp(eye.z, box.minZ, box.maxZ);
-            if (eye.distanceTo(new Vec3(cx, cy, cz)) > p.blockInteractionRange()) {
-                return null;
+        }
+
+        // No rotate: hit the block we turned to last tick once the sent aim really reaches it
+        if (mode == NO_ROTATE && aiming != null) {
+            BlockState s = level.getBlockState(aiming);
+            if (!want.test(aiming, s) || !inReach(p, aiming, reach) || ++aimTicks > 12) {
+                recent.put(aiming, tick + 20);
+                aiming = null;
+            } else if (aimedAt(mc, p, aiming)) {
+                BlockHitResult h = (BlockHitResult) SilentAim.blockHit(mc, p);
+                start(mc, p, aiming, h.getDirection(), s, insta.test(s));
+                aiming = null;
+                return true;
+            } else {
+                turnTo(level, p, aiming);
+                status = "Nuker: aiming";
+                return true;
             }
-            Direction face = nearestFace(eye, want);
-            return new BlockHitResult(Vec3.atCenterOf(want).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.5)), face, want, false);
+        }
+
+        Target t = pick(mc, p, level, want, reach, mode);
+        if (t == null) {
+            aiming = null;
+            dropAim();
+            if (move) {
+                status = "";
+                return false;
+            }
+            status = "Nuker: nothing in reach (move toggle is off)";
+            return true;
+        }
+
+        if (mode == NUKER) {
+            BlockState s = level.getBlockState(t.pos);
+            start(mc, p, t.pos, nearestFace(p.getEyePosition(), t.pos), s, insta.test(s));
+        } else {
+            aiming = t.pos;
+            aimTicks = 0;
+            turnTo(level, p, t.pos);
+            status = "Nuker: aiming";
+        }
+        return true;
+    }
+
+    private static void start(Minecraft mc, LocalPlayer p, BlockPos pos, Direction face, BlockState s, boolean insta) {
+        send(mc, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, face);
+        swing(p);
+        if (insta) {
+            mined++;
+            recent.put(pos.immutable(), tick + 20);
+            status = "Nuking (instamine)";
+        } else {
+            breaking = pos.immutable();
+            breakingState = s;
+            breakingTicks = 0;
+            status = "Nuking";
+        }
+    }
+
+    private record Target(BlockPos pos, double score) {
+    }
+
+    private static Target pick(Minecraft mc, LocalPlayer p, ClientLevel level, BiPredicate<BlockPos, BlockState> want, double reach, int mode) {
+        Vec3 eye = p.getEyePosition();
+        int r = Mth.ceil(reach);
+        BlockPos c = BlockPos.containing(eye);
+        MutableBlockPos m = new MutableBlockPos();
+        float yaw = SilentAim.yaw(p);
+        float pitch = SilentAim.pitch(p);
+        BlockPos best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (int x = -r; x <= r; x++) {
+            for (int y = -r; y <= r; y++) {
+                for (int z = -r; z <= r; z++) {
+                    m.set(c.getX() + x, c.getY() + y, c.getZ() + z);
+                    if (recent.containsKey(m)) {
+                        continue;
+                    }
+                    BlockState s = level.getBlockState(m);
+                    if (s.isAir() || !want.test(m, s)) {
+                        continue;
+                    }
+                    double d = closestDist(eye, m);
+                    if (d > reach) {
+                        continue;
+                    }
+                    double score = d;
+                    if (mode == NO_ROTATE) {
+                        Vec3 v = visiblePoint(level, p, eye, m);
+                        if (v == null) {
+                            continue;
+                        }
+                        float[] a = angles(eye, v);
+                        // turn as little as possible from the current server aim
+                        score = Math.abs(Mth.wrapDegrees(a[0] - yaw)) + Math.abs(a[1] - pitch) * 1.2 + d * 3.0;
+                    }
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = m.immutable();
+                    }
+                }
+            }
+        }
+        return best == null ? null : new Target(best, bestScore);
+    }
+
+    /** No rotate: move the server aim toward the block, at most MAX_TURN per tick. */
+    private static void turnTo(ClientLevel level, LocalPlayer p, BlockPos pos) {
+        Vec3 eye = p.getEyePosition();
+        Vec3 v = visiblePoint(level, p, eye, pos);
+        float[] a = angles(eye, v == null ? Vec3.atCenterOf(pos) : v);
+        float y0 = SilentAim.yaw(p);
+        float p0 = SilentAim.pitch(p);
+        float dy = Mth.clamp(Mth.wrapDegrees(a[0] - y0), -MAX_TURN, MAX_TURN);
+        float dp = Mth.clamp(a[1] - p0, -MAX_TURN, MAX_TURN);
+        SilentAim.look(p, y0 + dy, p0 + dp);
+        aimed = true;
+    }
+
+    /** The angle actually sent to the server last tick reaches this block. */
+    private static boolean aimedAt(Minecraft mc, LocalPlayer p, BlockPos pos) {
+        if (!SilentAim.using()) {
+            return false;
         }
         HitResult h = SilentAim.blockHit(mc, p);
-        return h instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK ? b : null;
+        return h instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && b.getBlockPos().equals(pos);
     }
 
-    public static boolean on(Minecraft mc, BlockPos want) {
-        BlockHitResult h = hit(mc, want);
-        return h != null && h.getBlockPos().equals(want);
-    }
-
-    /** Instead of holding left click: keeps breaking the block it's "looking at" (or stops). */
-    public static void hold(Minecraft mc, boolean down, BlockPos want) {
-        if (mc.gameMode == null || mc.player == null) {
-            return;
+    /** A point on the block a straight line from the eye reaches without anything in the way, or null. */
+    private static Vec3 visiblePoint(net.minecraft.world.level.Level level, LocalPlayer p, Vec3 eye, BlockPos pos) {
+        Vec3 centre = Vec3.atCenterOf(pos);
+        Vec3[] tries = new Vec3[7];
+        tries[0] = centre;
+        int i = 1;
+        for (Direction d : Direction.values()) {
+            tries[i++] = centre.add(Vec3.atLowerCornerOf(d.getUnitVec3i()).scale(0.45));
         }
-        BlockHitResult h = down ? hit(mc, want) : null;
-        if (h == null) {
-            stop(mc);
-            return;
-        }
-        BlockPos pos = h.getBlockPos();
-        if (!pos.equals(breaking)) {
-            if (breaking != null) {
-                mc.gameMode.stopDestroyBlock();
+        for (Vec3 v : tries) {
+            Vec3 end = eye.add(v.subtract(eye).scale(1.02));
+            BlockHitResult h = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+            if (h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(pos)) {
+                return h.getLocation();
             }
-            mc.gameMode.startDestroyBlock(pos, h.getDirection());
-            breaking = pos.immutable();
-            breakingFace = h.getDirection();
-        } else {
-            mc.gameMode.continueDestroyBlock(pos, breakingFace);
         }
-        mc.player.swing(InteractionHand.MAIN_HAND, mc.player.getMainHandItem().getAttackAnimation(), false);
+        return null;
     }
 
-    public static void stop(Minecraft mc) {
-        if (breaking != null && mc.gameMode != null) {
-            mc.gameMode.stopDestroyBlock();
+    private static float[] angles(Vec3 eye, Vec3 v) {
+        double dx = v.x - eye.x;
+        double dy = v.y - eye.y;
+        double dz = v.z - eye.z;
+        float yaw = (float) (Mth.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
+        float pitch = (float) -(Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * 180.0 / Math.PI);
+        return new float[]{yaw, pitch};
+    }
+
+    private static double closestDist(Vec3 eye, BlockPos pos) {
+        double x = Math.clamp(eye.x, pos.getX(), pos.getX() + 1.0);
+        double y = Math.clamp(eye.y, pos.getY(), pos.getY() + 1.0);
+        double z = Math.clamp(eye.z, pos.getZ(), pos.getZ() + 1.0);
+        return eye.distanceTo(new Vec3(x, y, z));
+    }
+
+    private static boolean inReach(LocalPlayer p, BlockPos pos, double reach) {
+        return closestDist(p.getEyePosition(), pos) <= reach;
+    }
+
+    /** Sends the block action the same way the game does (with a prediction sequence number). */
+    private static void send(Minecraft mc, ServerboundPlayerActionPacket.Action action, BlockPos pos, Direction face) {
+        if (mc.level == null || mc.getConnection() == null) {
+            return;
         }
+        try (BlockStatePredictionHandler h = ((com.ryclient.mixin.ClientLevelAccessor) mc.level).ryclient$predictions().startPredicting()) {
+            mc.getConnection().send(new ServerboundPlayerActionPacket(action, pos.immutable(), face, h.currentSequence()));
+        }
+    }
+
+    private static void swing(LocalPlayer p) {
+        p.swing(InteractionHand.MAIN_HAND, p.getMainHandItem().getAttackAnimation(), false);
+    }
+
+    /** Call when the macro stops. */
+    public static void stop(Minecraft mc) {
+        if (breaking != null) {
+            send(mc, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, breaking, Direction.UP);
+        }
+        reset();
+    }
+
+    private static void reset() {
         breaking = null;
+        aiming = null;
+        recent.clear();
+        status = "";
+        dropAim();
+    }
+
+    /** Hand the real rotation back (only if the nuker was the one aiming). */
+    private static void dropAim() {
+        if (aimed) {
+            SilentAim.stop();
+            aimed = false;
+        }
     }
 
     public static Direction nearestFace(Vec3 eye, BlockPos pos) {

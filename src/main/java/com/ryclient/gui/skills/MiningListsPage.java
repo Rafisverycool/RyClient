@@ -105,17 +105,17 @@ public final class MiningListsPage {
             int var10 = var8;
             if (insta != null) {
                 String id = blockId(var9);
+                if (blatant != null && blatant.remove(id)) {
+                    // old Blatant marks are plain Instamine now
+                    if (!insta.contains(id)) {
+                        insta.add(id);
+                    }
+                    SkillsScreen.save();
+                }
                 boolean on = insta.contains(id);
-                boolean red = blatant != null && blatant.contains(id);
-                // click: off -> Instamine -> Blatant (red) -> off
-                Runnable cycle = () -> {
-                    if (red) {
-                        blatant.remove(id);
-                        insta.remove(id);
-                    } else if (on && blatant != null) {
-                        insta.remove(id);
-                        blatant.add(id);
-                    } else if (on) {
+                // click: Instamine on / off
+                Runnable flip = () -> {
+                    if (on) {
                         insta.remove(id);
                     } else {
                         insta.add(id);
@@ -124,14 +124,7 @@ public final class MiningListsPage {
                     SkillsScreen.save();
                 };
                 int bx = s.cx + s.cw - 142;
-                if (red) {
-                    boolean over = Ui.in(s.pmx, s.pmy, bx, var2 + 3, 78, 16);
-                    GuiUtil.roundedRect(var1, bx, var2 + 3, 78, 16, 5, over ? 0xFFE0464E : 0xFFC0343C);
-                    var1.text(s.font(), "BLATANT", bx + (78 - s.font().width("BLATANT")) / 2, var2 + 7, -1, false);
-                    s.ui.hit(bx, var2 + 3, 78, 16, cycle);
-                } else {
-                    s.ui.button(var1, s.font(), "mCInsta" + tag + var8, on ? "Instamine ✔" : "Instamine", bx, var2 + 3, 78, 16, s.pmx, s.pmy, on, cycle);
-                }
+                s.ui.button(var1, s.font(), "mCInsta" + tag + var8, on ? "Instamine ✔" : "Instamine", bx, var2 + 3, 78, 16, s.pmx, s.pmy, on, flip);
             }
             if (var8 > 0) {
                 s.ui.button(var1, s.font(), "mCUp" + tag + var8, "↑", s.cx + s.cw - 60, var2 + 3, 22, 16, s.pmx, s.pmy, false, () -> {

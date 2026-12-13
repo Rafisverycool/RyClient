@@ -430,6 +430,28 @@ public final class Forager {
         set(Forager.Phase.PICK);
     }
 
+    private static boolean nuking;
+
+    /** Nuker on: it breaks the logs in reach and the macro does nothing else that tick (see core.Nuker). */
+    private static boolean nukeTick(Minecraft mc, LocalPlayer p) {
+        boolean wasOn = nuking;
+        nuking = com.ryclient.core.Nuker.tick(
+            mc,
+            (pos, s) -> logs.contains(s.getBlock()) && !guarded.contains(pos) && !skip.containsKey(pos),
+            s -> false,
+            cfg().nukeMove
+        );
+        if (nuking && !wasOn) {
+            Chopper.letGo(mc);
+            Walker.halt();
+            Rotator.release();
+        }
+        if (nuking) {
+            status = com.ryclient.core.Nuker.status;
+        }
+        return nuking;
+    }
+
     public static void tick(Minecraft var0) {
         int var1 = ModConfig.get().forageKey;
         boolean var2 = var1 >= 0 && InputConstants.isKeyDown(var1);
@@ -466,6 +488,11 @@ public final class Forager {
                             stop(var0, "time's up.");
                         } else {
                             skip.values().removeIf(var2x -> var2x < var4);
+                            if (nukeTick(var0, var3)) {
+                                progressAt = var4;
+                                return;
+                            }
+
                             if (footOnly && !tree.isEmpty() && (restUntil > 0L || var4 - footAt > 180000L)) {
                                 if (restUntil > 0L) {
                                     Chopper.dropFoot();

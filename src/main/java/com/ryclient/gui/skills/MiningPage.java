@@ -285,10 +285,24 @@ public final class MiningPage {
 
     static int mineRot(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Mining var4 = var3.mining;
-        var2 = s.dropdown(var1, "mNuke", "Nuker", "Mine without turning your camera. No rotate: the server is told you look at each block (only ones you can see). Nuker: RDBT style, breaks blocks in reach with no aim at all, through walls too. Nuker is the easiest for anticheat to spot.", var2, com.ryclient.core.Nuker.MODES, var4.nuke, k -> {
+        var2 = s.dropdown(var1, "mNuke", "Nuker", "Breaks the blocks around you without turning your camera, like RDBT's nuker. No rotate: the server is told you look at each block (only blocks you can see, and the aim turns a limited amount per tick). Nuker: no aim at all, anything in reach, through walls too; easiest for anticheat to spot. While it's breaking, the macro doesn't walk, teleport or turn.", var2, com.ryclient.core.Nuker.MODES, var4.nuke, k -> {
             var4.nuke = k;
             SkillsScreen.save();
         });
+        if (var4.nuke != 0) {
+            var2 = s.toggleRow(
+                var1,
+                "mNukeMove",
+                "Move while nuking",
+                "Off: you stand still and it only breaks the blocks around you. On: when nothing is left in reach, the macro walks or teleports to more blocks as usual (with your real rotation), then stops and nukes again. It never moves and breaks at the same time.",
+                var2,
+                var4.nukeMove,
+                () -> {
+                    var4.nukeMove = !var4.nukeMove;
+                    SkillsScreen.save();
+                }
+            );
+        }
         ModConfig.Profile var5 = Rotator.learned();
         double var6 = var5 != null ? var5.b : 115.0;
         var2 = s.slider(
@@ -465,7 +479,7 @@ public final class MiningPage {
             var2,
             var3.mining.customBlocks,
             "Blocks to mine",
-            "Search and click to add. Top of the list = mined first. Instamine: assumed to break the moment it's hit, so it never waits and sweeps on to the next one, left-right-left, turning only as far as it must. Click again for BLATANT: instant snaps, a block every tick, no trying to look legit.",
+            "Search and click to add. Top of the list = mined first. Instamine: assumed to break the moment it's hit, so it never waits and sweeps on to the next one, left-right-left, turning only as far as it must. With the Nuker on, instamine blocks get a new block every tick.",
             var3.mining.instaBlocks,
             var3.mining.blatantBlocks
         );

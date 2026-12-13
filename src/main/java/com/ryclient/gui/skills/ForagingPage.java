@@ -502,10 +502,24 @@ public final class ForagingPage {
     }
 
     static int forageMove(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig.Foraging var3) {
-        var2 = s.dropdown(var1, "foNuke", "Nuker", "Mine without turning your camera. No rotate: the server is told you look at each log (only ones you can see). Nuker: RDBT style, breaks blocks in reach with no aim at all, through walls too. Nuker is the easiest for anticheat to spot.", var2, com.ryclient.core.Nuker.MODES, var3.nuke, k -> {
+        var2 = s.dropdown(var1, "foNuke", "Nuker", "Breaks the blocks around you without turning your camera, like RDBT's nuker. No rotate: the server is told you look at each log (only blocks you can see, and the aim turns a limited amount per tick). Nuker: no aim at all, anything in reach, through walls too; easiest for anticheat to spot. While it's breaking, the macro doesn't walk, teleport or turn.", var2, com.ryclient.core.Nuker.MODES, var3.nuke, k -> {
             var3.nuke = k;
             SkillsScreen.save();
         });
+        if (var3.nuke != 0) {
+            var2 = s.toggleRow(
+                var1,
+                "foNukeMove",
+                "Move while nuking",
+                "Off: you stand still and it only breaks the logs around you. On: when no log is left in reach, the macro walks to the next tree as usual (with your real rotation), then stops and nukes again. It never moves and breaks at the same time.",
+                var2,
+                var3.nukeMove,
+                () -> {
+                    var3.nukeMove = !var3.nukeMove;
+                    SkillsScreen.save();
+                }
+            );
+        }
         var2 = s.toggleRow(
             var1,
             "foMove",

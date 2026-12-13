@@ -27,8 +27,6 @@ public final class InstaSnake {
     /** +1 sweeping right (yaw going up), -1 sweeping left. */
     private static int dir = 1;
     private static Set<Block> blocks = Set.of();
-    /** Instamine blocks clicked a second time (red "Blatant"): instant snaps, a block every tick. */
-    private static Set<Block> blatant = Set.of();
     private static boolean walking;
     /** Blocks we hit and moved on from: counted as mined once they're gone. */
     private static final Map<BlockPos, Long> hit = new HashMap<>();
@@ -43,15 +41,7 @@ public final class InstaSnake {
                 s.add(b);
             }
         }
-        Set<Block> b = new HashSet<>();
-        for (Block x : MinerTargets.blocks(cfg().blatantBlocks)) {
-            if (custom.contains(x)) {
-                b.add(x);
-                s.add(x);
-            }
-        }
         blocks = Set.copyOf(s);
-        blatant = Set.copyOf(b);
         hit.clear();
     }
 
@@ -69,24 +59,6 @@ public final class InstaSnake {
 
     static boolean is(Minecraft mc, BlockPos pos) {
         return pos != null && mc.level != null && is(mc.level.getBlockState(pos));
-    }
-
-    static boolean blatant(Minecraft mc, BlockPos pos) {
-        return pos != null && mc.level != null && any() && blatant.contains(mc.level.getBlockState(pos).getBlock());
-    }
-
-    /** Blatant: straight onto it this instant, no easing, no reaction time. */
-    static void snap(float yaw, float pitch) {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (p == null) {
-            return;
-        }
-        Rotator.settle();
-        float y = p.getYRot() + Miner.wrap(yaw - p.getYRot());
-        p.setYRot(y);
-        p.setXRot(Math.clamp(pitch, -90.0F, 90.0F));
-        p.yRotO = y;
-        p.xRotO = p.getXRot();
     }
 
     /**

@@ -48,6 +48,12 @@ public final class SilentAim {
         aiming = true;
     }
 
+    /** Stop faking the aim: packets carry the real camera rotation again. */
+    public static void stop() {
+        aiming = false;
+        sent = false;
+    }
+
     public static float yaw(LocalPlayer player) {
         return active() && sent ? sentYaw : player.getYRot();
     }

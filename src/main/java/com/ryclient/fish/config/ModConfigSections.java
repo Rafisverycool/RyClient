@@ -240,6 +240,8 @@ public abstract class ModConfigSections {
     public static final class Foraging {
         /** Breaking without turning: 0 off, 1 no rotate (server-side aim), 2 nuker (RDBT style). */
         public int nuke = 0;
+        /** Nuker on: walk to more trees when nothing is in reach (off: stand still). */
+        public boolean nukeMove = false;
         public int trees = 0;
         public List<String> blocks = new ArrayList<>();
         public int order = 1;
@@ -429,12 +431,14 @@ public abstract class ModConfigSections {
         /** Custom blocks marked "Instamine": never waited on, mined in a left-right snake. */
         public List<String> instaBlocks = new ArrayList<>();
         public boolean instaWalk = true;
-        /** Custom blocks marked Blatant: instant snaps, one block a tick. */
+        /** Old Blatant marks (now plain Instamine); moved into instaBlocks by the Custom list page. */
         public List<String> blatantBlocks = new ArrayList<>();
         /** Strafe along a row of target blocks (normal blocks), like walking a strip. */
         public boolean rowStrafe = true;
         /** Breaking without turning: 0 off, 1 no rotate (server-side aim), 2 nuker (RDBT style). */
         public int nuke = 0;
+        /** Nuker on: walk/teleport to more blocks when nothing is in reach (off: stand still). */
+        public boolean nukeMove = false;
         public boolean qolAutoMine = false;
         public List<String> qolBlocks = new ArrayList<>();
         public int qolPreset = 5;

@@ -32,7 +32,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -51,6 +54,8 @@ public final class Fighter {
     private static boolean warping;
     private static boolean noMana;
     private static int warpT;
+    /** Ticks in reach of the target but with blocks in the way. */
+    private static int blocked;
 
     private Fighter() {
     }
@@ -273,7 +278,20 @@ public final class Fighter {
                     double var11 = reachTo(var3, target);
                     String var8 = Catcher.nameOf(var0, target);
                     var8 = var8.isEmpty() ? target.getName().getString() : var8;
-                    if (!(var11 > cfg().reach)) {
+                    boolean seen = canHit(var0, var3, target);
+                    if (var11 <= cfg().reach && !seen) {
+                        // close enough but a wall/block is in the way: walk right up to it (round the wall) instead
+                        // of standing there swinging at a block
+                        blocked++;
+                        status = "Blocks in the way of " + var8 + ", moving";
+                        Walker.Status ws = Walker.walkTo(var0, var3, target.position(), 0.8, target);
+                        if (ws == Walker.Status.FAILED || blocked > 100) {
+                            Log.log("fight", "can't get a clear hit on %s", var8);
+                            blocked = 0;
+                            leave(target);
+                        }
+                    } else if (!(var11 > cfg().reach)) {
+                        blocked = 0;
                         Walker.halt();
                         Rotator.track(target);
                         status = "Fighting " + var8;
@@ -292,7 +310,7 @@ public final class Fighter {
                             leave(target);
                         }
 
-                        if (var11 < cfg().reach + 2.5) {
+                        if (var11 < cfg().reach + 2.5 && seen) {
                             hit(var0, target);
                         }
                     }
@@ -328,6 +346,9 @@ public final class Fighter {
     }
 
     private static void hit(Minecraft var0, LivingEntity var1) {
+        if (var0.player != null && !canHit(var0, var0.player, var1)) {
+            return;
+        }
         boolean var2 = var0.hitResult instanceof EntityHitResult var4
             && (var4.getEntity() == var1 || var4.getEntity() instanceof LivingEntity var3 && wanted(var0, var3));
         if (var2 && cool == 0) {
@@ -350,18 +371,50 @@ public final class Fighter {
         for (Entity var8 : var0.level.entitiesForRendering()) {
             if (var8 instanceof LivingEntity var9 && !skip.containsKey(var8.getId())) {
                 double var10 = var8.distanceTo(var1);
+                double rank = var10 + (var10 <= var5 && var10 < var3 && !canHit(var0, var1, var9) ? 8.0 : 0.0);
                 if (!(var10 > var5)
-                    && !(var10 >= var3)
+                    && !(rank >= var3)
                     && !tooFar(var8.position(), 0.0)
                     && !(Math.abs(var8.getY() - var1.getY()) > 6.0)
                     && wanted(var0, var9)) {
-                    var3 = var10;
+                    var3 = rank;
                     var2 = var9;
                 }
             }
         }
 
         return var2;
+    }
+
+    /**
+     * Line of sight: a straight line from your eyes reaches some part of the mob (middle, head, feet, sides) without
+     * a block in the way. Uses the collision shape, so grass, flowers and open doors don't count as walls.
+     */
+    static boolean canHit(Minecraft mc, LocalPlayer p, Entity e) {
+        if (mc.level == null) {
+            return false;
+        }
+        Vec3 eye = p.getEyePosition();
+        AABB b = e.getBoundingBox();
+        Vec3 c = b.getCenter();
+        double hx = b.getXsize() * 0.35;
+        double hz = b.getZsize() * 0.35;
+        Vec3[] pts = {
+            c,
+            new Vec3(c.x, b.maxY - 0.1, c.z),
+            new Vec3(c.x, b.minY + 0.2, c.z),
+            new Vec3(c.x + hx, c.y, c.z),
+            new Vec3(c.x - hx, c.y, c.z),
+            new Vec3(c.x, c.y, c.z + hz),
+            new Vec3(c.x, c.y, c.z - hz)
+        };
+        for (Vec3 v : pts) {
+            BlockHitResult h = mc.level.clip(new ClipContext(eye, v, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+            if (h.getType() == HitResult.Type.MISS || h.getLocation().distanceToSqr(eye) >= v.distanceToSqr(eye) - 0.01) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static double reachTo(LocalPlayer var0, Entity var1) {
