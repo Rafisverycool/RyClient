@@ -142,9 +142,7 @@ public final class Nuker {
                 recent.put(aiming, tick + 20);
                 aiming = null;
             } else if (aimedAt(mc, p, aiming)) {
-                BlockHitResult h = (BlockHitResult) SilentAim.blockHit(mc, p);
-                start(mc, p, aiming, h.getDirection(), s, insta.test(s));
-                aiming = null;
+                hitAimed(mc, p, level, aiming, s, want, insta, reach);
                 return true;
             } else {
                 turnTo(level, p, aiming);
@@ -168,6 +166,9 @@ public final class Nuker {
         if (mode == NUKER) {
             BlockState s = level.getBlockState(t.pos);
             start(mc, p, t.pos, nearestFace(p.getEyePosition(), t.pos), s, insta.test(s));
+        } else if (aimedAt(mc, p, t.pos)) {
+            // the server aim already reaches it: no need to turn first
+            hitAimed(mc, p, level, t.pos, level.getBlockState(t.pos), want, insta, reach);
         } else {
             aiming = t.pos;
             aimTicks = 0;
@@ -175,6 +176,28 @@ public final class Nuker {
             status = "Nuker: aiming";
         }
         return true;
+    }
+
+    /**
+     * No rotate: the aim the server has right now reaches this block, so break it. For an instamine block the aim
+     * starts moving to the next block in this same tick (it only reaches the server with the next movement packet),
+     * so every tick hits one block and aims at the next: a block a tick.
+     */
+    private static void hitAimed(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos pos, BlockState s,
+                                 BiPredicate<BlockPos, BlockState> want, Predicate<BlockState> insta, double reach) {
+        BlockHitResult h = (BlockHitResult) SilentAim.blockHit(mc, p);
+        boolean quick = insta.test(s);
+        start(mc, p, pos, h.getDirection(), s, quick);
+        aiming = null;
+        if (!quick) {
+            return;
+        }
+        Target next = pick(mc, p, level, want, reach, NO_ROTATE);
+        if (next != null) {
+            aiming = next.pos;
+            aimTicks = 0;
+            turnTo(level, p, next.pos);
+        }
     }
 
     private static void start(Minecraft mc, LocalPlayer p, BlockPos pos, Direction face, BlockState s, boolean insta) {
