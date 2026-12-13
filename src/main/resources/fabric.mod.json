@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "id": "hearth",
+  "id": "ryclient",
   "version": "${version}",
-  "name": "Hearth",
-  "description": "A cosy, browser-style toolkit: Draconic Altar & craft macros with profit tracking, a Wooting-style sticky key holder, and a player recorder with loadable presets.",
+  "name": "RyClient",
+  "description": "RyClient: a cosy, browser-style SkyBlock toolkit. Altar, bazaar, mining, foraging, hunting and combat macros, visuals, a key holder and a player recorder.",
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.altarmacro.AltarMacroClient"
+      "com.ryclient.RyClient"
     ]
   },
   "mixins": [
-    "hearth.mixins.json"
+    "ryclient.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.20.1",

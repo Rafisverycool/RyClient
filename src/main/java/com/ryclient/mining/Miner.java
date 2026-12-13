@@ -1,0 +1,760 @@
+package com.ryclient.mining;
+
+import com.ryclient.altar.macro.AltarMacro;
+import com.ryclient.combat.Fighter;
+import com.ryclient.fish.config.ModConfig;
+import com.ryclient.fish.player.PlayerActions;
+import com.ryclient.foraging.Forager;
+import com.ryclient.gui.Ui;
+import com.ryclient.hunting.Catcher;
+import com.ryclient.hunting.Hunter;
+import com.ryclient.npc.NpcFinder;
+import com.ryclient.pathfinding.GoTo;
+import com.ryclient.pathfinding.LookAt;
+import com.ryclient.pathfinding.Routes;
+import com.ryclient.pathfinding.Walker;
+import com.ryclient.pathfinding.WarpTo;
+import com.ryclient.rotation.Rotator;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map.Entry;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntPredicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos.MutableBlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction.Axis;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.ClipContext.Fluid;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult.Type;
+import net.minecraft.world.phys.Vec3;
+
+/** Mining macro: state, start/stop and the pick/mine/walk loop. */
+public final class Miner {
+    public static final int BLUE = 0;
+    public static final int GREEN = 1;
+    public static final int GRAY = 2;
+    public static final int TITANIUM = 3;
+    public static final int CUSTOM = 4;
+    static Miner.Mode mode = Miner.Mode.MITHRIL;
+    static List<Block> customList = List.of();
+    static IntPredicate allow = var0 -> true;
+    static BlockPos anchor;
+    static double anchorR;
+    static boolean stayPut;
+    static Block targetBlock;
+    public static final String[] COLOURS = new String[]{"Blue", "Green", "Gray"};
+    static boolean running;
+    static Miner.Phase phase = Miner.Phase.PICK;
+    static BlockPos target;
+    static int targetKind;
+    static Vec3 aim;
+    static Direction aimFace;
+    static int mineTicks;
+    static int offTicks;
+    static int walkTicks;
+    static int idleTicks;
+    static long waitUntil;
+    static long startedAt;
+    static BlockPos walkTarget;
+    static final Map<BlockPos, Long> skip = new HashMap<>();
+    static boolean attackHeld;
+    static String status = "Ready when you are";
+    static boolean msbActive;
+    static long msbUntil;
+    static long msbReadyAt;
+    static int msbStep;
+    static int msbTicks;
+    static final double[] took = new double[10];
+    static final int[] tookN = new int[10];
+    static int heldTicks;
+    static long tickNo;
+    static final Map<BlockPos, Miner.Left> left = new HashMap<>();
+    static final Map<BlockPos, Miner.Pending> pending = new HashMap<>();
+    static BlockPos again;
+    static int chaseRank = -1;
+    static final Set<BlockPos> skipOnce = new HashSet<>();
+    static double tps = 20.0;
+    static long lastTimeGame;
+    static long lastTimeMs;
+    static boolean precisionAim;
+    static long sessionStart;
+    static long activeMs;
+    static int mined;
+    static int titaniumMined;
+    static final int[] minedKind = new int[5];
+    static boolean keyWas;
+    static final int RELEASE = 20;
+    static int resting;
+    static int rests;
+    static boolean sneakHeld;
+    static BlockPos lMining;
+    static int lKind = -1;
+    static int lHoldTicks;
+    static long lBrokeAt;
+    static long lTurnAt;
+    static float lYaw;
+    static float lPitch;
+    static float lBrokeYaw;
+    static float lBrokePitch;
+    static double lDriftSum;
+    static int lDriftN;
+
+    private Miner() {
+    }
+
+    public static boolean running() {
+        return running;
+    }
+
+    public static boolean msbActive() {
+        return msbActive && System.currentTimeMillis() < msbUntil;
+    }
+
+    public static String status() {
+        return status;
+    }
+
+    public static int mined() {
+        return mined;
+    }
+
+    public static int titanium() {
+        return titaniumMined;
+    }
+
+    public static int minedKind(int var0) {
+        return minedKind[var0];
+    }
+
+    public static long activeMs() {
+        return activeMs + (running ? System.currentTimeMillis() - sessionStart : 0L);
+    }
+
+    public static String perHour() {
+        long var0 = activeMs();
+        return var0 < 30000L ? "-" : String.valueOf(Math.round(mined * 3600000.0 / var0));
+    }
+
+    public static void resetStats() {
+        titaniumMined = 0;
+        mined = 0;
+        Arrays.fill(minedKind, 0);
+        activeMs = 0L;
+        if (running) {
+            sessionStart = System.currentTimeMillis();
+        }
+    }
+
+    static ModConfig.Mining cfg() {
+        return ModConfig.get().mining;
+    }
+
+    public static LiteralArgumentBuilder<FabricClientCommandSource> command(String var0) {
+        return (LiteralArgumentBuilder<FabricClientCommandSource>)((LiteralArgumentBuilder)((LiteralArgumentBuilder)ClientCommands.literal(var0)
+                    .executes(var0x -> {
+                        toggle(Minecraft.getInstance());
+                        return 1;
+                    }))
+                .then(ClientCommands.literal("stop").executes(var0x -> {
+                    stop(Minecraft.getInstance(), "Stopped.");
+                    return 1;
+                })))
+            .then(ClientCommands.literal("start").executes(var0x -> {
+                start(Minecraft.getInstance());
+                return 1;
+            }));
+    }
+
+    public static void toggle(Minecraft var0) {
+        if (Forager.running()) {
+            Forager.stop(var0, "Stopped.");
+        } else if (Commissions.running() || Routes.running()) {
+            Commissions.stop(var0, "Stopped.");
+            Routes.stop(var0, "Stopped.");
+            stop(var0, null);
+        } else if (running) {
+            stop(var0, "Stopped.");
+        } else {
+            start(var0);
+        }
+    }
+
+    public static boolean keepFocus() {
+        return running
+            || Forager.running()
+            || Commissions.running()
+            || Routes.running()
+            || Hunter.running()
+            || Catcher.running()
+            || Fighter.running()
+            || WarpTo.running()
+            || GoTo.running();
+    }
+
+    public static void start(Minecraft var0) {
+        ModConfig.Mining var1 = cfg();
+        switch (var1.mode) {
+            case 1:
+                List var2 = MinerTargets.blocks(var1.customBlocks);
+                if (var2.isEmpty()) {
+                    AltarMacro.say(var0, ChatFormatting.RED, "Pick some blocks first (Mining tab, Custom blocks).");
+                    return;
+                }
+
+                drive(var0, Miner.Mode.CUSTOM, var2, var0x -> true, null, 0.0, false, false);
+                break;
+            case 2:
+                Commissions.start(var0);
+                break;
+            case 3:
+                Routes.start(var0);
+                break;
+            default:
+                drive(var0, Miner.Mode.MITHRIL, List.of(), var0x -> true, null, 0.0, false, false);
+        }
+    }
+
+    public static void drive(Minecraft var0, Miner.Mode var1, List<Block> var2, IntPredicate var3, BlockPos var4, double var5, boolean var7, boolean var8) {
+        if (running) {
+            stop(var0, null);
+        }
+
+        mode = var1;
+        customList = List.copyOf(var2);
+        allow = var3;
+        anchor = var4;
+        anchorR = var5;
+        stayPut = var7;
+        begin(var0, var8);
+    }
+
+    public static boolean idle() {
+        return running && phase == Miner.Phase.IDLE;
+    }
+
+    static void begin(Minecraft var0, boolean var1) {
+        if (!running && var0.player != null && var0.level != null) {
+            Forager.stop(var0, null);
+            if (LookAt.running()) {
+                LookAt.stop(var0, null);
+            }
+
+            if (GoTo.running()) {
+                GoTo.stop(var0, null);
+            }
+
+            NpcFinder.stop(var0, null);
+            running = true;
+            phase = Miner.Phase.PICK;
+            target = null;
+            walkTarget = null;
+            skip.clear();
+            startedAt = System.currentTimeMillis();
+            sessionStart = startedAt;
+            if (!var1) {
+                msbReadyAt = 0L;
+            }
+
+            left.clear();
+            pending.clear();
+            again = null;
+            chaseRank = -1;
+            skipOnce.clear();
+            status = "Looking for mithril";
+            ModConfig.Mining var2 = cfg();
+            if (!var1) {
+                if (mode == Miner.Mode.CUSTOM) {
+                    AltarMacro.say(
+                        var0,
+                        ChatFormatting.AQUA,
+                        "Block miner on: "
+                            + customList.size()
+                            + " block type"
+                            + (customList.size() == 1 ? "" : "s")
+                            + ". "
+                            + (var2.toggleKey >= 0 ? "Press " + Ui.keyName(var2.toggleKey) + " again" : "/h mine")
+                            + " to stop."
+                    );
+                } else {
+                    AltarMacro.say(
+                        var0,
+                        ChatFormatting.AQUA,
+                        "Mithril miner on: "
+                            + COLOURS[var2.priority].toLowerCase()
+                            + " first"
+                            + (var2.msbPriority != var2.priority ? ", " + COLOURS[var2.msbPriority].toLowerCase() + " during MSB" : "")
+                            + (var2.titanium ? ", titanium before everything" : "")
+                            + ". "
+                            + (var2.toggleKey >= 0 ? "Press " + Ui.keyName(var2.toggleKey) + " again" : "/h mine")
+                            + " to stop."
+                    );
+                }
+            }
+        }
+    }
+
+    public static void stop(Minecraft var0, String var1) {
+        if (running) {
+            running = false;
+            activeMs = activeMs + (System.currentTimeMillis() - sessionStart);
+            attack(var0, false);
+            sneak(var0, false);
+            Walker.stop();
+            Rotator.settle();
+            target = null;
+            status = "Ready when you are";
+            mode = Miner.Mode.MITHRIL;
+            allow = var0x -> true;
+            anchor = null;
+            stayPut = false;
+            if (var1 != null) {
+                AltarMacro.say(var0, ChatFormatting.GRAY, "Miner: " + var1 + " (" + mined + " mined)");
+            }
+        }
+    }
+
+    public static void onChat(String var0) {
+        long var1 = System.currentTimeMillis();
+        if (var0.contains("You used your Mining Speed Boost")) {
+            msbActive = true;
+            msbUntil = var1 + 30000L;
+            msbReadyAt = var1 + 125000L;
+        } else if (var0.contains("Mining Speed Boost has expired")) {
+            msbActive = false;
+        } else if (var0.contains("Mining Speed Boost is now available")) {
+            msbReadyAt = var1;
+        } else if (var0.contains("is on cooldown for")) {
+            Matcher var3 = Pattern.compile("cooldown for (\\d+)s").matcher(var0);
+            if (var3.find()) {
+                msbReadyAt = var1 + Integer.parseInt(var3.group(1)) * 1000L + 500L;
+            }
+        }
+    }
+
+    public static void tick(Minecraft var0) {
+        ModConfig.Mining var1 = cfg();
+        boolean var2 = var0.gui.screen() == null && var0.player != null;
+        boolean var3 = var1.toggleKey >= 0 && InputConstants.isKeyDown(var1.toggleKey);
+        if (var2 && var3 && !keyWas) {
+            toggle(var0);
+        }
+
+        keyWas = var3;
+        if (msbActive && System.currentTimeMillis() > msbUntil) {
+            msbActive = false;
+        }
+
+        LocalPlayer var4 = var0.player;
+        if (!running) {
+            if (var4 != null && var0.level != null && var1.learn) {
+                MinerLearning.learnTick(var0, var4);
+            }
+        } else if (var4 == null || var0.level == null) {
+            running = false;
+            Walker.stop();
+            attack(var0, false);
+            sneak(var0, false);
+        } else if (var0.gui.screen() != null) {
+            attack(var0, false);
+            Walker.halt();
+            status = "Paused while a menu is open";
+        } else {
+            long var5 = System.currentTimeMillis();
+            tickNo++;
+            skip.values().removeIf(var2x -> var2x < var5);
+            TickGlide.checkLeft(var0, var5);
+            TickGlide.checkPending(var0, var5);
+            if (var1.autoMsb && !msbActive() && var5 >= msbReadyAt && (phase == Miner.Phase.MINE || phase == Miner.Phase.WAIT)) {
+                phase = Miner.Phase.MSB;
+                msbStep = 0;
+                msbTicks = 0;
+            }
+
+            switch (phase) {
+                case PICK:
+                    pick(var0, var4);
+                    break;
+                case WAIT:
+                    holdIfOnOre(var0);
+                    if (var5 >= waitUntil) {
+                        pick(var0, var4);
+                    }
+                    break;
+                case MINE:
+                    mine(var0, var4, var5);
+                    break;
+                case WALK:
+                    walk(var0, var4);
+                    break;
+                case IDLE:
+                    attack(var0, false);
+                    if (++idleTicks % 20 == 0) {
+                        pick(var0, var4);
+                    }
+                    break;
+                case MSB:
+                    MiningSpeedBoost.msb(var0, var4, var5);
+            }
+
+            sneak(var0, running && var1.sneak && phase != Miner.Phase.WALK);
+        }
+    }
+
+    static void pick(Minecraft var0, LocalPlayer var1) {
+        Miner.Target var2 = null;
+        if (again != null) {
+            BlockPos var3 = again;
+            again = null;
+            int var4 = MinerTargets.kind(var0.level.getBlockState(var3));
+            if (var4 >= 0 && allow.test(var4) && !skip.containsKey(var3)) {
+                var2 = MinerTargets.visible(var0, var1, var3, var4);
+            }
+        }
+
+        if (var2 == null) {
+            var2 = MinerTargets.bestInReach(var0, var1);
+        }
+
+        if (var2 != null && !stayPut && cfg().chasePriority) {
+            int var7 = MinerTargets.rank(var2.kind, var0.level.getBlockState(var2.pos));
+            BlockPos var8 = MinerTargets.findBetter(var0, var1, var7);
+            if (var8 != null) {
+                int var5 = MinerTargets.kind(var0.level.getBlockState(var8));
+                Miner.Target var6 = MinerTargets.visible(var0, var1, var8, var5);
+                if (var6 == null) {
+                    if (phase != Miner.Phase.WALK) {
+                        Walker.stop();
+                    }
+
+                    attack(var0, false);
+                    phase = Miner.Phase.WALK;
+                    walkTarget = var8;
+                    chaseRank = MinerTargets.rank(var5, var0.level.getBlockState(var8));
+                    walkTicks = 0;
+                    status = "Stepping over to " + name(var5);
+                    walk(var0, var1);
+                    return;
+                }
+
+                var2 = var6;
+            }
+        }
+
+        if (var2 != null) {
+            if (phase == Miner.Phase.WALK) {
+                Walker.stop();
+            }
+
+            target = var2.pos;
+            targetKind = var2.kind;
+            targetBlock = var0.level.getBlockState(var2.pos).getBlock();
+            aim = var2.aim;
+            aimFace = var2.face;
+            rests = 0;
+            resting = 0;
+            heldTicks = 0;
+            offTicks = 0;
+            mineTicks = 0;
+            precisionAim = false;
+            phase = Miner.Phase.MINE;
+            status = (TickGlide.insta(var2.kind) ? "Insta-mining " : "Mining ") + name(var2.kind);
+            turn(var2.kind, var2.yaw, var2.pitch);
+        } else if (stayPut || !cfg().walk && !cfg().moveCloser) {
+            phase = Miner.Phase.IDLE;
+            idleTicks = 0;
+            status = "Waiting for " + (mode == Miner.Mode.CUSTOM ? "blocks" : "mithril") + " in reach";
+        } else {
+            phase = Miner.Phase.WALK;
+            chaseRank = -1;
+            walkTarget = null;
+            walkTicks = 0;
+            walk(var0, var1);
+        }
+    }
+
+    static void mine(Minecraft var0, LocalPlayer var1, long var2) {
+        BlockState var4 = var0.level.getBlockState(target);
+        if (MinerTargets.kind(var4) != targetKind || var4.getBlock() != targetBlock) {
+            pending.put(target.immutable(), new Miner.Pending(targetKind, targetBlock, heldTicks, msbActive(), var2 + Math.max(2500L, TickGlide.pingMs() * 4L + 500L)));
+            pick(var0, var1);
+        } else if (again != null && !again.equals(target) && heldTicks <= 2) {
+            pick(var0, var1);
+        } else if (resting > 0) {
+            resting--;
+            attack(var0, false);
+        } else {
+            mineTicks++;
+            if (MinerTargets.onTarget(var0) && attackHeld) {
+                heldTicks++;
+            }
+
+            int var5 = targetKind + (msbActive() ? 5 : 0);
+            if (cfg().reclick && heldTicks >= TickGlide.reclickAfter(tookN[var5] >= 2 ? took[var5] : 0.0, cfg().giveUpSec * 10, rests)) {
+                rests++;
+                resting = 20;
+                heldTicks = 0;
+                attack(var0, false);
+            } else {
+                if (cfg().tickGlide && heldTicks > 0) {
+                    int var6 = targetKind + (msbActive() ? 5 : 0);
+                    if (tookN[var6] >= 2 && heldTicks >= Math.round(took[var6]) - TickGlide.glideTicks()) {
+                        left.put(target, new Miner.Left(targetKind, targetBlock, tickNo - heldTicks, msbActive(), var2 + TickGlide.pingMs() * 2L + 500L));
+                        pick(var0, var1);
+                        return;
+                    }
+                }
+
+                if (mineTicks > cfg().giveUpSec * 20) {
+                    skip.put(target, var2 + 30000L);
+                    attack(var0, false);
+                    phase = Miner.Phase.PICK;
+                } else {
+                    ModConfig.MineProfile var12 = MinerLearning.learned();
+                    double var7 = var12 != null ? var12.drift : 0.06;
+                    if (!precisionAim && !Rotator.busy() && ThreadLocalRandom.current().nextDouble() < Math.clamp(var7 * 0.4, 0.004, 0.06)) {
+                        Vec3 var9 = MinerTargets.nudge(aim, aimFace, 0.07);
+                        if (MinerTargets.seen(var0, var1, target, var9)) {
+                            aim = var9;
+                        }
+                    }
+
+                    if (mineTicks % 4 == 0 && !MinerTargets.seen(var0, var1, target, aim)) {
+                        Miner.Target var13 = MinerTargets.visible(var0, var1, target, targetKind);
+                        if (var13 == null) {
+                            attack(var0, false);
+                            skip.put(target, var2 + 10000L);
+                            phase = Miner.Phase.PICK;
+                            return;
+                        }
+
+                        aim = var13.aim;
+                        aimFace = var13.face;
+                        precisionAim = false;
+                    }
+
+                    float[] var14 = Rotator.anglesTo(var1.getEyePosition(), aim);
+                    turn(targetKind, var14[0], var14[1]);
+                    boolean var10 = MinerTargets.onTarget(var0);
+                    // insta-minable: left click stays down through the sweep (only ever over ore), like a real player
+                    attack(var0, var10 || TickGlide.insta(targetKind) && overOre(var0));
+                    if (var10) {
+                        offTicks = 0;
+                    } else if (!Rotator.busy() && ++offTicks % 10 == 0) {
+                        Miner.Target var11 = MinerTargets.visible(var0, var1, target, targetKind);
+                        if (var11 == null || offTicks > 60) {
+                            skip.put(target, var2 + 10000L);
+                            phase = Miner.Phase.PICK;
+                            return;
+                        }
+
+                        aim = var11.aim;
+                        aimFace = var11.face;
+                        precisionAim = false;
+                    }
+                }
+            }
+        }
+    }
+
+    static Vec3 lookNear(LocalPlayer var0) {
+        Vec3 var1 = Vec3.atCenterOf(walkTarget);
+        return var1.distanceTo(var0.getEyePosition()) < 5.0 ? var1 : null;
+    }
+
+    static void walk(Minecraft var0, LocalPlayer var1) {
+        attack(var0, false);
+        walkTicks++;
+        if (chaseRank >= 0) {
+            int var8 = walkTarget == null ? -1 : MinerTargets.kind(var0.level.getBlockState(walkTarget));
+            Miner.Target var9 = var8 >= 0 ? MinerTargets.visible(var0, var1, walkTarget, var8) : null;
+            Miner.Target var4 = walkTicks % 3 == 0 ? MinerTargets.bestInReach(var0, var1) : null;
+            boolean var5 = var9 != null || var4 != null && MinerTargets.rank(var4.kind, var0.level.getBlockState(var4.pos)) <= chaseRank;
+            if (var8 >= 0 && !var5 && walkTicks <= 120) {
+                Walker.Status var6 = Walker.walkLooking(var0, var1, Vec3.atBottomCenterOf(walkTarget), 1.6, lookNear(var1));
+                if (var6 != Walker.Status.WALKING) {
+                    skip.put(walkTarget, System.currentTimeMillis() + 20000L);
+                    Walker.halt();
+                    chaseRank = -1;
+                    walkTarget = null;
+                    phase = Miner.Phase.PICK;
+                }
+            } else {
+                if (var8 >= 0 && !var5) {
+                    skip.put(walkTarget, System.currentTimeMillis() + 20000L);
+                }
+
+                Walker.stop();
+                chaseRank = -1;
+                walkTarget = null;
+                phase = Miner.Phase.PICK;
+                if (var9 != null) {
+                    again = var9.pos;
+                }
+
+                pick(var0, var1);
+            }
+        } else {
+            if (walkTicks % 5 == 0 && walkTarget != null) {
+                Miner.Target var2 = MinerTargets.bestInReach(var0, var1);
+                if (var2 != null) {
+                    Walker.stop();
+                    phase = Miner.Phase.PICK;
+                    pick(var0, var1);
+                    return;
+                }
+            }
+
+            if (walkTarget == null || walkTicks % 200 == 0) {
+                walkTarget = MinerTargets.findFar(var0, var1);
+                if (walkTarget == null) {
+                    Walker.stop();
+                    phase = Miner.Phase.IDLE;
+                    idleTicks = 0;
+                    status = "No mithril around, waiting for it to come back";
+                    return;
+                }
+
+                status = "Walking to " + name(MinerTargets.kind(var0.level.getBlockState(walkTarget)));
+            }
+
+            if (MinerTargets.kind(var0.level.getBlockState(walkTarget)) < 0) {
+                walkTarget = null;
+            } else {
+                Walker.Status var7 = Walker.walkLooking(
+                    var0, var1, Vec3.atBottomCenterOf(walkTarget), cfg().moveCloser ? Math.clamp(cfg().closerRadius - 1.3, 0.8, 2.4) : 2.4, lookNear(var1)
+                );
+                if (var7 == Walker.Status.FAILED) {
+                    skip.put(walkTarget, System.currentTimeMillis() + 60000L);
+                    walkTarget = null;
+                } else if (var7 == Walker.Status.ARRIVED) {
+                    Walker.halt();
+                    Miner.Target var3 = MinerTargets.bestInReach(var0, var1);
+                    if (var3 == null) {
+                        skip.put(walkTarget, System.currentTimeMillis() + 30000L);
+                    }
+
+                    walkTarget = null;
+                    phase = Miner.Phase.PICK;
+                }
+            }
+        }
+    }
+
+    static void turn(int kind, float yaw, float pitch) {
+        if (TickGlide.insta(kind) && !precisionAim) {
+            Rotator.sweepTo(yaw, pitch);
+        } else {
+            Rotator.lookAt(yaw, pitch, MinerLearning.turnSpeed());
+        }
+    }
+
+    static boolean overOre(Minecraft var0) {
+        return var0.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK && MinerTargets.kind(var0.level.getBlockState(var2.getBlockPos())) >= 0;
+    }
+
+    static void holdIfOnOre(Minecraft var0) {
+        boolean var1 = var0.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK && MinerTargets.kind(var0.level.getBlockState(var2.getBlockPos())) >= 0;
+        attack(var0, var1);
+    }
+
+    static void sneak(Minecraft var0, boolean var1) {
+        if (var1 || sneakHeld) {
+            PlayerActions.sneak(var0, var1);
+            sneakHeld = var1;
+        }
+    }
+
+    static double mineReach(LocalPlayer var0) {
+        double var1 = var0.blockInteractionRange() - 0.25;
+        return cfg().moveCloser ? Math.min(var1, cfg().closerRadius) : var1;
+    }
+
+    static void attack(Minecraft var0, boolean var1) {
+        if (var1 != attackHeld || var1) {
+            var0.options.keyAttack.setDown(var1);
+            attackHeld = var1;
+        }
+    }
+
+    static String name(int var0) {
+        if (var0 == 4) {
+            return targetBlock != null ? targetBlock.getName().getString() : "block";
+        } else {
+            return var0 == 3 ? "titanium" : (var0 < 0 ? "mithril" : COLOURS[var0].toLowerCase() + " mithril");
+        }
+    }
+
+    static float wrap(float var0) {
+        var0 %= 360.0F;
+        if (var0 >= 180.0F) {
+            var0 -= 360.0F;
+        }
+
+        if (var0 < -180.0F) {
+            var0 += 360.0F;
+        }
+
+        return var0;
+    }
+
+    public static void draw() {
+        if (running) {
+            if (phase == Miner.Phase.MINE && target != null) {
+                Gizmos.cuboid(target, GizmoStyle.strokeAndFill(-9508952, 2.0F, 544139176));
+            } else if (phase == Miner.Phase.WALK && walkTarget != null) {
+                Gizmos.cuboid(walkTarget, GizmoStyle.stroke(-340971, 2.0F));
+            }
+        }
+    }
+
+    record Left(int kind, Block block, long startTick, boolean msb, long until) {
+    }
+
+    public static enum Mode {
+        MITHRIL,
+        CUSTOM;
+    }
+
+    record Pending(int kind, Block block, int ticks, boolean msb, long until) {
+    }
+
+    static enum Phase {
+        PICK,
+        WAIT,
+        MINE,
+        WALK,
+        IDLE,
+        MSB;
+    }
+
+    record Target(BlockPos pos, int kind, Vec3 aim, Direction face, float yaw, float pitch) {
+    }
+}

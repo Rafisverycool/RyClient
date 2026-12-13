@@ -1,0 +1,42 @@
+package com.ryclient.gui;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
+import java.util.function.Function;
+import java.util.function.IntSupplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+/** One row on the Settings page. */
+public abstract class SettingCtl {
+    final String label;
+    String section = "General";
+
+    SettingCtl(String var1) {
+        this.label = var1;
+    }
+
+    abstract int height();
+
+    abstract void draw(SettingsScreen var1, GuiGraphicsExtractor var2, int var3, int var4, int var5);
+
+    boolean press(SettingsScreen var1, double var2, double var4, int var6, int var7, int var8) {
+        return false;
+    }
+
+    void drag(double var1, int var3, int var4) {
+    }
+}

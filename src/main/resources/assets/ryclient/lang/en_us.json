@@ -1,0 +1,12 @@
+{
+  "category.ryclient": "RyClient",
+  "key.category.ryclient.main": "RyClient",
+  "key.ryclient.toggle": "Start / Stop Macro",
+  "key.ryclient.gui": "Open RyClient",
+  "key.ryclient.ungrab": "Release / Grab Mouse",
+  "key.ryclient.keys": "Open Key Holder",
+  "key.ryclient.record": "Start / Stop Recording",
+  "key.ryclient.panic": "Stop Playback & Release Held Keys",
+  "key.ryclient.play": "Quick Play Recording",
+  "key.ryclient.chain": "Start / Stop Scheduler"
+}

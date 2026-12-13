@@ -1,0 +1,20 @@
+tab,description
+ALTAR,Draconic altar donate macro and flips.
+CRAFT,"Bazaar flipper, craft flips (buy orders, crafting) and the auto flipper."
+STATS,Profit and time stats.
+KEYS,Hold or toggle keys for you.
+RECORDER,Record what you do and replay it.
+SCHEDULER,"Runs your macros one after another, with breaks."
+DUNGEONS,Wardrobe swapper and custom leap menu.
+FISHING,Auto fishing with sea creature auto-kill.
+MINING,"Mithril miner, commissions, and Mining QoL (auto mine, auto ability)."
+FORAGING,"Chops Galatea trees: custom routes, axe throwing and jumping."
+HUNTING,"Mudworm and Lushlilac etherwarp macros, and Auto Catch."
+CATCH,Catches the mobs on your list: kill or Lasso.
+COMBAT,Finds the mobs around you and kills them.
+NPCS,"NPC finder, auto accept dialogue and auto goto quest NPC."
+RIFT,Rift macros. Not available yet.
+VISUALS,"Pack Disabler, Fullbright and how the GUI looks."
+BAZAAR_UNLOCKER,Bazaar Unlocker. Features coming one by one.
+ROTATIONS,"Rotation multiplier, feel, self-learning and walking."
+MISC,Client-side name changer and server ID hider.
