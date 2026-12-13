@@ -76,6 +76,9 @@ public final class LobbySwap {
         }
     }
 
+    /** Set once the warp back has actually moved you to the island. */
+    private static boolean arrived;
+
     public static void cancel() {
         step = -1;
     }
@@ -113,16 +116,24 @@ public final class LobbySwap {
                     lastWarpAt = System.currentTimeMillis();
                     step = 2;
                     ticks = 0;
+                    arrived = false;
                     break;
                 default:
                     status = "Lobby swap: back to " + back;
                     if (var0.level != level) {
                         level = var0.level;
                         ticks = 0;
+                        arrived = true;
                     }
 
-                    if (ticks < 60) {
-                        return;
+                    // back on the island: carry on as soon as the ground under you has loaded (no fixed wait)
+                    if (!arrived || ticks < 2 || !var0.level.hasChunkAt(var0.player.blockPosition())) {
+                        if (!arrived && ticks <= 600) {
+                            return;
+                        }
+                        if (arrived && ticks <= 200) {
+                            return;
+                        }
                     }
 
                     if (ticks > 600) {
