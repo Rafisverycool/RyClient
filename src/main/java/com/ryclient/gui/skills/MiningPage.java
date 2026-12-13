@@ -285,6 +285,10 @@ public final class MiningPage {
 
     static int mineRot(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Mining var4 = var3.mining;
+        var2 = s.dropdown(var1, "mNuke", "Nuker", "Mine without turning your camera. No rotate: the server is told you look at each block (only ones you can see). Nuker: RDBT style, breaks blocks in reach with no aim at all, through walls too. Nuker is the easiest for anticheat to spot.", var2, com.ryclient.core.Nuker.MODES, var4.nuke, k -> {
+            var4.nuke = k;
+            SkillsScreen.save();
+        });
         ModConfig.Profile var5 = Rotator.learned();
         double var6 = var5 != null ? var5.b : 115.0;
         var2 = s.slider(
@@ -461,10 +465,11 @@ public final class MiningPage {
             var2,
             var3.mining.customBlocks,
             "Blocks to mine",
-            "Search and click to add. Top of the list = mined first (each step down is worth the Priority vs turning degrees). Instamine: the block is assumed to break the moment it's hit, so it never waits on it and sweeps on to the next one, left-right-left.",
-            var3.mining.instaBlocks
+            "Search and click to add. Top of the list = mined first. Instamine: assumed to break the moment it's hit, so it never waits and sweeps on to the next one, left-right-left, turning only as far as it must. Click again for BLATANT: instant snaps, a block every tick, no trying to look legit.",
+            var3.mining.instaBlocks,
+            var3.mining.blatantBlocks
         );
-        return s.toggleRow(
+        var2 = s.toggleRow(
             var1,
             "mInstaWalk",
             "Walk while instamining",
@@ -473,5 +478,15 @@ public final class MiningPage {
             var3.mining.instaWalk,
             () -> var3.mining.instaWalk = !var3.mining.instaWalk
         );
+        var2 = s.toggleRow(
+            var1,
+            "mRowStrafe",
+            "Strafe along rows",
+            "For normal blocks: when a lot of them line up beside you, it walks left or right along the row while mining, like in a strip.",
+            var2,
+            var3.mining.rowStrafe,
+            () -> var3.mining.rowStrafe = !var3.mining.rowStrafe
+        );
+        return var2;
     }
 }

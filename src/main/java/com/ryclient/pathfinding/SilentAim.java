@@ -28,7 +28,7 @@ public final class SilentAim {
     }
 
     public static boolean enabled() {
-        return ModConfig.get().hunt.noRotate && Hunter.running();
+        return ModConfig.get().hunt.noRotate && Hunter.running() || com.ryclient.core.Nuker.silent();
     }
 
     private static boolean active() {

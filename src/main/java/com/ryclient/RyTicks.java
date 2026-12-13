@@ -214,6 +214,10 @@ final class RyTicks {
                 if (RyClient.mouseFree && var0.gui.screen() == null && var0.mouseHandler.isMouseGrabbed()) {
                     var0.mouseHandler.releaseMouse();
                 }
+                if (com.ryclient.visuals.ItemCommand.openNow && var0.gui.screen() == null) {
+                    com.ryclient.visuals.ItemCommand.openNow = false;
+                    var0.gui.setScreen(new com.ryclient.gui.visuals.ItemChangerScreen(null));
+                }
                 if ((RyClient.openGui || RyClient.openPage != null) && var0.gui.screen() == null) {
                     Tabs.Tab var8 = RyClient.openPage != null ? RyClient.openPage : Tabs.current();
                     RyClient.openGui = false;

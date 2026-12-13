@@ -502,6 +502,10 @@ public final class ForagingPage {
     }
 
     static int forageMove(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig.Foraging var3) {
+        var2 = s.dropdown(var1, "foNuke", "Nuker", "Mine without turning your camera. No rotate: the server is told you look at each log (only ones you can see). Nuker: RDBT style, breaks blocks in reach with no aim at all, through walls too. Nuker is the easiest for anticheat to spot.", var2, com.ryclient.core.Nuker.MODES, var3.nuke, k -> {
+            var3.nuke = k;
+            SkillsScreen.save();
+        });
         var2 = s.toggleRow(
             var1,
             "foMove",

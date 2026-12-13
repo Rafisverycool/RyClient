@@ -27,6 +27,8 @@ public final class InstaSnake {
     /** +1 sweeping right (yaw going up), -1 sweeping left. */
     private static int dir = 1;
     private static Set<Block> blocks = Set.of();
+    /** Instamine blocks clicked a second time (red "Blatant"): instant snaps, a block every tick. */
+    private static Set<Block> blatant = Set.of();
     private static boolean walking;
     /** Blocks we hit and moved on from: counted as mined once they're gone. */
     private static final Map<BlockPos, Long> hit = new HashMap<>();
@@ -41,7 +43,15 @@ public final class InstaSnake {
                 s.add(b);
             }
         }
+        Set<Block> b = new HashSet<>();
+        for (Block x : MinerTargets.blocks(cfg().blatantBlocks)) {
+            if (custom.contains(x)) {
+                b.add(x);
+                s.add(x);
+            }
+        }
         blocks = Set.copyOf(s);
+        blatant = Set.copyOf(b);
         hit.clear();
     }
 
@@ -59,6 +69,49 @@ public final class InstaSnake {
 
     static boolean is(Minecraft mc, BlockPos pos) {
         return pos != null && mc.level != null && is(mc.level.getBlockState(pos));
+    }
+
+    static boolean blatant(Minecraft mc, BlockPos pos) {
+        return pos != null && mc.level != null && any() && blatant.contains(mc.level.getBlockState(pos).getBlock());
+    }
+
+    /** Blatant: straight onto it this instant, no easing, no reaction time. */
+    static void snap(float yaw, float pitch) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) {
+            return;
+        }
+        Rotator.settle();
+        float y = p.getYRot() + Miner.wrap(yaw - p.getYRot());
+        p.setYRot(y);
+        p.setXRot(Math.clamp(pitch, -90.0F, 90.0F));
+        p.yRotO = y;
+        p.xRotO = p.getXRot();
+    }
+
+    /**
+     * Rotate less: aim at the spot on the block's face nearest to where the crosshair already is (not its middle),
+     * so each flick is only as long as it has to be.
+     */
+    static Miner.Target lessTurn(Minecraft mc, LocalPlayer p, Miner.Target t) {
+        Vec3 eye = p.getEyePosition();
+        Vec3 look = p.getViewVector(1.0F);
+        Vec3 n = Vec3.atLowerCornerOf(t.face().getUnitVec3i());
+        Vec3 c = Vec3.atCenterOf(t.pos());
+        Vec3 plane = c.add(n.scale(0.5));
+        double den = look.dot(n);
+        Vec3 hitPt = Math.abs(den) < 1.0E-4 ? c : eye.add(look.scale(plane.subtract(eye).dot(n) / den));
+        double in = 0.35;
+        Vec3 aim = new Vec3(
+            n.x != 0.0 ? plane.x : Math.clamp(hitPt.x, c.x - in, c.x + in),
+            n.y != 0.0 ? plane.y : Math.clamp(hitPt.y, c.y - in, c.y + in),
+            n.z != 0.0 ? plane.z : Math.clamp(hitPt.z, c.z - in, c.z + in)
+        ).subtract(n.scale(0.02));
+        if (!MinerTargets.seen(mc, p, t.pos(), aim)) {
+            return t;
+        }
+        float[] a = Rotator.anglesTo(eye, aim);
+        return new Miner.Target(t.pos(), t.kind(), aim, t.face(), a[0], a[1]);
     }
 
     /** The next instamine block along the sweep; at the end of a row it turns round. Null: none in reach. */

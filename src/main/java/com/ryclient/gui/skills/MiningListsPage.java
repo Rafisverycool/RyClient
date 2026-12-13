@@ -85,11 +85,11 @@ public final class MiningListsPage {
     }
 
     static int blockList(SkillsScreen s, GuiGraphicsExtractor var1, int var2, List<String> var3, String var4, String var5) {
-        return blockList(s, var1, var2, var3, var4, var5, null);
+        return blockList(s, var1, var2, var3, var4, var5, null, null);
     }
 
     /** insta: when not null, every row gets an "Instamine" switch that adds/removes the block from this list. */
-    static int blockList(SkillsScreen s, GuiGraphicsExtractor var1, int var2, List<String> var3, String var4, String var5, List<String> insta) {
+    static int blockList(SkillsScreen s, GuiGraphicsExtractor var1, int var2, List<String> var3, String var4, String var5, List<String> insta, List<String> blatant) {
         String tag = Integer.toHexString(System.identityHashCode(var3));
         int var6 = s.labelCard(var1, var4, var5, var2, 10);
         var2 += var6 + 4;
@@ -106,13 +106,32 @@ public final class MiningListsPage {
             if (insta != null) {
                 String id = blockId(var9);
                 boolean on = insta.contains(id);
-                s.ui.button(var1, s.font(), "mCInsta" + tag + var8, on ? "Instamine ✔" : "Instamine", s.cx + s.cw - 142, var2 + 3, 78, 16, s.pmx, s.pmy, on, () -> {
-                    if (!insta.remove(id)) {
+                boolean red = blatant != null && blatant.contains(id);
+                // click: off -> Instamine -> Blatant (red) -> off
+                Runnable cycle = () -> {
+                    if (red) {
+                        blatant.remove(id);
+                        insta.remove(id);
+                    } else if (on && blatant != null) {
+                        insta.remove(id);
+                        blatant.add(id);
+                    } else if (on) {
+                        insta.remove(id);
+                    } else {
                         insta.add(id);
                     }
 
                     SkillsScreen.save();
-                });
+                };
+                int bx = s.cx + s.cw - 142;
+                if (red) {
+                    boolean over = Ui.in(s.pmx, s.pmy, bx, var2 + 3, 78, 16);
+                    GuiUtil.roundedRect(var1, bx, var2 + 3, 78, 16, 5, over ? 0xFFE0464E : 0xFFC0343C);
+                    var1.text(s.font(), "BLATANT", bx + (78 - s.font().width("BLATANT")) / 2, var2 + 7, -1, false);
+                    s.ui.hit(bx, var2 + 3, 78, 16, cycle);
+                } else {
+                    s.ui.button(var1, s.font(), "mCInsta" + tag + var8, on ? "Instamine ✔" : "Instamine", bx, var2 + 3, 78, 16, s.pmx, s.pmy, on, cycle);
+                }
             }
             if (var8 > 0) {
                 s.ui.button(var1, s.font(), "mCUp" + tag + var8, "↑", s.cx + s.cw - 60, var2 + 3, 22, 16, s.pmx, s.pmy, false, () -> {
@@ -126,6 +145,9 @@ public final class MiningListsPage {
                     String gone = var3.remove(var10);
                     if (insta != null) {
                         insta.remove(gone);
+                    }
+                    if (blatant != null) {
+                        blatant.remove(gone);
                     }
                 }
 

@@ -4,7 +4,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.ryclient.altar.macro.AltarMacro;
 import com.ryclient.RyClient;
-import com.ryclient.gui.visuals.ItemChangerScreen;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
@@ -13,6 +12,9 @@ import net.minecraft.world.item.ItemStack;
 
 /** /ry item: open the item changer, or swap / reset the held item's look from chat. */
 public final class ItemCommand {
+    /** Set by /ry item; the tick loop opens the changer once chat has closed. */
+    public static volatile boolean openNow;
+
     private ItemCommand() {
     }
 
@@ -23,8 +25,8 @@ public final class ItemCommand {
     public static LiteralArgumentBuilder<FabricClientCommandSource> command(String name) {
         return ClientCommands.literal(name)
             .executes(c -> {
-                Minecraft mc = Minecraft.getInstance();
-                mc.execute(() -> mc.gui.setScreen(new ItemChangerScreen(null)));
+                // opened next tick: the chat box is still closing right now and would close it again
+                openNow = true;
                 return 1;
             })
             .then(ClientCommands.literal("reset").executes(c -> {

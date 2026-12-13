@@ -1,5 +1,6 @@
 package com.ryclient.foraging;
 
+import com.ryclient.core.Nuker;
 import com.ryclient.foraging.Forager.*;
 import com.ryclient.mining.TickGlide;
 import com.ryclient.pathfinding.Walker;
@@ -198,7 +199,7 @@ public final class Chopper {
             if (!var4) {
                 wrongAim(var0, true);
                 if (!sees(var1, var6, Forager.shot.aim(), Forager.shot.pos())) {
-                    Vec3 var13 = on(var0, Forager.shot.pos()) ? var0.hitResult.getLocation() : aimNear(var1, var6, Forager.shot.pos());
+                    Vec3 var13 = on(var0, Forager.shot.pos()) ? (Nuker.on() ? Nuker.hit(var0, Forager.shot.pos()).getLocation() : var0.hitResult.getLocation()) : aimNear(var1, var6, Forager.shot.pos());
                     if (var13 == null) {
                         if (aimAt(var1, var6, Forager.shot.pos(), var1.blockInteractionRange() - 0.2, false, true) != null) {
                             giveUp();
@@ -266,7 +267,7 @@ public final class Chopper {
                             ForagerJumps.jump(var0, true);
                         }
 
-                        attack(var0, onLog(var0) || var0.hitResult != null && var0.hitResult.getType() == Type.MISS);
+                        attack(var0, onLog(var0) || !Nuker.on() && var0.hitResult != null && var0.hitResult.getType() == Type.MISS);
                     }
                 }
             }
@@ -445,26 +446,57 @@ public final class Chopper {
 
     static void look(Vec3 var0, Vec3 var1) {
         float[] var2 = Rotator.anglesTo(var0, var1);
+        if (Nuker.on()) {
+            // no camera turn: server-side aim (No rotate) or none at all (Nuker)
+            Nuker.aim(var2[0], var2[1]);
+            return;
+        }
         Rotator.lookAt(var2[0], var2[1]);
     }
 
     static boolean onLog(Minecraft var0) {
+        if (Nuker.on()) {
+            BlockHitResult h = Forager.shot == null ? null : Nuker.hit(var0, Forager.shot.pos());
+            return h != null && Forager.part.contains(h.getBlockPos()) && TreeScanner.isLog(h.getBlockPos());
+        }
         return var0.hitResult instanceof BlockHitResult var1 && var1.getType() == Type.BLOCK && Forager.part.contains(var1.getBlockPos()) && TreeScanner.isLog(var1.getBlockPos());
     }
 
     static boolean on(Minecraft var0, BlockPos var1) {
+        if (Nuker.on()) {
+            return Nuker.on(var0, var1);
+        }
         return var0.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK && var2.getBlockPos().equals(var1);
     }
 
     static void attack(Minecraft var0, boolean var1) {
+        if (Nuker.on()) {
+            // break through the game directly instead of holding left click
+            if (keyDown) {
+                var0.options.keyAttack.setDown(false);
+                keyDown = false;
+            }
+            Nuker.hold(var0, var1, Forager.shot == null ? null : Forager.shot.pos());
+            Forager.attackHeld = var1;
+            return;
+        }
+        keyDown = var1;
         if (var1 || Forager.attackHeld) {
             var0.options.keyAttack.setDown(var1);
             Forager.attackHeld = var1;
         }
     }
 
+    /** Whether RyClient itself is holding the real left click key. */
+    private static boolean keyDown;
+
     static void letGo(Minecraft var0) {
         attack(var0, false);
+        if (keyDown) {
+            var0.options.keyAttack.setDown(false);
+            keyDown = false;
+        }
+        Nuker.stop(var0);
         ForagerJumps.jump(var0, false);
         ForagerWalk.move(var0, null, null);
     }
