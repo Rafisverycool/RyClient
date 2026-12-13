@@ -1,0 +1,10 @@
+.gradle/
+build/
+decomp/
+decomp.log
+_backup_src_before_refactor/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+run/
+.idea/
+*.iml
