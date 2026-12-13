@@ -506,7 +506,7 @@ public final class ForagingPage {
             var3.nuke = k;
             SkillsScreen.save();
         });
-        if (var3.nuke != 0) {
+        if (var3.nuke == 2) {
             var2 = s.toggleRow(
                 var1,
                 "foNukeMove",

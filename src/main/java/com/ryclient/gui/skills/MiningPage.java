@@ -289,7 +289,7 @@ public final class MiningPage {
             var4.nuke = k;
             SkillsScreen.save();
         });
-        if (var4.nuke != 0) {
+        if (var4.nuke == 2) {
             var2 = s.toggleRow(
                 var1,
                 "mNukeMove",

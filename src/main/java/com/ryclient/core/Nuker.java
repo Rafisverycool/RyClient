@@ -155,11 +155,11 @@ public final class Nuker {
         if (t == null) {
             aiming = null;
             dropAim();
-            if (move) {
+            if (move && mode != NO_ROTATE) {
                 status = "";
                 return false;
             }
-            status = "Nuker: nothing in reach (move toggle is off)";
+            status = "Nuker: nothing in reach, standing still";
             return true;
         }
 
