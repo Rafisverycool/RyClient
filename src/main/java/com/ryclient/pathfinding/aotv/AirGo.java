@@ -24,7 +24,7 @@ public final class AirGo {
     static final double TERRAIN_GAP = 5.0;
 
     /** Etherwarp the last stretch once the target is this close (and in etherwarp range and sight). */
-    static final double ETHER_FINISH = 56.0; // start the finishing etherwarp as soon as it's in etherwarp range
+    static final double ETHER_FINISH = 60.0; // start the finishing etherwarp as soon as it's in etherwarp range
 
     private static BlockPos targetBlock;
     private static Vec3 target;
@@ -332,8 +332,17 @@ public final class AirGo {
         Vec3 pos = inFlight.isEmpty() ? p.position() : inFlight.peekLast()[1];
 
         // etherwarp only from a fresh landing (nothing still on its way), so you aren't falling away from the aim
-        if (phase != Phase.RISE && !etherTried && inFlight.isEmpty() && !watch.waiting() && tryEther(mc, p)) {
-            return;
+        // within etherwarp range of the target (60 blocks): stop sending AOTV clicks, and once the last one has landed
+        // etherwarp onto any spot you can see near the target instead of hopping all the way there
+        if (phase != Phase.RISE && phase != Phase.ETHER && !etherTried && pos.distanceTo(target) <= ETHER_FINISH + 2.0
+            && com.ryclient.hunting.HuntWarps.etherSlot(p) >= 0) {
+            if (!inFlight.isEmpty() || watch.waiting()) {
+                return; // a teleport is still landing: wait for it before aiming the etherwarp
+            }
+            if (tryEther(mc, p)) {
+                return;
+            }
+            etherTried = true; // nothing in sight from here: AOTV on, try again after the next landing
         }
 
         // close and about level with the target: a few steps (and a jump) beat another teleport
