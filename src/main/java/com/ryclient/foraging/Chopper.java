@@ -280,7 +280,7 @@ public final class Chopper {
                     } else {
                         look(var11, Forager.shot.aim());
                         ForagerWalk.move(var0, var1, var7 ? null : Forager.drift);
-                        if (var7 && !Forager.jumpHeld && (Rotator.near(12.0F) || Forager.ticks >= 8)) {
+                        if (var7 && !Forager.jumpHeld && (Rotator.near(3.0F) && !Rotator.busy() || Forager.ticks >= 30)) { // look at the log first, then jump
                             ForagerJumps.jump(var0, true);
                         }
 
