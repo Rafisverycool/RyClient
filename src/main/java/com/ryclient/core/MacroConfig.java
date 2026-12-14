@@ -29,6 +29,8 @@ public class MacroConfig extends MacroConfigSections {
     public List<String> donateItems = new ArrayList<>(List.of("Young Dragon Boots"));
     public int hotbarSlot = 0;
     public boolean altarOpensGui = true;
+    /** The welcome window shows the first time the menu is ever opened; once closed it never shows again. */
+    public boolean welcomeSeen = false;
     public String altarGuiTitle = "Draconic Sacrifice";
     public String altarConfirmItem = "Draconic Altar";
     public int altarConfirmSlot = -1;

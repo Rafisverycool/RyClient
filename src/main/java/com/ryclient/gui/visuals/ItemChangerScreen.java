@@ -32,6 +32,9 @@ public class ItemChangerScreen extends Screen {
     private final Ui ui = new Ui();
     private final StringBuilder search = new StringBuilder();
     private boolean typing;
+    /** Typing a custom name for the held item. */
+    private boolean naming;
+    private final StringBuilder nameBuf = new StringBuilder();
     private final List<float[]> bars = new ArrayList<>();
     private final List<Consumer<Float>> setters = new ArrayList<>();
     private int dragging = -1;
@@ -105,6 +108,40 @@ public class ItemChangerScreen extends Screen {
             }
         }
         y += 44;
+
+        // custom name (&&-colour codes)
+        if (!stack.isEmpty()) {
+            Ui.card(g, this.x, y, w, 46);
+            int nx = this.x + 6;
+            int nw = w - 12 - 52;
+            GuiUtil.roundedRect(g, nx, y + 4, nw, 16, 5, this.naming ? Theme.accent() : 419430399);
+            GuiUtil.roundedRect(g, nx + 1, y + 5, nw - 2, 14, 4, Theme.field());
+            String cur = this.naming ? this.nameBuf.toString() : ItemChanger.nameOf(stack);
+            boolean empty = cur == null || cur.isEmpty();
+            String shown = empty && !this.naming ? "Rename (e.g. &&6&&lMy Sword)" : this.font.plainSubstrByWidth(cur == null ? "" : cur, nw - 12, true)
+                + (this.naming && System.currentTimeMillis() / 500L % 2L == 0L ? "_" : "");
+            g.text(this.font, shown, nx + 5, y + 8, empty && !this.naming ? -8948865 : -724230, false);
+            this.ui.hit(nx, y + 4, nw, 16, () -> {
+                this.naming = true;
+                this.typing = false;
+                this.nameBuf.setLength(0);
+                String had = ItemChanger.nameOf(held());
+                if (had != null) {
+                    this.nameBuf.append(had);
+                }
+            });
+            if (ItemChanger.nameOf(stack) != null) {
+                this.ui.button(g, this.font, "icUnname", "Reset", this.x + w - 54, y + 4, 48, 16, mx, my, false, () -> {
+                    ItemChanger.rename(held(), null);
+                    this.naming = false;
+                });
+            }
+            // live preview with the colours applied
+            String prev = empty ? stack.getHoverName().getString() : ItemChanger.colorize(cur);
+            g.text(this.font, Component.literal("\u00A7r" + prev), nx + 2, y + 25, -1, false);
+            g.text(this.font, "&&0-9 / &&a-f colour, &&l bold, &&o italic", nx + 2, y + 36, -8948865, false);
+            y += 50;
+        }
 
         // search box
         Ui.card(g, this.x, y, w, 24);
@@ -239,8 +276,12 @@ public class ItemChangerScreen extends Screen {
                 return true;
             }
         }
-        boolean wasTyping = this.typing;
+        boolean wasTyping = this.typing || this.naming;
+        if (this.naming) {
+            ItemChanger.rename(held(), this.nameBuf.toString());
+        }
         this.typing = false;
+        this.naming = false;
         if (this.ui.click(e.x(), e.y())) {
             return true;
         }
@@ -268,6 +309,12 @@ public class ItemChangerScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent e) {
+        if (this.naming) {
+            if (this.nameBuf.length() < 64) {
+                this.nameBuf.append(e.codepointAsString());
+            }
+            return true;
+        }
         if (this.typing) {
             this.search.append(e.codepointAsString());
             return true;
@@ -277,6 +324,18 @@ public class ItemChangerScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent e) {
+        if (this.naming) {
+            int k = e.key();
+            if (k == com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE && !this.nameBuf.isEmpty()) {
+                this.nameBuf.setLength(this.nameBuf.length() - 1);
+            } else if (k == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN) {
+                ItemChanger.rename(held(), this.nameBuf.toString());
+                this.naming = false;
+            } else if (k == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+                this.naming = false;
+            }
+            return true;
+        }
         if (this.typing) {
             if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE && !this.search.isEmpty()) {
                 this.search.setLength(this.search.length() - 1);

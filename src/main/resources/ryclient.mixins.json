@@ -19,6 +19,7 @@
     "PackPushMixin",
     "ItemModelMixin",
     "HeldItemMixin",
+    "ItemNameMixin",
     "TooltipStyleMixin",
     "HeadSkinMixin",
     "LightmapMixin",

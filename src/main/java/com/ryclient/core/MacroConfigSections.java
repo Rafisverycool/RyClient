@@ -74,6 +74,8 @@ public abstract class MacroConfigSections {
         /** Item changer: client-side look of items. Swaps: SkyBlock id (or vanilla id) -> vanilla item id. */
         public boolean itemChanger = true;
         public Map<String, String> itemSwaps = new LinkedHashMap<>();
+        /** Item changer: SkyBlock id (or vanilla id) -> custom name, with &&-colour codes. */
+        public Map<String, String> itemNames = new LinkedHashMap<>();
         /** Held item (first person): size, offset (blocks) and turn (degrees). */
         public float handWidth = 1.0F;
         public float handHeight = 1.0F;

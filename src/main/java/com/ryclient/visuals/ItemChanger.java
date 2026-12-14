@@ -93,6 +93,42 @@ public final class ItemChanger {
         }
     }
 
+    private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("&&([0-9a-fk-orA-FK-OR])");
+
+    /** "&&a" -> the Minecraft colour/format code, so "&&6&&lHyperion" is gold and bold. */
+    public static String colorize(String raw) {
+        return CODE.matcher(raw).replaceAll(m -> "\u00A7" + m.group(1).toLowerCase(Locale.ROOT));
+    }
+
+    public static String nameOf(ItemStack stack) {
+        MacroConfig.VisualsCfg v = cfg();
+        return v == null ? null : v.itemNames.get(key(stack));
+    }
+
+    /** The custom name to show for this item, or null to keep its own. Called for every item name, so it bails out fast. */
+    public static net.minecraft.network.chat.Component customName(ItemStack stack) {
+        MacroConfig.VisualsCfg v = cfg();
+        if (v == null || v.itemNames.isEmpty() || !on()) {
+            return null;
+        }
+        String raw = v.itemNames.get(key(stack));
+        // reset first, so the name isn't italic like an anvil rename unless you ask for &&o
+        return raw == null ? null : net.minecraft.network.chat.Component.literal("\u00A7r" + colorize(raw));
+    }
+
+    public static void rename(ItemStack stack, String raw) {
+        String k = key(stack);
+        if (k == null) {
+            return;
+        }
+        if (raw == null || raw.isBlank()) {
+            cfg().itemNames.remove(k);
+        } else {
+            cfg().itemNames.put(k, raw);
+        }
+        RyClient.config().save();
+    }
+
     /** No swing: your arm and held item stay still when you swing. */
     public static boolean noSwing() {
         return on() && cfg().noSwing;

@@ -71,6 +71,9 @@ public class DashboardScreen extends Screen {
     private boolean selectOpen;
     /** The Colour(s) window: picked mobs on the left, one colour wheel on the right. */
     private boolean colourOpen;
+    /** When the welcome window first appeared (0 = not showing). It can't be closed for 5 seconds. */
+    private long welcomeAt;
+    private static final long WELCOME_LOCK_MS = 5_000L;
     /** Mob being coloured in that window; null = all of them. */
     private String colourKey;
     private int colourScroll;
@@ -291,7 +294,10 @@ public class DashboardScreen extends Screen {
     private void drawAll(GuiGraphicsExtractor g) {
         this.realMx = this.mx;
         this.realMy = this.my;
-        if (this.selectOpen || this.colourOpen) {
+        if (this.welcomeAt == 0L && !RyClient.config().welcomeSeen) {
+            this.welcomeAt = System.currentTimeMillis();
+        }
+        if (this.selectOpen || this.colourOpen || this.welcomeAt != 0L) {
             this.mx = -10000;
             this.my = -10000;
         }
@@ -456,6 +462,101 @@ public class DashboardScreen extends Screen {
         if (this.picker != null) {
             g.nextStratum();
             this.picker.draw(g, this.font);
+        }
+        if (this.welcomeAt != 0L) {
+            this.mx = this.realMx;
+            this.my = this.realMy;
+            g.nextStratum();
+            this.drawWelcome(g);
+        }
+    }
+
+    private static final String[][] WELCOME = {
+        {"HOW TO USE", ""},
+        {"", "Pick a category on the left, then flip a card's switch to turn that feature on or off."},
+        {"", "Settings opens a feature's own page. Start typing anywhere to search every feature."},
+        {"", "Visuals and Misc have an On / Off switch at the top that pauses everything in them."},
+        {"GUI BUTTONS", ""},
+        {"", "Left click to turn up, right click to turn down, middle click for a custom amount."},
+        {"", "Click a colour dot to change a colour. Esc or the X closes any window."},
+        {"CAUTION", ""},
+        {"", "Macros and some features break Hypixel's rules and can get you banned. Use them at your own risk."},
+        {"", "Only get RyClient from the official GitHub. Never share your config files or your session."},
+    };
+
+    private int welcomeLeft() {
+        return (int) Math.max(0L, (WELCOME_LOCK_MS - (System.currentTimeMillis() - this.welcomeAt) + 999L) / 1000L);
+    }
+
+    private void closeWelcome() {
+        if (this.welcomeLeft() > 0) {
+            return;
+        }
+        this.welcomeAt = 0L;
+        RyClient.config().welcomeSeen = true;
+        save();
+    }
+
+    /** First open ever: what RyClient is and how to get around. Locked for 5 seconds so it actually gets read. */
+    private void drawWelcome(GuiGraphicsExtractor g) {
+        g.fill(0, 0, this.width, this.height, 0xB0000000);
+        this.ui.hit(0, 0, this.width, this.height, () -> {
+        });
+        int w = Math.min(380, this.width - 40);
+        int tw = w - 32;
+        List<String> lines = new ArrayList<>();
+        int h = 54;
+        for (String[] row : WELCOME) {
+            if (!row[0].isEmpty()) {
+                h += 18;
+            } else {
+                h += this.wrap(row[1], tw - 10, 4).size() * 10 + 3;
+            }
+        }
+        h += 22 + 34;
+        int x = (this.width - w) / 2;
+        int y = Math.max(10, (this.height - h) / 2);
+        GuiUtil.roundedRect(g, x - 1, y - 1, w + 2, h + 2, 13, 0xFF2A3142);
+        GuiUtil.roundedRect(g, x, y, w, h, 12, FRAME);
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, x + 16, y + 14, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x + 48, y + 16);
+        pose.scale(1.4F, 1.4F);
+        g.text(this.font, net.minecraft.network.chat.Component.literal("Welcome to RyClient!").withStyle(net.minecraft.ChatFormatting.BOLD), 0, 0, TEXT, false);
+        pose.popMatrix();
+        g.text(this.font, "A quick look around before you start.", x + 48, y + 31, MUTED, false);
+        int ty = y + 54;
+        for (String[] row : WELCOME) {
+            if (!row[0].isEmpty()) {
+                ty += 6;
+                g.text(this.font, row[0], x + 16, ty, row[0].equals("CAUTION") ? 0xFFFF6B6B : Theme.accent(), false);
+                ty += 12;
+                continue;
+            }
+            List<String> ws = this.wrap(row[1], tw - 10, 4);
+            g.text(this.font, "\u2022", x + 18, ty, MUTED, false);
+            for (String l : ws) {
+                g.text(this.font, l, x + 26, ty, DESC, false);
+                ty += 10;
+            }
+            ty += 3;
+        }
+        ty += 6;
+        g.text(this.font, net.minecraft.network.chat.Component.literal("If you have any questions, DM ")
+            .append(net.minecraft.network.chat.Component.literal("Incelled").withStyle(net.minecraft.ChatFormatting.BOLD))
+            .append(" on Discord."), x + 16, ty, TEXT, false);
+        int left = this.welcomeLeft();
+        String label = left > 0 ? "Read this first... " + left : "Got it, let's go";
+        int bw = 140;
+        int bx = x + (w - bw) / 2;
+        int by = y + h - 30;
+        boolean ready = left == 0;
+        boolean hov = ready && this.over(bx, by, bw, 20);
+        GuiUtil.roundedRect(g, bx, by, bw, 20, 6, ready ? (hov ? 0xFF3ECF8E : 0xFF35B67C) : CHIP);
+        g.text(this.font, label, bx + (bw - this.font.width(label)) / 2, by + 6, ready ? 0xFF0E1117 : MUTED, false);
+        if (ready) {
+            this.ui.hit(bx, by, bw, 20, this::closeWelcome);
         }
     }
 
@@ -1084,6 +1185,10 @@ public class DashboardScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
         this.lastButton = e.button();
+        if (this.welcomeAt != 0L) {
+            this.ui.click(e.x(), e.y());
+            return true;
+        }
         if (this.focus == 3) {
             this.numKey = null;
         }
@@ -1132,6 +1237,9 @@ public class DashboardScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent e) {
+        if (this.welcomeAt != 0L) {
+            return true;
+        }
         if (this.focus == 3) {
             String c = e.codepointAsString();
             if (c.matches("[0-9.]") && this.numBuf.length() < 6) {
@@ -1150,6 +1258,14 @@ public class DashboardScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent e) {
+        if (this.welcomeAt != 0L) {
+            // locked for 5 seconds; after that Esc / Enter close the welcome (not the menu)
+            int k = e.key();
+            if (k == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE || k == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN) {
+                this.closeWelcome();
+            }
+            return true;
+        }
         StringBuilder t = this.typing();
         if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             if (this.colourOpen) {
