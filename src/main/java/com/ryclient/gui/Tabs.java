@@ -101,7 +101,7 @@ public final class Tabs {
         int width = Minecraft.getInstance().getWindow().getGuiScaledWidth();
         if (x >= BrowserScreen.MENU_X && x < BrowserScreen.MENU_X + BrowserScreen.MENU_W) {
             menu();
-        } else if (x >= width - 26) {
+        } else if (x >= width - 30) {
             GuiUtil.clickSound();
             Minecraft.getInstance().gui.setScreen(null);
         }

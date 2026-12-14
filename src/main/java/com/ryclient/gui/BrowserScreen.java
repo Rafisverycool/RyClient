@@ -14,7 +14,7 @@ import org.joml.Matrix3x2fStack;
  */
 public abstract class BrowserScreen extends Screen {
     public static final int MENU_X = 8;
-    public static final int MENU_W = 58;
+    public static final int MENU_W = 68;
     private static final int BAR = 0xFF12151D;
     private static final int CHIP = 0xFF252B3C;
     private static final int CHIP_HOVER = 0xFF2E3650;
@@ -62,23 +62,24 @@ public abstract class BrowserScreen extends Screen {
 
     private void drawBar(GuiGraphicsExtractor g, int mx, int my) {
         g.fill(0, 0, this.width, Tabs.BAR_H, BAR);
-        int y = 6;
-        boolean overMenu = Ui.in(mx, my, MENU_X, y, MENU_W, 16);
-        GuiUtil.roundedRect(g, MENU_X, y, MENU_W, 16, 5, overMenu ? CHIP_HOVER : CHIP);
+        int y = 4;
+        int h = 20;
+        boolean overMenu = Ui.in(mx, my, MENU_X, y, MENU_W, h);
+        GuiUtil.roundedRect(g, MENU_X, y, MENU_W, h, 6, overMenu ? CHIP_HOVER : CHIP);
         String menu = "Menu";
-        int mw = 10 + 4 + this.font.width(menu);
+        int mw = 12 + 5 + this.font.width(menu);
         int mx0 = MENU_X + (MENU_W - mw) / 2;
-        Icons.draw(g, "back", mx0, y + 3, 10, TEXT);
-        g.text(this.font, menu, mx0 + 14, y + 4, TEXT, false);
-        GuiUtil.roundedRect(g, MENU_X + MENU_W + 8, y - 1, 18, 18, 5, Theme.accent());
-        Icons.draw(g, this.tab.icon, MENU_X + MENU_W + 11, y + 2, 12, Theme.onAccent());
-        g.text(this.font, this.tab.title, MENU_X + MENU_W + 32, y + 4, TEXT, false);
-        int cx = this.width - 22;
-        boolean overClose = Ui.in(mx, my, cx - 4, y, 18, 16);
+        Icons.draw(g, "back", mx0, y + 4, 12, TEXT);
+        g.text(this.font, menu, mx0 + 17, y + 6, TEXT, false);
+        GuiUtil.roundedRect(g, MENU_X + MENU_W + 8, y, h, h, 6, Theme.accent());
+        Icons.draw(g, this.tab.icon, MENU_X + MENU_W + 11, y + 3, 14, Theme.onAccent());
+        g.text(this.font, this.tab.title, MENU_X + MENU_W + 35, y + 6, TEXT, false);
+        int cx = this.width - 25;
+        boolean overClose = Ui.in(mx, my, cx - 5, y, 22, h);
         if (overClose) {
-            GuiUtil.roundedRect(g, cx - 4, y, 18, 16, 5, CHIP_HOVER);
+            GuiUtil.roundedRect(g, cx - 5, y, 22, h, 6, CHIP_HOVER);
         }
-        Icons.draw(g, "close", cx, y + 3, 10, overClose ? TEXT : MUTED);
+        Icons.draw(g, "close", cx, y + 4, 12, overClose ? TEXT : MUTED);
     }
 
     protected void extractPage(GuiGraphicsExtractor g, int mx, int my, float pt) {

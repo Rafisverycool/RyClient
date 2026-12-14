@@ -1,6 +1,5 @@
 package com.ryclient.misc;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.ryclient.fish.config.ModConfig;
 import java.io.Closeable;
@@ -64,17 +63,14 @@ public final class DiscordRpc {
         "Licking a paw",
         "Fur on your keyboard"
     );
-    /** The first set of lines. Configs saved with exactly these get the cat lines instead. */
-    private static final List<String> OLD_LINES = List.of(
-        "Touching grass (digitally)", "Powered by a cat in a hat", "Grinding so you don't have to", "Mining at 20 blocks per second",
-        "Definitely not a macro", "Hypixel SkyBlock, but comfy", "Coins go brrr", "One more vein, then bed"
-    );
     /**
      * RYClient's own Discord application, so everyone gets the status without making one.
      * An application id is public (every game ships its own); it can't be used to log in
      * or change anything. The client secret and bot token are never in this mod.
      */
     public static final String DEFAULT_APP_ID = "1581837330262659336";
+    /** Art asset key of the cat on that application. */
+    private static final String IMAGE = "cat";
     private static final long UPDATE_MS = 5_000; // Discord allows 5 status updates per 20 s, so 5 s stays under it
     private static final long ROTATE_MS = 4_500; // a little under UPDATE_MS so every update shows a new line
     private static final long START = System.currentTimeMillis() / 1000;
@@ -113,8 +109,8 @@ public final class DiscordRpc {
 
     private static void tick() throws IOException {
         ModConfig c = ModConfig.get();
-        String id = c.discordAppId == null || c.discordAppId.isBlank() ? DEFAULT_APP_ID : c.discordAppId.trim();
-        if (!c.discordRpc || id.isEmpty()) {
+        String id = DEFAULT_APP_ID;
+        if (!c.discordRpc) {
             close();
             return;
         }
@@ -127,7 +123,7 @@ public final class DiscordRpc {
             pipe.send(0, "{\"v\":1,\"client_id\":\"" + esc(id) + "\"}");
             pipe.read(); // READY, or an error frame for a bad id
         }
-        List<String> lines = c.discordLines == null || c.discordLines.isEmpty() || c.discordLines.equals(OLD_LINES) ? DEFAULT_LINES : c.discordLines;
+        List<String> lines = DEFAULT_LINES;
         long now = System.currentTimeMillis();
         if (now - lastRotate >= ROTATE_MS) {
             lastRotate = now;
@@ -136,7 +132,7 @@ public final class DiscordRpc {
         String details = lines.get(Math.min(line, lines.size() - 1));
         String activity = "{\"details\":\"" + esc(details) + "\",\"state\":\"" + esc(doing()) + "\""
             + ",\"timestamps\":{\"start\":" + START + "}"
-            + ",\"assets\":{\"large_image\":\"" + esc(c.discordImage) + "\",\"large_text\":\"RYClient\"}}";
+            + ",\"assets\":{\"large_image\":\"" + esc(IMAGE) + "\",\"large_text\":\"RYClient\"}}";
         if (activity.equals(lastSent)) return;
         pipe.send(1, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + ProcessHandle.current().pid()
             + ",\"activity\":" + activity + "},\"nonce\":\"" + UUID.randomUUID() + "\"}");
@@ -199,28 +195,7 @@ public final class DiscordRpc {
                 say("Discord status " + (c.discordRpc ? "on" : "off")
                     + ".");
                 return 1;
-            })
-            .then(ClientCommands.literal("id").then(ClientCommands.literal("reset").executes(ctx -> {
-                ModConfig c = ModConfig.get();
-                c.discordAppId = "";
-                c.save();
-                say("Discord app id back to RYClient's own.");
-                return 1;
-            })).then(ClientCommands.argument("id", StringArgumentType.word()).executes(ctx -> {
-                ModConfig c = ModConfig.get();
-                c.discordAppId = StringArgumentType.getString(ctx, "id");
-                c.discordRpc = true;
-                c.save();
-                say("Discord app id set. The status shows within 5 s if Discord is open.");
-                return 1;
-            })))
-            .then(ClientCommands.literal("image").then(ClientCommands.argument("key", StringArgumentType.greedyString()).executes(ctx -> {
-                ModConfig c = ModConfig.get();
-                c.discordImage = StringArgumentType.getString(ctx, "key").trim();
-                c.save();
-                say("Discord image set to " + c.discordImage + ".");
-                return 1;
-            })));
+            });
     }
 
     private static void say(String s) {

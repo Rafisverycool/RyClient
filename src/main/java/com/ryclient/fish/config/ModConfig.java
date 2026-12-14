@@ -42,10 +42,6 @@ public final class ModConfig extends ModConfigSections {
     public ModConfig.Catching katch = new ModConfig.Catching();
     public ModConfig.Fighting fight = new ModConfig.Fighting();
     public boolean discordRpc = true;
-    public String discordAppId = "";
-    public String discordImage = "cat";
-    /** Your own Discord lines; leave empty for the built-in cat lines. */
-    public java.util.List<String> discordLines = new java.util.ArrayList<>();
     public int forageKey = -1;
     public int toggleKey = -1;
     public int hudKey = -1;
