@@ -843,6 +843,7 @@ final class RyCommands {
                     .then(Catcher.command("catch"))
                     .then(Fighter.command("combat"))
                     .then(Fighter.command("fight"))
+                    .then(com.ryclient.misc.DiscordRpc.command("discord"))
                     .then(WarpTo.command("warp"))
                     .then(Forager.command("foraging"))
                     .then(RyClient.scheduler("schedule"))
