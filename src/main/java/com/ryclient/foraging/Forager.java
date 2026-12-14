@@ -473,7 +473,15 @@ public final class Forager {
                 AltarMacro.say(var0, ChatFormatting.RED, "Foraging: that's a protected tree (fined). Leaving it and never chopping it again.");
                 leave(var0, System.currentTimeMillis());
             } else if (var3 != null && var0.level != null && var0.level == level) {
-                if (lastPos != null && !ForagerRoute.warping() && var3.position().distanceTo(lastPos) > 6.0) {
+                // its own etherwarps/AOTV flights (through the travel code) move you too: those aren't a teleport
+                boolean ownMove = ForagerRoute.warping() || com.ryclient.pathfinding.WarpTo.running()
+                    || com.ryclient.pathfinding.aotv.AirGo.running();
+                if (ownMove) {
+                    ownMoveAt = System.currentTimeMillis();
+                } else if (System.currentTimeMillis() - ownMoveAt < 1500L) {
+                    ownMove = true; // its last teleport can land just after it finished
+                }
+                if (lastPos != null && !ownMove && var3.position().distanceTo(lastPos) > 6.0) {
                     stop(var0, "you were teleported.");
                 } else {
                     lastPos = var3.position();
@@ -600,6 +608,8 @@ public final class Forager {
             }
         }
     }
+
+    private static long ownMoveAt;
 
     static void set(Forager.Phase var0) {
         if (var0 != phase) {
