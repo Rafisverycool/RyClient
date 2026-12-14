@@ -29,6 +29,8 @@ final class AirRoute {
 
     private static Future<List<Vec3>> job;
     private static List<Vec3> route;
+    /** Where on the curve you were last time: you only ever move along it, so the next look starts here. */
+    private static int hint;
 
     private AirRoute() {
     }
@@ -45,6 +47,7 @@ final class AirRoute {
         }
         job = null;
         route = null;
+        hint = 0;
     }
 
     /** The planned curve once it's ready, else null (the hop search then heads straight for the target). */
@@ -69,15 +72,17 @@ final class AirRoute {
         if (r == null) {
             return null;
         }
-        int near = 0;
+        int near = Math.min(hint, r.size() - 1);
         double best = Double.MAX_VALUE;
-        for (int i = 0; i < r.size(); i++) {
+        // look a little back and well ahead of last time instead of along the whole curve
+        for (int i = Math.max(0, hint - 8); i < Math.min(r.size(), hint + 64); i++) {
             double d = StraightStretch.flat(pos, r.get(i));
             if (d < best) {
                 best = d;
                 near = i;
             }
         }
+        hint = near;
         double left = ahead;
         for (int i = near; i < r.size() - 1; i++) {
             Vec3 a = r.get(i);

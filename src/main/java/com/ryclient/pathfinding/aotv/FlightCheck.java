@@ -35,13 +35,16 @@ public final class FlightCheck {
             // isn't one to commit to
             return new Plan(false, startY, 0.0, 0, "roof over the start");
         }
+        // highest block under each step of the corridor's footprint, worked out once for every height tried
+        int[] tops = new int[(int) Math.hypot(to.x - from.x, to.z - from.z) + 2];
+        java.util.Arrays.fill(tops, Integer.MIN_VALUE);
         for (double y = startY + extra; y <= Math.min(top, startY + extra + 45.0); y += 3.0) {
             if (!climb(level, from, to, from.y + 0.1, y + 0.5)) {
                 why = "roof over the start below y " + (int) y;
                 break;
             }
             int[] unknown = new int[1];
-            double divestart = corridor(level, from, to, y, unknown);
+            double divestart = corridor(level, from, to, y, unknown, tops);
             if (Double.isNaN(divestart)) {
                 why = "blocked at every height up to y " + (int) y;
                 continue;
@@ -57,7 +60,7 @@ public final class FlightCheck {
      * Flies the corridor at height y toward the target block by block. Returns how far along (flat) the descent can
      * start (a clear line from there down onto the target), or NaN if the corridor is blocked before that.
      */
-    private static double corridor(Level level, Vec3 from, Vec3 to, double y, int[] unknown) {
+    private static double corridor(Level level, Vec3 from, Vec3 to, double y, int[] unknown, int[] tops) {
         double dx = to.x - from.x;
         double dz = to.z - from.z;
         double len = Math.hypot(dx, dz);
@@ -74,7 +77,12 @@ public final class FlightCheck {
             if (len - d < 60.0 && ((int) d % 3 == 0 || len - d < 4.0) && descent(level, at, to)) {
                 return d;
             }
-            if (!roomy(level, at)) {
+            int i = (int) d;
+            if (i < tops.length && tops[i] == Integer.MIN_VALUE) {
+                tops[i] = footprintTop(level, at);
+            }
+            // everything under the body's footprint is below you: nothing to read block by block
+            if ((i >= tops.length || tops[i] > Math.floor(at.y)) && !roomy(level, at)) {
                 return Double.NaN;
             }
         }
@@ -88,6 +96,18 @@ public final class FlightCheck {
      */
     static int top(Level level, int x, int z) {
         return level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+    }
+
+    /** Highest column top under the roomy footprint around {@code feet}. */
+    private static int footprintTop(Level level, Vec3 feet) {
+        double half = 0.3 + ROOM;
+        int t = Integer.MIN_VALUE;
+        for (int x = (int) Math.floor(feet.x - half); x <= (int) Math.floor(feet.x + half); x++) {
+            for (int z = (int) Math.floor(feet.z - half); z <= (int) Math.floor(feet.z + half); z++) {
+                t = Math.max(t, top(level, x, z));
+            }
+        }
+        return t;
     }
 
     /** Body plus {@link #ROOM} on every side and above is free of blocks. */

@@ -516,6 +516,13 @@ public final class AirGo {
             for (float dp : pitchTry) {
                 float yaw = toward + dy;
                 float pitch = Math.max(-60.0F, Math.min(55.0F, base + dp));
+                // best this hop could score (a full range of progress): if that can't beat the best so far, don't
+                // even cast its ray
+                double steadyUb = lastHop == null ? 0.0
+                    : Math.abs(Rotator.wrap(yaw - lastHop[0])) * 0.02 + Math.abs(pitch - lastHop[1]) * 0.015;
+                if (range - Math.abs(dy) * 0.04 - Math.abs(dp) * (near ? 0.02 : 0.03) - steadyUb <= bestScore) {
+                    continue;
+                }
                 Vec3 dir = TeleportRay.dir(yaw, pitch);
                 Vec3 end = TeleportRay.end(mc.level, p, pos, dir, range);
                 if (end == null || end.distanceTo(pos) < range - 0.5) {

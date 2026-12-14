@@ -33,15 +33,75 @@ public final class TeleportRay {
         if (hit.getType() != HitResult.Type.MISS) {
             limit = Math.min(limit, hit.getLocation().distanceTo(eye) - 0.6);
         }
+        // same answer as stepping the body along a quarter block at a time, without doing that: the whole sweep at
+        // once first (in the open air that's one look at the map's column heights), then a block at a time, and
+        // quarter steps only inside the block where something is
+        int steps = (int) Math.floor(limit / STEP + 1.0E-6);
+        if (steps <= 0) {
+            return null;
+        }
+        double far = steps * STEP;
+        if (loaded(level, from, dir, 0.0, far) && clear(level, p, box, dir, 0.0, far, true)) {
+            return from.add(dir.scale(far));
+        }
         Vec3 last = null;
-        for (double d = 0.25; d <= limit + 1.0E-6; d += 0.25) {
-            Vec3 at = from.add(dir.scale(d));
-            if (!level.hasChunk((int) Math.floor(at.x) >> 4, (int) Math.floor(at.z) >> 4) || !level.noCollision(p, box.move(dir.scale(d)))) {
-                break;
+        double d0 = 0.0;
+        while (d0 < far - 1.0E-6) {
+            double d1 = Math.min(far, d0 + 1.0);
+            if (loaded(level, from, dir, d0, d1) && clear(level, p, box, dir, d0, d1, false)) {
+                last = from.add(dir.scale(d1));
+                d0 = d1;
+                continue;
             }
-            last = at;
+            for (double d = d0 + STEP; d <= d1 + 1.0E-6; d += STEP) {
+                Vec3 at = from.add(dir.scale(d));
+                if (!level.hasChunk((int) Math.floor(at.x) >> 4, (int) Math.floor(at.z) >> 4) || !level.noBlockCollision(p, box.move(dir.scale(d)))) {
+                    return last;
+                }
+                last = at;
+            }
+            d0 = d1;
         }
         return last;
+    }
+
+    private static final double STEP = 0.25;
+
+    /** Chunks along the stretch are loaded (checked every 8 blocks and at the end; chunks are 16 wide). */
+    private static boolean loaded(Level level, Vec3 from, Vec3 dir, double d0, double d1) {
+        for (double d = d0; ; d = Math.min(d1, d + 8.0)) {
+            Vec3 at = from.add(dir.scale(d));
+            if (!level.hasChunk((int) Math.floor(at.x) >> 4, (int) Math.floor(at.z) >> 4)) {
+                return false;
+            }
+            if (d >= d1) {
+                return true;
+            }
+        }
+    }
+
+    /**
+     * Your body fits everywhere between {@code d0} and {@code d1} along the ray: the box swept over that stretch is
+     * free of blocks (a little bigger than the real path on slants, so it only ever errs toward stopping short).
+     * Columns whose highest block is under the sweep are skipped using the map's column heights. With
+     * {@code heightOnly} it gives up (false) as soon as a column reaches into the sweep instead of reading blocks.
+     */
+    private static boolean clear(Level level, LocalPlayer p, AABB box, Vec3 dir, double d0, double d1, boolean heightOnly) {
+        AABB s = box.move(dir.scale(d0)).expandTowards(dir.scale(d1 - d0));
+        int minY = (int) Math.floor(s.minY);
+        boolean above = true;
+        for (int x = (int) Math.floor(s.minX); x <= (int) Math.floor(s.maxX) && above; x++) {
+            for (int z = (int) Math.floor(s.minZ); z <= (int) Math.floor(s.maxZ); z++) {
+                if (FlightCheck.top(level, x, z) > minY) {
+                    above = false;
+                    break;
+                }
+            }
+        }
+        if (above) {
+            return true;
+        }
+        return !heightOnly && level.noBlockCollision(p, s);
     }
 
     /** How far {@link #end} got, 0 when blocked straight away. */
