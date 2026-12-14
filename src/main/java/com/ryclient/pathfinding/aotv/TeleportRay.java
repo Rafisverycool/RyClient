@@ -113,6 +113,36 @@ public final class TeleportRay {
         return !heightOnly && level.noBlockCollision(p, s);
     }
 
+    /**
+     * How far a teleport really gets, the way the server checks it: points along your look, each needing its feet
+     * block and the block above free. No body-width margin, so walls right beside you don't count, only what the line
+     * itself runs into. Used for getting out from under things at takeoff, where the careful {@link #end} is too
+     * strict (it rejected tilts that work fine by hand).
+     */
+    public static double reachLoose(Level level, Vec3 from, Vec3 dir, double range) {
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        double last = 0.0;
+        for (double d = 0.25; d <= range + 1.0E-6; d += 0.25) {
+            Vec3 at = from.add(dir.scale(d));
+            int x = (int) Math.floor(at.x);
+            int y = (int) Math.floor(at.y);
+            int z = (int) Math.floor(at.z);
+            if (!level.hasChunk(x >> 4, z >> 4)) {
+                break;
+            }
+            m.set(x, y, z);
+            if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
+                break;
+            }
+            m.set(x, y + 1, z);
+            if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
+                break;
+            }
+            last = d;
+        }
+        return last;
+    }
+
     /** How far {@link #end} got, 0 when blocked straight away. */
     public static double reach(Level level, LocalPlayer p, Vec3 from, Vec3 dir, double range) {
         Vec3 e = end(level, p, from, dir, range);

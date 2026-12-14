@@ -103,7 +103,7 @@ public final class AirGo {
         double r = AotvItem.range(p, s);
         float toward = Rotator.anglesTo(pos, goal)[0];
         // no roof check here: the climb tilts away from anything close overhead, and roofs are handled mid-flight
-        if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(0.0F, -90.0F), r) < 2.0 && tiltAway(mc, p, pos, goal, r) == null) {
+        if (TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(0.0F, -90.0F), r) < 2.0 && tiltAway(mc, p, pos, goal, r) == null) {
             lastChoice = "boxed in: no way up from here";
             return false;
         }
@@ -383,7 +383,7 @@ public final class AirGo {
                         }
                     }
                 }
-                if (pitch < -85.0F && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < range - 0.5) {
+                if (pitch < -85.0F && TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(yaw, pitch), range) < range - 0.5) {
                     // something close right above you: tilt the hop slightly away from it instead of walking off
                     float[] tilt = tiltAway(mc, p, pos, target, range);
                     if (tilt != null) {
@@ -399,7 +399,7 @@ public final class AirGo {
                         pitch = out[1];
                     }
                 }
-                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                if (TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
                     toWalk(mc, "Boxed in above: walking instead.");
                     return;
                 }
@@ -775,12 +775,22 @@ public final class AirGo {
         float away = ox * ox + oz * oz < 1.0E-4 ? Rotator.anglesTo(pos, goal)[0]
             : (float) Math.toDegrees(Math.atan2(ox, -oz)); // yaw pointing from the overhead stuff to you (MC: x=-sin, z=cos)
         float toGoal = Rotator.anglesTo(pos, goal)[0];
-        for (float pitch : new float[]{-84.0F, -80.0F, -75.0F, -70.0F, -65.0F, -60.0F}) {
+        // like doing it by hand: the smallest lean (from about 6 degrees off straight up) that gets a full teleport,
+        // tried away from what's overhead first; if none does, the lean that gets you furthest up out from under it
+        float[] longest = null;
+        double longestUp = 3.0;
+        for (float pitch : new float[]{-84.0F, -80.0F, -77.0F, -74.0F, -70.0F, -65.0F, -60.0F, -55.0F}) {
             float[] best = null;
             double bestCost = Double.MAX_VALUE;
-            for (int i = 0; i < 16; i++) {
-                float yaw = away + i * 22.5F;
-                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < range - 0.5) {
+            for (int i = 0; i < 24; i++) {
+                float yaw = away + i * 15.0F;
+                double got = TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(yaw, pitch), range);
+                double up = got * Math.sin(Math.toRadians(-pitch));
+                if (up > longestUp) {
+                    longestUp = up;
+                    longest = new float[]{Rotator.wrap(yaw), pitch};
+                }
+                if (got < range - 0.5) {
                     continue;
                 }
                 double cost = Math.abs(Rotator.wrap(yaw - away)) + Math.abs(Rotator.wrap(yaw - toGoal)) * 0.3;
@@ -793,7 +803,7 @@ public final class AirGo {
                 return best;
             }
         }
-        return null;
+        return longest;
     }
 
     /** Hypixel puts you in the middle of the block you teleport into. */
