@@ -90,7 +90,8 @@ final class HumanRotation {
         }
 
         double var11 = (var6 != null ? var6.curve * 1.25 : 0.06) * var3.curve / 100.0;
-        float var13 = (float)(var4.nextGaussian() * var11 * 1.33);
+        // AOTV aims: you click while the camera is still moving, so a wide bow in the turn sends hops off course
+        float var13 = (float)(var4.nextGaussian() * var11 * 1.33) * (Rotator.aim == Rotator.Aim.AOTV ? 0.35F : 1.0F);
         Rotator.c1 = var13 * (float)(0.6 + var4.nextDouble() * 0.8);
         Rotator.c2 = var4.nextDouble() < 0.82 ? var13 * (float)(0.3 + var4.nextDouble() * 0.8) : -var13 * (float)(var4.nextDouble() * 0.4);
         Rotator.u1 = (float)Math.clamp(0.38 + var4.nextGaussian() * 0.06, 0.2, 0.55);
@@ -101,6 +102,10 @@ final class HumanRotation {
         var14 = Math.min(var14, 0.15) * (Rotator.steering ? 0.5 : 1.0) * (Rotator.sweep ? 0.4 : 1.0);
         var16 = Math.min(var16, 0.05) * 0.6;
         Rotator.overshoot = var5 > 20.0F && var4.nextDouble() < var14 ? (float)Math.max(0.008, var16 * (0.6 + var4.nextDouble() * 0.8)) : 0.0F;
+        if (Rotator.aim == Rotator.Aim.AOTV && Rotator.overshoot > 0.0F) {
+            // AOTV: only ever a slight overshoot (at most ~1 degree past), hops fire mid-turn
+            Rotator.overshoot = Math.min(Rotator.overshoot, 1.0F / Math.max(1.0F, var5));
+        }
         Rotator.toYaw = var1 + Rotator.wrap(var1 - Rotator.fromYaw) * Rotator.overshoot;
         Rotator.toPitch = Math.clamp(var2 + (var2 - Rotator.fromPitch) * Rotator.overshoot, -90.0F, 90.0F);
         double var18 = var6 != null ? var6.peakAt : 0.5;

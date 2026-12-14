@@ -372,6 +372,19 @@ public final class AirGo {
         float pitch;
         switch (phase) {
             case RISE -> {
+                // no need to go any higher: a clear line to the target means dive straight at it, and being above all
+                // the ground on the way means cruise on, instead of climbing to the full cruising height first
+                if (!p.onGround() && pos.distanceTo(target) < 140.0 && TeleportRay.lineClear(mc.level, p, pos, target)) {
+                    phase = Phase.DIVE;
+                    riseAim = null;
+                    return;
+                }
+                if (!p.onGround() && overEverything(mc.level, pos, target)) {
+                    cruiseY = pos.y; // hold this height, don't go back up to the planned one
+                    phase = Phase.CRUISE;
+                    riseAim = null;
+                    return;
+                }
                 if (pos.y >= cruiseY - 0.5) {
                     phase = Phase.CRUISE;
                     riseAim = null;
@@ -752,10 +765,13 @@ public final class AirGo {
     private static float[] climbAim(Minecraft mc, LocalPlayer p, Vec3 pos, double range) {
         float toward = Rotator.anglesTo(pos, target)[0];
         if (StraightStretch.flat(pos, target) > range * 2.0 && !overhead(mc, pos, range)) {
-            for (float a : new float[]{-50.0F, -60.0F, -70.0F, -80.0F}) {
+            // one straight line: the angle that clears every bit of ground between here and the target (from the
+            // map's column heights, worked out before the hop) with TERRAIN_GAP to spare, held hop after hop
+            float lp = launchPitch(mc.level, pos, target);
+            for (float a = lp; a >= -85.0F; a -= 5.0F) {
                 Vec3 dir = TeleportRay.dir(toward, a);
-                if (TeleportRay.reachLoose(mc.level, pos, dir, range) >= range - 0.5 && freeAhead(mc, p, pos, dir, range * 2.0) >= range * 2.0 - 1.0) {
-                    note("climb: slant %.0f toward the target", a);
+                if (TeleportRay.reachLoose(mc.level, pos, dir, range) >= range - 0.5 && freeAhead(mc, p, pos, dir, range) >= range - 1.0) {
+                    note("climb: straight line at %.0f toward the target", a);
                     return new float[]{toward, a};
                 }
             }
@@ -773,6 +789,41 @@ public final class AirGo {
         double up = TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(toward, upPitch), range);
         note("climb: nothing better than straight up (%.1f blocks)", up);
         return up >= 1.0 ? new float[]{toward, upPitch} : null;
+    }
+
+    /**
+     * Pitch of the straight line from {@code pos} that passes TERRAIN_GAP over all the ground on the way to the target
+     * and reaches it: the steepest of those angles, at least 20 degrees up and at most 85.
+     */
+    static float launchPitch(net.minecraft.world.level.Level level, Vec3 pos, Vec3 goal) {
+        double flat = StraightStretch.flat(pos, goal);
+        double ux = (goal.x - pos.x) / Math.max(1.0E-6, flat);
+        double uz = (goal.z - pos.z) / Math.max(1.0E-6, flat);
+        double best = Math.atan2(goal.y + 1.0 - pos.y, Math.max(1.0, flat));
+        for (double d = 2.0; d < flat - 4.0; d += 2.0) {
+            int x = (int) Math.floor(pos.x + ux * d);
+            int z = (int) Math.floor(pos.z + uz * d);
+            if (!level.hasChunk(x >> 4, z >> 4)) {
+                continue;
+            }
+            best = Math.max(best, Math.atan2(FlightCheck.top(level, x, z) + TERRAIN_GAP - pos.y, d));
+        }
+        return (float) -Math.max(20.0, Math.min(85.0, Math.toDegrees(best)));
+    }
+
+    /** Above the ground all the way to the target, with room: the straight line needs no more climbing. */
+    static boolean overEverything(net.minecraft.world.level.Level level, Vec3 pos, Vec3 goal) {
+        double flat = StraightStretch.flat(pos, goal);
+        double ux = (goal.x - pos.x) / Math.max(1.0E-6, flat);
+        double uz = (goal.z - pos.z) / Math.max(1.0E-6, flat);
+        for (double d = 2.0; d < flat - 4.0; d += 2.0) {
+            int x = (int) Math.floor(pos.x + ux * d);
+            int z = (int) Math.floor(pos.z + uz * d);
+            if (level.hasChunk(x >> 4, z >> 4) && FlightCheck.top(level, x, z) + TERRAIN_GAP > pos.y) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Any block in the 3x3 columns over your head, up to one teleport high. */
