@@ -16,7 +16,8 @@ public final class ClickPacer {
 
     public void clicked() {
         ModConfig.Rotation r = ModConfig.get().rotation;
-        double cps = Math.max(1.0, Math.min(30.0, r.aotvCps));
+        // never below 12 while flying: slower than that and you drop between teleports
+        double cps = Math.max(12.0, Math.min(30.0, r.aotvCps));
         double spread = Math.max(0.0, Math.min(50.0, r.aotvCpsRandom)) / 100.0;
         double f = 1.0 + ThreadLocalRandom.current().nextGaussian() * spread * 0.5;
         f = Math.max(1.0 - spread, Math.min(1.0 + spread, f));

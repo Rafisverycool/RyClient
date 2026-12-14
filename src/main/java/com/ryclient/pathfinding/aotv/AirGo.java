@@ -268,7 +268,7 @@ public final class AirGo {
                     com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "%s hop landed %s, expected %s (%.1f off)", phase, fmt(p.position()), fmt(expected), off));
                     if (off > 2.5 && p.position().distanceTo(lastClickFrom) < expected.distanceTo(lastClickFrom) - 2.0) {
                         com.ryclient.pathfinding.training.TravelReport.airTrouble("hop stopped short: ran into something");
-                        cool = 3; // let the client catch up before the next click
+                        cool = 1; // let the client catch up before the next click (one tick: longer and you drop)
                         inFlight.clear();
                     }
                 }
