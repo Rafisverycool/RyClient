@@ -72,6 +72,11 @@ public class DashboardScreen extends Screen {
     private int popScroll;
     private int popMax;
     private com.ryclient.gui.ColorPicker picker;
+    /** Mouse button of the click being handled: 0 left, 1 right, 2 middle. */
+    private int lastButton;
+    /** Middle-click on a number button: typing a custom value for {@code numKey} (focus 3). */
+    private String numKey;
+    private final StringBuilder numBuf = new StringBuilder();
     private int scroll;
     private int maxScroll;
     private int mx;
@@ -458,6 +463,19 @@ public class DashboardScreen extends Screen {
         this.picker = new com.ryclient.gui.ColorPicker("Box colour + opacity", px, py, () -> MobEsp.argbOf(key), c -> MobEsp.setArgb(key, c));
     }
 
+    /** The Colour button: one colour + opacity for every picked mob at once. */
+    private void openPickerAll() {
+        List<String> keys = new ArrayList<>(vis().mobEspMobs.keySet());
+        int px = Math.max(8, Math.min(this.mx, this.width - com.ryclient.gui.ColorPicker.W - 8));
+        int py = Math.max(8, Math.min(this.my + 12, this.height - com.ryclient.gui.ColorPicker.H - 8));
+        this.picker = new com.ryclient.gui.ColorPicker("Colour for every mob", px, py,
+            () -> keys.isEmpty() ? 0xFF000000 | MobEsp.COLORS[0] : MobEsp.argbOf(keys.get(0)), c -> {
+                for (String k : vis().mobEspMobs.keySet()) {
+                    MobEsp.setArgb(k, c);
+                }
+            });
+    }
+
     /** "Select mobs": the ESP target list in a window over the menu. Clicking outside closes it. */
     private void drawPopup(GuiGraphicsExtractor g) {
         g.fill(0, 0, this.width, this.height, 0x99000000);
@@ -584,6 +602,7 @@ public class DashboardScreen extends Screen {
         int n = vis().mobEspMobs.size();
         return List.of(
             new String[]{"Select mobs" + (n > 0 ? " (" + n + ")" : ""), "select"},
+            new String[]{"Colour", "colour"},
             new String[]{"Through walls", v.mobEspThroughWalls ? "1" : "0"},
             new String[]{"Tracers", v.mobEspTracers ? "1" : "0"},
             new String[]{"Names", v.mobEspLabels ? "1" : "0"},
@@ -611,28 +630,69 @@ public class DashboardScreen extends Screen {
                 this.focus = 2;
                 return;
             }
-            case "fillA" -> {
-                int[] steps = {0, 26, 51, 64, 102, 153, 204};
-                int i = 0;
-                while (i < steps.length && steps[i] <= v.mobEspFillAlpha) {
-                    i++;
-                }
-                v.mobEspFillAlpha = steps[i % steps.length];
+            case "colour" -> {
+                this.openPickerAll();
+                return;
             }
-            case "line" -> {
-                float[] steps = {1.0F, 1.5F, 2.0F, 3.0F, 4.0F};
-                int i = 0;
-                while (i < steps.length && steps[i] <= v.mobEspLineWidth) {
-                    i++;
+            case "fillA", "line", "range" -> {
+                if (this.lastButton == 2) {
+                    this.numKey = key;
+                    this.numBuf.setLength(0);
+                    this.focus = 3;
+                    return;
                 }
-                v.mobEspLineWidth = steps[i % steps.length];
+                int dir = this.lastButton == 1 ? -1 : 1;
+                switch (key) {
+                    case "fillA" -> v.mobEspFillAlpha = Math.round(step(new float[]{0, 26, 51, 64, 102, 153, 204}, v.mobEspFillAlpha, dir));
+                    case "line" -> v.mobEspLineWidth = step(new float[]{1.0F, 1.5F, 2.0F, 3.0F, 4.0F}, v.mobEspLineWidth, dir);
+                    default -> {
+                        float[] r = new float[RANGES.length];
+                        for (int i = 0; i < r.length; i++) {
+                            r[i] = RANGES[i];
+                        }
+                        v.mobEspRange = Math.round(step(r, v.mobEspRange, dir));
+                    }
+                }
             }
-            case "range" -> {
-                int i = 0;
-                while (i < RANGES.length && RANGES[i] != v.mobEspRange) {
-                    i++;
+        }
+        save();
+    }
+
+    /** The next (dir 1) or previous (dir -1) step after {@code cur}, wrapping round; works for custom values between steps. */
+    private static float step(float[] steps, float cur, int dir) {
+        if (dir > 0) {
+            for (float f : steps) {
+                if (f > cur + 0.001F) {
+                    return f;
                 }
-                v.mobEspRange = RANGES[(i + 1) % RANGES.length];
+            }
+            return steps[0];
+        }
+        for (int i = steps.length - 1; i >= 0; i--) {
+            if (steps[i] < cur - 0.001F) {
+                return steps[i];
+            }
+        }
+        return steps[steps.length - 1];
+    }
+
+    /** Applies a typed (middle-click) value, clamped to a sane range. */
+    private void commitNumber() {
+        String key = this.numKey;
+        this.numKey = null;
+        this.focus = 0;
+        float val;
+        try {
+            val = Float.parseFloat(this.numBuf.toString().trim());
+        } catch (NumberFormatException ex) {
+            return;
+        }
+        MacroConfig.VisualsCfg v = vis();
+        switch (key) {
+            case "fillA" -> v.mobEspFillAlpha = Math.round(Math.max(0, Math.min(100, val)) * 255 / 100.0F);
+            case "line" -> v.mobEspLineWidth = Math.max(0.5F, Math.min(10.0F, val));
+            case "range" -> v.mobEspRange = Math.round(Math.max(4, Math.min(512, val)));
+            default -> {
             }
         }
         save();
@@ -670,6 +730,17 @@ public class DashboardScreen extends Screen {
             GuiUtil.roundedRect(g, bx, by, bw, 16, 5, bg);
             g.text(this.font, o[0], bx + 7, by + 4, button ? 0xFF0E1117 : active ? Theme.onAccent() : 0xFFC3CAD8, false);
             String key = "0".equals(o[1]) || "1".equals(o[1]) ? o[0] : o[1];
+            if (this.focus == 3 && key.equals(this.numKey)) {
+                // typing a custom value: the button becomes a little number field
+                String unit = key.equals("fillA") ? "%" : key.equals("line") ? "px" : "m";
+                String txt = this.numBuf + unit;
+                GuiUtil.roundedRect(g, bx, by, bw, 16, 5, FIELD_FOCUS);
+                g.text(this.font, txt, bx + 7, by + 4, TEXT, false);
+                if (System.currentTimeMillis() / 500L % 2L == 0L) {
+                    int cx2 = bx + 7 + this.font.width(this.numBuf.toString());
+                    g.fill(cx2, by + 3, cx2 + 1, by + 13, TEXT);
+                }
+            }
             this.ui.hit(bx, by, bw, 16, () -> this.flipOption(key));
             ox += bw + 4;
         }
@@ -898,6 +969,10 @@ public class DashboardScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
+        this.lastButton = e.button();
+        if (this.focus == 3) {
+            this.numKey = null;
+        }
         if (this.picker != null) {
             if (!this.picker.press(e.x(), e.y())) {
                 this.picker = null;
@@ -931,11 +1006,18 @@ public class DashboardScreen extends Screen {
     }
 
     private StringBuilder typing() {
-        return this.focus == 2 ? this.mobQuery : (this.focus == 1 ? this.query : null);
+        return this.focus == 3 ? this.numBuf : this.focus == 2 ? this.mobQuery : (this.focus == 1 ? this.query : null);
     }
 
     @Override
     public boolean charTyped(CharacterEvent e) {
+        if (this.focus == 3) {
+            String c = e.codepointAsString();
+            if (c.matches("[0-9.]") && this.numBuf.length() < 6) {
+                this.numBuf.append(c);
+            }
+            return true;
+        }
         if (this.focus == 0) {
             // typing anywhere searches: mobs while the add panel is open, modules otherwise
             this.focus = this.adding ? 2 : 1;
@@ -971,6 +1053,15 @@ public class DashboardScreen extends Screen {
                 } else {
                     this.focus = 0;
                 }
+                return true;
+            }
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN && this.focus == 3) {
+                this.commitNumber();
+                return true;
+            }
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && this.focus == 3) {
+                this.numKey = null;
+                this.focus = 0;
                 return true;
             }
             if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN) {
