@@ -302,7 +302,7 @@ public final class ForagingPage {
             () -> var3.range,
             var1x -> var3.range = (int)var1x,
             8.0,
-            48.0,
+            96.0,
             1.0,
             SkillsScreen.BLOCKS_U
         );
@@ -323,38 +323,38 @@ public final class ForagingPage {
         int var25 = s.labelCard(
             var1,
             "Small, medium, large",
-            "By connected logs (/h forage tree size tells you for the tree you look at). Honey trees (honeycomb or bee nests on them) are protected and never chopped, whatever you pick: cutting one only gets you fined.",
+            "By how tall the tree is, lowest to highest log (/h forage tree size tells you for the tree you look at). Honey trees (honeycomb or bee nests on them) are protected and never chopped, whatever you pick: cutting one only gets you fined.",
             var2,
             10
         );
         var2 += var25 + 4;
-        var2 = s.toggleRow(var1, "foSzS", "Small trees", "Up to " + var3.smallMax + " logs.", var2, var3.chopSmall, () -> var3.chopSmall = !var3.chopSmall);
+        var2 = s.toggleRow(var1, "foSzS", "Small trees", "Up to " + var3.smallTall + " blocks tall.", var2, var3.chopSmall, () -> var3.chopSmall = !var3.chopSmall);
         var2 = s.toggleRow(
             var1,
             "foSzM",
             "Medium trees",
-            var3.smallMax + 1 + " to " + (var3.largeMin - 1) + " logs.",
+            var3.smallTall + 1 + " to " + (var3.largeTall - 1) + " blocks tall.",
             var2,
             var3.chopMedium,
             () -> var3.chopMedium = !var3.chopMedium
         );
-        var2 = s.toggleRow(var1, "foSzL", "Large trees", var3.largeMin + " logs and up.", var2, var3.chopLarge, () -> var3.chopLarge = !var3.chopLarge);
-        var2 = s.slider(var1, "foSzSm", UiText.title("foSzSm"), UiText.desc("foSzSm"), var2, () -> var3.smallMax, var1x -> {
-            var3.smallMax = (int)var1x;
-            var3.largeMin = Math.max(var3.largeMin, var3.smallMax + 1);
-        }, 5.0, 300.0, 5.0, SkillsScreen.WHOLE);
+        var2 = s.toggleRow(var1, "foSzL", "Large trees", var3.largeTall + " blocks tall and up.", var2, var3.chopLarge, () -> var3.chopLarge = !var3.chopLarge);
+        var2 = s.slider(var1, "foSzSm", "Small up to", "Trees this tall or shorter count as small (about 10).", var2, () -> var3.smallTall, var1x -> {
+            var3.smallTall = (int)var1x;
+            var3.largeTall = Math.max(var3.largeTall, var3.smallTall + 1);
+        }, 3.0, 40.0, 1.0, SkillsScreen.BLOCKS_U);
         var2 = s.slider(
             var1,
             "foSzLg",
-            UiText.title("foSzLg"),
-            UiText.desc("foSzLg"),
+            "Large from",
+            "Trees this tall or taller count as large (about 20). In between is medium (about 15).",
             var2,
-            () -> var3.largeMin,
-            var1x -> var3.largeMin = Math.max((int)var1x, var3.smallMax + 1),
-            20.0,
-            600.0,
-            10.0,
-            SkillsScreen.WHOLE
+            () -> var3.largeTall,
+            var1x -> var3.largeTall = Math.max((int)var1x, var3.smallTall + 1),
+            4.0,
+            60.0,
+            1.0,
+            SkillsScreen.BLOCKS_U
         );
         var2 = s.slider(
             var1,

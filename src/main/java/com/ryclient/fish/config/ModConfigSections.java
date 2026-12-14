@@ -260,6 +260,9 @@ public abstract class ModConfigSections {
         public int minLogs = 4;
         public int smallMax = 40;
         public int largeMin = 120;
+        /** Tree sizes by height: small up to this many blocks tall, large from largeTall up, medium in between. */
+        public int smallTall = 12;
+        public int largeTall = 18;
         public boolean chopSmall = true;
         public boolean chopMedium = true;
         public boolean chopLarge = true;
@@ -300,7 +303,9 @@ public abstract class ModConfigSections {
 
             this.trees = Math.clamp((long)this.trees, 0, 3);
             this.order = Math.clamp((long)this.order, 0, 2);
-            this.range = Math.clamp((long)this.range, 8, 48);
+            this.range = Math.clamp((long)this.range, 8, 96);
+            this.smallTall = Math.clamp((long)this.smallTall, 3, 40);
+            this.largeTall = Math.clamp((long)this.largeTall, this.smallTall + 1, 60);
             this.minLogs = Math.clamp((long)this.minLogs, 1, 50);
             if (this.kinds == null) {
                 this.kinds = new LinkedHashSet<>(List.of("Fig", "Mangrove"));

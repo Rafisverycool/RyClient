@@ -276,7 +276,7 @@ public final class TreeScanner {
                     if (!Collections.disjoint(Forager.guarded, var11) || honey(var11)) {
                         Forager.guarded.addAll(var11);
                         Forager.started.removeAll(var11);
-                    } else if ((var14 || sizeOk(var11.size())) && (var14 && Forager.cfg().treeMode == 1 || TreeWhitelist.allowed(Forager.cfg().treeMode, Forager.cfg().treeMarks, var11))) {
+                    } else if ((var14 || sizeOk(var11)) && (var14 && Forager.cfg().treeMode == 1 || TreeWhitelist.allowed(Forager.cfg().treeMode, Forager.cfg().treeMarks, var11))) {
                         int var15 = Integer.MAX_VALUE;
 
                         for (BlockPos var17 : var11) {
@@ -385,8 +385,29 @@ public final class TreeScanner {
         return size(var0, Forager.cfg().smallMax, Forager.cfg().largeMin);
     }
 
-    static boolean sizeOk(int var0) {
-        return switch (size(var0)) {
+    /** How tall a tree is: lowest to highest log. */
+    static int height(Set<BlockPos> logs) {
+        int lo = Integer.MAX_VALUE;
+        int hi = Integer.MIN_VALUE;
+        for (BlockPos b : logs) {
+            lo = Math.min(lo, b.getY());
+            hi = Math.max(hi, b.getY());
+        }
+        return logs.isEmpty() ? 0 : hi - lo + 1;
+    }
+
+    /** Small / medium / large by height: up to smallTall blocks, largeTall and up, or in between. */
+    static int sizeOf(Set<BlockPos> logs) {
+        int h = height(logs);
+        return h <= Forager.cfg().smallTall ? 0 : h >= Forager.cfg().largeTall ? 2 : 1;
+    }
+
+    static boolean sizeOk(Set<BlockPos> logs) {
+        return sizeOk0(sizeOf(logs));
+    }
+
+    static boolean sizeOk0(int var0) {
+        return switch (var0) {
             case 0 -> Forager.cfg().chopSmall;
             case 1 -> Forager.cfg().chopMedium;
             default -> Forager.cfg().chopLarge;
@@ -456,8 +477,10 @@ public final class TreeScanner {
                     "That tree: "
                         + var2.size()
                         + " logs, "
-                        + Forager.SIZES[size(var2.size())].toLowerCase(Locale.ROOT)
-                        + (var3 ? ". Protected honey tree: never chopped." : (sizeOk(var2.size()) ? ", chopped." : ", that size is switched off."))
+                        + height(var2)
+                        + " blocks tall, "
+                        + Forager.SIZES[sizeOf(var2)].toLowerCase(Locale.ROOT)
+                        + (var3 ? ". Protected honey tree: never chopped." : (sizeOk(var2) ? ", chopped." : ", that size is switched off."))
                 );
             }
         }
