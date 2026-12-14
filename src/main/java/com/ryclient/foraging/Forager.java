@@ -474,7 +474,7 @@ public final class Forager {
                 leave(var0, System.currentTimeMillis());
             } else if (var3 != null && var0.level != null && var0.level == level) {
                 // its own etherwarps/AOTV flights (through the travel code) move you too: those aren't a teleport
-                boolean ownMove = ForagerRoute.warping() || com.ryclient.pathfinding.WarpTo.running()
+                boolean ownMove = ForagerRoute.warping() || phase == Forager.Phase.PERCH || com.ryclient.pathfinding.WarpTo.running()
                     || com.ryclient.pathfinding.aotv.AirGo.running();
                 if (ownMove) {
                     ownMoveAt = System.currentTimeMillis();
