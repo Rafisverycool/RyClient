@@ -53,6 +53,7 @@ public class DashboardScreen extends Screen {
 
 
     private static final int GREEN = 0xFF3ECF8E;
+    private static final net.minecraft.resources.Identifier CAT = net.minecraft.resources.Identifier.fromNamespaceAndPath("ryclient", "textures/gui/cat.png");
     private static final int[] RANGES = {32, 64, 128, 256};
 
     /** Set by /ry dash or the menu key: opened next tick, once the chat box has closed. */
@@ -93,7 +94,12 @@ public class DashboardScreen extends Screen {
     private record Entry(String name, String desc, String icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
     }
 
-    private record Cat(String name, String icon, String subtitle, List<Entry> entries) {
+    /** A sidebar category. {@code master} is the module the whole category belongs to: its switch sits in the header. */
+    private record Cat(String name, String icon, String subtitle, List<Entry> entries, Tabs.Tab master) {
+        Cat(String name, String icon, String subtitle, List<Entry> entries) {
+            this(name, icon, subtitle, entries, null);
+        }
+
     }
 
     private static MacroConfig.VisualsCfg vis() {
@@ -145,22 +151,21 @@ public class DashboardScreen extends Screen {
                 () -> v.mobEsp, () -> v.mobEsp = !v.mobEsp, () -> this.espOpen = !this.espOpen, "esp mobs highlight tracers"),
             feature("Item Changer", "Make held items look like something else.", "swap",
                 () -> v.itemChanger, () -> v.itemChanger = !v.itemChanger,
-                () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand"),
-            page(Tabs.Tab.VISUALS)
+                () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand")
         );
         List<Cat> cats = new ArrayList<>();
         List<Cat> rest = List.of(
             new Cat("Combat", "sword", "Fight mobs and run dungeons", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS))),
             new Cat("Mining", "pick", "Mines, commissions and QoL", List.of(page(Tabs.Tab.MINING))),
             new Cat("Skills", "tree", "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING))),
-            new Cat("Visuals", "eye", "How the game looks", visuals),
+            new Cat("Visuals", "eye", "How the game looks", visuals, Tabs.Tab.VISUALS),
             new Cat("Bazaar", "coin", "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
             new Cat("Misc", "spark", "Small extras", List.of(discord(),
                 feature("Storage Search", "Search box on ender chest and backpack menus; matches light up (Ctrl+F).", "search",
                     () -> RyClient.config().misc.storageSearch, () -> RyClient.config().misc.storageSearch = !RyClient.config().misc.storageSearch,
                     () -> Tabs.open(Tabs.Tab.MISC, RyClient.macro()), "storage search ender chest backpack find ctrl f"),
-                page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
+                page(Tabs.Tab.RIFT)), Tabs.Tab.MISC),
             new Cat("Settings", "gear", "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
         );
         List<Entry> running = new ArrayList<>();
@@ -297,13 +302,11 @@ public class DashboardScreen extends Screen {
         GuiUtil.roundedRect(g, fx, fy, navW, fh, 12, NAV);
         g.fill(fx + navW - 12, fy, fx + navW, fy + fh, NAV);
         int ny = fy + 12;
-        GuiUtil.roundedRect(g, fx + 10, ny, 16, 16, 5, Theme.accent());
-        g.text(this.font, "R", fx + 10 + (16 - this.font.width("R")) / 2, ny + 4, Theme.onAccent(), false);
-        g.text(this.font, "RyClient", fx + 32, ny + 4, TEXT, false);
+        g.text(this.font, "RyClient", fx + 12, ny + 4, TEXT, false);
         ny += 26;
         int running = cats.get(0).entries().size();
         // rows shrink to fit short windows; the status line goes first if even that is not enough
-        int step = Math.min(22, (fy + fh - 32 - ny) / cats.size());
+        int step = Math.min(22, (fy + fh - 64 - ny) / cats.size());
         boolean status = step >= 16;
         if (!status) {
             step = Math.max(12, Math.min(22, (fy + fh - 6 - ny) / cats.size()));
@@ -335,11 +338,15 @@ public class DashboardScreen extends Screen {
             });
             ny += step;
         }
-        int sy = fy + fh - 28;
+        int sy = fy + fh - 62;
         if (status && sy > ny + 2) {
             GuiUtil.roundedRect(g, fx + 6, sy, navW - 12, 22, 7, STATUS);
             GuiUtil.roundedRect(g, fx + 13, sy + 8, 6, 6, 3, GREEN);
             g.text(this.font, running + " modules on", fx + 25, sy + 7, 0xFFA9B2C4, false);
+            // credits: the cat
+            int ky = sy + 28;
+            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, fx + 10, ky, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
+            g.text(this.font, "By Raf and Ym3i", fx + 40, ky + 8, MUTED, false);
         }
 
         // ---- header
@@ -370,6 +377,30 @@ public class DashboardScreen extends Screen {
             entries.addAll(cat.entries());
         }
         String sub = searching ? entries.size() + (entries.size() == 1 ? " result" : " results") + " for “" + this.query.toString().trim() + "”" : cat.subtitle();
+        if (!searching && cat.master() != null) {
+            Tabs.Tab tab = cat.master();
+            boolean on = Modules.on(tab);
+            int tx = cx + Math.round(this.font.width(title) * 1.5F) + 12;
+            String st = on ? "On" : "Off";
+            int pw = this.font.width(st) + 14;
+            GuiUtil.roundedRect(g, tx, hy, pw, 14, 7, on ? 0x333ECF8E : 0x33FFFFFF);
+            GuiUtil.roundedRect(g, tx + 5, hy + 5, 4, 4, 2, on ? GREEN : FAINT);
+            g.text(this.font, st, tx + 11, hy + 3, on ? GREEN : MUTED, false);
+            tx += pw + 6;
+            this.switchAt(g, "master:" + tab.name(), tx, hy + 1, 24, 13, on, null);
+            this.ui.hit(tx, hy - 2, 24, 18, () -> Modules.set(tab, !Modules.on(tab)));
+            tx += 30;
+            String set = "Settings";
+            int bw = 12 + 4 + this.font.width(set) + 12;
+            boolean hov = this.over(tx, hy - 1, bw, 16);
+            GuiUtil.roundedRect(g, tx, hy - 1, bw, 16, 5, hov ? CHIP_HOVER : CHIP);
+            Icons.draw(g, "gear", tx + 6, hy + 1, 11, hov ? TEXT : MUTED);
+            g.text(this.font, set, tx + 21, hy + 3, hov ? TEXT : 0xFFC3CAD8, false);
+            this.ui.hit(tx, hy - 1, bw, 16, () -> Tabs.open(tab, RyClient.macro()));
+            if (!on) {
+                sub = "Off: everything in " + cat.name() + " is paused.";
+            }
+        }
         g.text(this.font, sub, cx, hy + 16, MUTED, false);
         int sw = Math.min(180, cw / 2 - 10);
         this.field(g, cx + cw - sw, hy, sw, 20, FIELD, this.query, "Search modules", this.focus == 1, null,
