@@ -50,7 +50,9 @@ public final class PathSearch {
     static double extra(BlockGetter var0, Walker.Cell var1) {
         if (Double.isNaN(var1.extra)) {
             var1.extra = wallCost(var0, var1.pos, var1.floor)
-                + (water(var0, var1.pos) ? 1.5 : 0.0)
+                // water is slow and drags you off line: a dry way round wins unless it's a lot longer
+                + (water(var0, var1.pos) ? 6.0 : 0.0)
+                + (water(var0, var1.pos.above()) ? 4.0 : 0.0)
                 + (!lava(var0, var1.pos) && !lava(var0, var1.pos.above()) ? 0 : 60)
                 + surface(var0, var1.pos, var1.floor)
                 - 1.0;

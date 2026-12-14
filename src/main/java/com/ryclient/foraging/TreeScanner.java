@@ -224,6 +224,31 @@ public final class TreeScanner {
             }
         }
 
+        // whitelist: the marked trees are what you want, wherever they are (not just within the scan radius around
+        // you), so look for logs at each marked tree too; the walk there flies or etherwarps when it's far
+        if (Forager.cfg().treeMode == 1) {
+            for (ModConfig.TreeMark mark : Forager.cfg().treeMarks) {
+                if (!Forager.level.hasChunk(mark.x >> 4, mark.z >> 4)) {
+                    continue;
+                }
+                for (BlockPos foot : feet(mark)) {
+                    if (isLog(foot) && !Forager.skip.containsKey(foot)) {
+                        var4.add(foot);
+                    }
+                }
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        for (int dy = -2; dy <= 6; dy++) {
+                            var5.set(mark.x + dx, mark.y + dy, mark.z + dz);
+                            if (isLog(var5) && !Forager.skip.containsKey(var5)) {
+                                var4.add(var5.immutable());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         var4.sort(Comparator.comparingDouble(var1x -> var1x.distSqr(var0)));
         BlockPos var21 = Forager.goBack;
         Forager.goBack = null;
