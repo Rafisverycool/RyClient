@@ -69,6 +69,12 @@ public final class DiscordRpc {
         "Touching grass (digitally)", "Powered by a cat in a hat", "Grinding so you don't have to", "Mining at 20 blocks per second",
         "Definitely not a macro", "Hypixel SkyBlock, but comfy", "Coins go brrr", "One more vein, then bed"
     );
+    /**
+     * RYClient's own Discord application, so everyone gets the status without making one.
+     * An application id is public (every game ships its own); it can't be used to log in
+     * or change anything. The client secret and bot token are never in this mod.
+     */
+    public static final String DEFAULT_APP_ID = "1581837330262659336";
     private static final long UPDATE_MS = 5_000; // Discord allows 5 status updates per 20 s, so 5 s stays under it
     private static final long ROTATE_MS = 4_500; // a little under UPDATE_MS so every update shows a new line
     private static final long START = System.currentTimeMillis() / 1000;
@@ -107,7 +113,7 @@ public final class DiscordRpc {
 
     private static void tick() throws IOException {
         ModConfig c = ModConfig.get();
-        String id = c.discordAppId == null ? "" : c.discordAppId.trim();
+        String id = c.discordAppId == null || c.discordAppId.isBlank() ? DEFAULT_APP_ID : c.discordAppId.trim();
         if (!c.discordRpc || id.isEmpty()) {
             close();
             return;
@@ -150,9 +156,9 @@ public final class DiscordRpc {
             if (com.ryclient.fish.AutoFishClient.on()) return "Fishing";
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return "In the menus";
-            return mc.hasSingleplayerServer() ? "In singleplayer" : "Playing SkyBlock";
+            return "Idle";
         } catch (Throwable t) {
-            return "Playing SkyBlock";
+            return "Idle";
         }
     }
 
@@ -191,10 +197,16 @@ public final class DiscordRpc {
                 c.discordRpc = !c.discordRpc;
                 c.save();
                 say("Discord status " + (c.discordRpc ? "on" : "off")
-                    + (c.discordAppId == null || c.discordAppId.isBlank() ? " (no app id yet: /ryclient discord id <id>)" : "") + ".");
+                    + ".");
                 return 1;
             })
-            .then(ClientCommands.literal("id").then(ClientCommands.argument("id", StringArgumentType.word()).executes(ctx -> {
+            .then(ClientCommands.literal("id").then(ClientCommands.literal("reset").executes(ctx -> {
+                ModConfig c = ModConfig.get();
+                c.discordAppId = "";
+                c.save();
+                say("Discord app id back to RYClient's own.");
+                return 1;
+            })).then(ClientCommands.argument("id", StringArgumentType.word()).executes(ctx -> {
                 ModConfig c = ModConfig.get();
                 c.discordAppId = StringArgumentType.getString(ctx, "id");
                 c.discordRpc = true;

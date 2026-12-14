@@ -121,11 +121,7 @@ public class DashboardScreen extends Screen {
 
     /** Discord status lives in ModConfig, so it saves there rather than through feature(). */
     private static Entry discord() {
-        com.ryclient.fish.config.ModConfig c = com.ryclient.fish.config.ModConfig.get();
-        boolean noId = c.discordAppId == null || c.discordAppId.isBlank();
-        String d = noId
-            ? "Shows RYClient and the cat on your Discord profile. Needs /ryclient discord id <app id> once."
-            : "Shows RYClient and the cat on your Discord profile, with a line that changes every 5 s.";
+        String d = "Shows RYClient and the cat on your Discord profile, with a line that changes every 5 s.";
         return new Entry("Discord Status", d, "chat", () -> com.ryclient.fish.config.ModConfig.get().discordRpc, () -> {
             com.ryclient.fish.config.ModConfig m = com.ryclient.fish.config.ModConfig.get();
             m.discordRpc = !m.discordRpc;
