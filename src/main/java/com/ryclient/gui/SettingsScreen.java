@@ -422,6 +422,9 @@ public class SettingsScreen extends BrowserScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent var1, boolean var2) {
+        if (this.clickPresets(var1.x(), var1.y())) {
+            return true;
+        }
         if (Tabs.click(var1.x(), var1.y(), Tabs.Tab.SETTINGS, this.macro)) {
             return true;
         } else {
@@ -618,7 +621,7 @@ public class SettingsScreen extends BrowserScreen {
             GuiUtil.roundedRect(var1, this.listX + this.listW + 8, var22, 3, var19, 1, 1358954495);
         }
 
-        var1.text(this.font, "Accent colour", this.lookX, this.listTop + 4, -724230, false);
+        var1.text(this.font, "Main colour", this.lookX, this.listTop + 4, -724230, false);
         this.drawWheel(var1);
         int var18 = this.wheelCy + this.wheelR + 16;
 
@@ -637,23 +640,95 @@ public class SettingsScreen extends BrowserScreen {
         GuiUtil.accentRect(var1, this.lookX + 6, var18 + 26, this.lookW - 12, 16, 8);
         String var21 = "Accent";
         var1.text(this.font, var21, this.lookX + 6 + (this.lookW - 12 - this.font.width(var21)) / 2, var18 + 30, Theme.onAccent(), false);
+        this.drawPresets(var1, var2, var3);
+    }
+
+    // ---- main colour presets: a dropdown next to "Main colour"
+
+    private static final String[] PRESET_NAMES = {"Orange", "Blue", "Purple", "Green", "Red", "Pink", "Cyan", "Gold", "White", "Custom"};
+    private static final int[] PRESET_RGB = {Theme.hsv(28.0F, 0.62F, 0.98F), 0x4F8CFF, 0x9B6BFF, 0x3ECF8E, 0xFF5C5C, 0xFF6FB5, 0x38D3E0, 0xFFC83D, 0xE8ECF4};
+    private boolean presetOpen;
+    private int[] presetChip = new int[4];
+
+    private String presetName() {
+        int rgb = Theme.accentRgb();
+        for (int i = 0; i < PRESET_RGB.length; i++) {
+            int p = PRESET_RGB[i];
+            if (Math.abs((p >> 16 & 255) - (rgb >> 16 & 255)) + Math.abs((p >> 8 & 255) - (rgb >> 8 & 255)) + Math.abs((p & 255) - (rgb & 255)) < 9) {
+                return PRESET_NAMES[i];
+            }
+        }
+        return "Custom";
+    }
+
+    private void drawPresets(GuiGraphicsExtractor g, int mx, int my) {
+        String label = presetName() + " \u25BE";
+        int cw = this.font.width(label) + 12;
+        int cx = this.lookX + this.lookW - cw;
+        int cy = this.listTop + 1;
+        this.presetChip = new int[]{cx, cy, cw, 14};
+        boolean hov = mx >= cx && mx < cx + cw && my >= cy && my < cy + 14;
+        GuiUtil.roundedRect(g, cx, cy, cw, 14, 5, hov || this.presetOpen ? 0x33FFFFFF : 0x1FFFFFFF);
+        g.text(this.font, label, cx + 6, cy + 3, -724230, false);
+        if (!this.presetOpen) {
+            return;
+        }
+        g.nextStratum();
+        int lw = 96;
+        int lx = this.lookX + this.lookW - lw;
+        int ly = cy + 16;
+        GuiUtil.roundedRect(g, lx, ly, lw, PRESET_NAMES.length * 14 + 4, 6, 0xF01C212C);
+        for (int i = 0; i < PRESET_NAMES.length; i++) {
+            int ry = ly + 2 + i * 14;
+            boolean h = mx >= lx && mx < lx + lw && my >= ry && my < ry + 14;
+            if (h) {
+                GuiUtil.roundedRect(g, lx + 2, ry, lw - 4, 14, 4, 0x26FFFFFF);
+            }
+            if (i < PRESET_RGB.length) {
+                GuiUtil.roundedRect(g, lx + 6, ry + 3, 8, 8, 4, 0xFF000000 | PRESET_RGB[i]);
+            }
+            g.text(this.font, PRESET_NAMES[i], lx + 19, ry + 3, -724230, false);
+        }
+    }
+
+    /** Clicks for the preset dropdown; true when it used the click. */
+    private boolean clickPresets(double x, double y) {
+        int[] c = this.presetChip;
+        if (this.presetOpen) {
+            this.presetOpen = false;
+            int lw = 96;
+            int lx = this.lookX + this.lookW - lw;
+            int ly = c[1] + 16 + 2;
+            if (x >= lx && x < lx + lw && y >= ly && y < ly + PRESET_NAMES.length * 14) {
+                int i = (int) ((y - ly) / 14);
+                GuiUtil.clickSound();
+                if (i < PRESET_RGB.length) {
+                    // presets set the main colour; Custom just leaves it to the wheel
+                    float[] hsv = Theme.rgbToHsv(PRESET_RGB[i]);
+                    MacroConfig m = this.cfg();
+                    m.themeHue = hsv[0];
+                    m.themeSat = hsv[1];
+                    m.themeVal = hsv[2];
+                    lookTarget = 0;
+                    this.hexDirty = true;
+                    m.save();
+                }
+            }
+            return true;
+        }
+        if (x >= c[0] && x < c[0] + c[2] && y >= c[1] && y < c[1] + c[3]) {
+            this.presetOpen = true;
+            GuiUtil.clickSound();
+            return true;
+        }
+        return false;
     }
 
     void drawWheel(GuiGraphicsExtractor var1) {
         int var2 = this.wheelR;
         float var3 = lookTarget == 0 ? Theme.val() : (lookTarget == 1 ? this.cfg().themeVal2 : Math.max(0.35F, Math.min(1.0F, Theme.bgLight() * 0.6F)));
-        byte var4 = 2;
-
-        for (int var5 = -var2; var5 <= var2; var5 += var4) {
-            for (int var6 = -var2; var6 <= var2; var6 += var4) {
-                double var7 = Math.sqrt(var6 * var6 + var5 * var5);
-                if (!(var7 > var2)) {
-                    float var9 = (float)Math.toDegrees(Math.atan2(var5, var6));
-                    int var10 = Theme.hsv(var9, (float)(var7 / var2), var3);
-                    var1.fill(this.wheelCx + var6, this.wheelCy + var5, this.wheelCx + var6 + var4, this.wheelCy + var5 + var4, 0xFF000000 | var10);
-                }
-            }
-        }
+        // one cached image, same wheel as the ESP colour picker (was thousands of squares every frame)
+        ColorPicker.drawWheel(var1, this.wheelCx, this.wheelCy, var2, var3);
 
         double var11 = Math.toRadians(lookTarget == 0 ? Theme.hue() : (lookTarget == 1 ? this.cfg().themeHue2 : Theme.bgHue()));
         float var12 = lookTarget == 0 ? Theme.sat() : (lookTarget == 1 ? this.cfg().themeSat2 : Theme.bgSat());

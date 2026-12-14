@@ -69,6 +69,12 @@ public final class ColorPicker {
         return WHEEL_ID;
     }
 
+    /** The same cached colour wheel, drawn as one image centred on (cx, cy) with radius r. */
+    public static void drawWheel(GuiGraphicsExtractor g, int cx, int cy, int r, float v) {
+        int d = r * 2 + 1;
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, wheel(v), cx - r, cy - r, 0.0F, 0.0F, d, d, 105, 105, 105, 105);
+    }
+
     private int argb() {
         return Math.round(this.a * 255.0F) << 24 | Theme.hsv(this.h, this.s, this.v);
     }
