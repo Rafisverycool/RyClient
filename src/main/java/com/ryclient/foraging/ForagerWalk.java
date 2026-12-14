@@ -494,7 +494,7 @@ public final class ForagerWalk {
         Vec3 var4 = var1.position();
         double var5 = var1.blockInteractionRange() + 0.9;
         // the base of the tree is chopped standing on the ground at about its level, never by jumping at it
-        boolean base = TreeScanner.footLog(var2);
+        boolean base = TreeScanner.startingTree(var2);
         double var7 = Forager.cfg().jump && !base ? ForagerJumps.jumpHeight(var1) : 0.0;
 
         for (int var9 = -4; var9 <= 4; var9++) {

@@ -127,6 +127,7 @@ public final class Chopper {
     }
 
     static void broke(LocalPlayer var0) {
+        Forager.treeBegun = true;
         int var1 = Forager.present;
         TreeScanner.remaining(var0);
         Forager.logsCut = Forager.logsCut + Math.max(1, var1 - Forager.present);
@@ -227,8 +228,8 @@ public final class Chopper {
 
                 lean(var1, var6);
                 look(var6, Forager.shot.aim());
-                // the base of the tree: only break it standing on the ground at about its level
-                boolean baseOk = !TreeScanner.footLog(Forager.shot.pos())
+                // starting a tree: the first log is only broken standing on the ground at about its level
+                boolean baseOk = !TreeScanner.startingTree(Forager.shot.pos())
                     || var1.onGround() && Math.abs(var1.getY() - Forager.shot.pos().getY()) <= 1.5;
                 attack(var0, baseOk && onLog(var0));
             } else {

@@ -94,6 +94,11 @@ public final class TreeScanner {
         return var0.startsWith("You helped cut ") && var0.contains("% of the ");
     }
 
+    /** Starting on a tree (nothing of it broken yet) at its base: that has to be done from the ground. */
+    static boolean startingTree(BlockPos pos) {
+        return !Forager.treeBegun && footLog(pos);
+    }
+
     static boolean footLog(BlockPos var0) {
         return !Forager.foot.isEmpty() && isFoot(var0, Forager.bottom);
     }
@@ -276,7 +281,7 @@ public final class TreeScanner {
                     if (!Collections.disjoint(Forager.guarded, var11) || honey(var11)) {
                         Forager.guarded.addAll(var11);
                         Forager.started.removeAll(var11);
-                    } else if ((var14 || sizeOk(var11)) && (var14 && Forager.cfg().treeMode == 1 || TreeWhitelist.allowed(Forager.cfg().treeMode, Forager.cfg().treeMarks, var11))) {
+                    } else if ((var12 || sizeOk(var11)) && (var14 && Forager.cfg().treeMode == 1 || TreeWhitelist.allowed(Forager.cfg().treeMode, Forager.cfg().treeMarks, var11))) {
                         int var15 = Integer.MAX_VALUE;
 
                         for (BlockPos var17 : var11) {
@@ -291,6 +296,7 @@ public final class TreeScanner {
 
                         if (var27) {
                             Forager.tree.addAll(var11);
+                            Forager.treeBegun = var12; // a tree you've already cut into isn't a fresh start
                             Forager.logsHere = var12 || var11.size() < Forager.cfg().minLogs;
                             if (Forager.logsHere) {
                                 Forager.started.addAll(var11);

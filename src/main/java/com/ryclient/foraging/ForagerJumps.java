@@ -237,8 +237,8 @@ public final class ForagerJumps {
     }
 
     static Forager.Shot hop(LocalPlayer var0, Vec3 var1, double var2, BlockPos var4) {
-        if (TreeScanner.footLog(var4)) {
-            return null; // the base of the tree: chop it from the ground, no jumping at it
+        if (TreeScanner.startingTree(var4)) {
+            return null; // starting a tree at its base: from the ground, no jumping at it
         }
         if (var2 <= 0.0) {
             return null;

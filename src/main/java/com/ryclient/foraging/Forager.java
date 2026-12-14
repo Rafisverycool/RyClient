@@ -154,6 +154,8 @@ public final class Forager {
     static BlockPos goBack;
     static boolean revisit;
     static int treeSize;
+    /** A log of the current tree has been broken: the "start from the ground" rule is over for it. */
+    static boolean treeBegun;
     static final int RAMP = 15;
     static final int CIRCLE = 117;
     static Vec3 walkFrom;
