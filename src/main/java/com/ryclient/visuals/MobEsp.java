@@ -99,6 +99,104 @@ public final class MobEsp {
         RyClient.config().save();
     }
 
+    // ------------------------------------------------------------------ custom (by name) targets
+
+    /** Config key prefix for a custom target: boxes mobs whose name contains the text after it. */
+    public static final String CUSTOM = "name:";
+
+    /** Custom targets, as config keys, in the order they were added. */
+    public static List<String> customs() {
+        MacroConfig.VisualsCfg v = cfg();
+        List<String> out = new ArrayList<>();
+        if (v != null) {
+            for (String k : v.mobEspMobs.keySet()) {
+                if (k.startsWith(CUSTOM)) {
+                    out.add(k);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** What a custom target matches, as typed. */
+    public static String customText(String key) {
+        return key.substring(CUSTOM.length());
+    }
+
+    /** Adds a custom target for mobs named like {@code text}; returns false for empty text. */
+    public static boolean addCustom(String text) {
+        MacroConfig.VisualsCfg v = cfg();
+        String t = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        if (v == null || t.isEmpty()) {
+            return false;
+        }
+        v.mobEspMobs.putIfAbsent(CUSTOM + t, COLORS[v.mobEspMobs.size() % COLORS.length]);
+        RyClient.config().save();
+        return true;
+    }
+
+    public static void removeKey(String key) {
+        MacroConfig.VisualsCfg v = cfg();
+        if (v != null && v.mobEspMobs.remove(key) != null) {
+            RyClient.config().save();
+        }
+    }
+
+    public static int colorOf(String key) {
+        MacroConfig.VisualsCfg v = cfg();
+        Integer c = v == null ? null : v.mobEspMobs.get(key);
+        return c == null ? COLORS[0] : c & 0xFFFFFF;
+    }
+
+    public static void nextColorOf(String key) {
+        MacroConfig.VisualsCfg v = cfg();
+        if (v == null || !v.mobEspMobs.containsKey(key)) {
+            return;
+        }
+        int cur = colorOf(key);
+        int next = COLORS[0];
+        for (int i = 0; i < COLORS.length; i++) {
+            if (COLORS[i] == cur) {
+                next = COLORS[(i + 1) % COLORS.length];
+                break;
+            }
+        }
+        v.mobEspMobs.put(key, next);
+        RyClient.config().save();
+    }
+
+    /** The colour key of the first custom target whose text is in {@code name}, or null. */
+    private static String customMatch(List<String> customs, String name) {
+        String n = net.minecraft.ChatFormatting.stripFormatting(name);
+        if (n == null) {
+            return null;
+        }
+        n = n.toLowerCase(Locale.ROOT);
+        for (String k : customs) {
+            if (n.contains(customText(k))) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    /** SkyBlock names most mobs with a floating armor stand above them: the mob is the closest living thing below it. */
+    private static LivingEntity mobUnder(Minecraft client, Entity stand, LocalPlayer player) {
+        LivingEntity best = null;
+        double bestD = Double.MAX_VALUE;
+        AABB area = stand.getBoundingBox().inflate(1.0, 0.0, 1.0).expandTowards(0.0, -3.5, 0.0);
+        for (Entity e : client.level.getEntities(stand, area)) {
+            if (e instanceof LivingEntity le && e != player && e.isAlive() && !(e instanceof net.minecraft.world.entity.decoration.ArmorStand)) {
+                double d = e.distanceToSqr(stand);
+                if (d < bestD) {
+                    bestD = d;
+                    best = le;
+                }
+            }
+        }
+        return best;
+    }
+
     public static int color(EntityType<?> type) {
         MacroConfig.VisualsCfg v = cfg();
         Integer c = v == null ? null : v.mobEspMobs.get(id(type));
@@ -140,18 +238,35 @@ public final class MobEsp {
         Vec3 eye = player.getEyePosition();
         Vec3 tracerStart = eye.add(player.getViewVector(1.0F).scale(0.5));
 
-        for (Entity e : client.level.entitiesForRendering()) {
+        List<String> customs = customs();
+        java.util.Set<Entity> done = new java.util.HashSet<>();
+        for (Entity found : client.level.entitiesForRendering()) {
             if (seen >= MAX_DRAWN) {
                 break;
             }
+            Entity e = found;
             if (e == player || !e.isAlive() || !(e instanceof LivingEntity)) {
+                continue;
+            }
+            Integer rgbObj = picks.get(id(e.getType()));
+            String nameLabel = null;
+            if (rgbObj == null && !customs.isEmpty() && e.distanceToSqr(eye) <= rangeSq) {
+                String key = customMatch(customs, e.getName().getString());
+                if (key != null) {
+                    rgbObj = picks.get(key);
+                    if (e instanceof net.minecraft.world.entity.decoration.ArmorStand) {
+                        nameLabel = e.getName().getString();
+                        e = mobUnder(client, e, player);
+                    }
+                }
+            }
+            if (rgbObj == null || e == null || !done.add(e)) {
                 continue;
             }
             if (v.mobEspHideInvisible && e.isInvisible()) {
                 continue;
             }
-            Integer rgbObj = picks.get(id(e.getType()));
-            if (rgbObj == null || e.distanceToSqr(eye) > rangeSq) {
+            if (e.distanceToSqr(eye) > rangeSq) {
                 continue;
             }
             seen++;
@@ -164,7 +279,8 @@ public final class MobEsp {
                 onTop(Gizmos.line(tracerStart, box.getCenter(), border, 1.5F), v.mobEspThroughWalls);
             }
             if (v.mobEspLabels) {
-                String label = String.format(Locale.ROOT, "%s %.0fm", e.getName().getString(), Math.sqrt(e.distanceToSqr(eye)));
+                String shownName = nameLabel != null ? net.minecraft.ChatFormatting.stripFormatting(nameLabel) : e.getName().getString();
+                String label = String.format(Locale.ROOT, "%s %.0fm", shownName, Math.sqrt(e.distanceToSqr(eye)));
                 onTop(
                     Gizmos.billboardText(label, new Vec3(box.getCenter().x, box.maxY + 0.4, box.getCenter().z), Style.forColorAndCentered(border).withScale(0.5F)),
                     v.mobEspThroughWalls

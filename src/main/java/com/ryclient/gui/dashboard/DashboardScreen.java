@@ -565,6 +565,21 @@ public class DashboardScreen extends Screen {
         return (heads ? 22 : 8) + this.font.width(MobEsp.name(t)) + 6 + 16 + 14;
     }
 
+    private String customLabel(String key) {
+        return "\u201C" + MobEsp.customText(key) + "\u201D";
+    }
+
+    private int customW(String key, boolean heads) {
+        return (heads ? 22 : 8) + this.font.width(this.customLabel(key)) + 6 + 16 + 14;
+    }
+
+    /** The "?" head used for custom (by name) targets. */
+    private void questionHead(GuiGraphicsExtractor g, int x, int y, int size) {
+        GuiUtil.roundedRect(g, x, y, size, size, 3, 0xFF6B4F2E);
+        GuiUtil.roundedRect(g, x + 1, y + 1, size - 2, size - 2, 2, 0xFF8A6A3F);
+        g.text(this.font, "?", x + (size - this.font.width("?")) / 2 + 1, y + (size - 8) / 2 + 1, 0xFFFFE9A8, true);
+    }
+
     private int drawTargets(GuiGraphicsExtractor g, int x, int y, int w) {
         MacroConfig.VisualsCfg v = vis();
         boolean heads = v.mobEspHeads;
@@ -581,8 +596,15 @@ public class DashboardScreen extends Screen {
         int inner = w - 24;
         int chipRows = 1;
         int px = 0;
+        List<String> customs = MobEsp.customs();
+        List<Integer> widths = new ArrayList<>();
+        for (String k : customs) {
+            widths.add(this.customW(k, heads));
+        }
         for (EntityType<?> t : picked) {
-            int cw2 = this.chipW(t, heads);
+            widths.add(this.chipW(t, heads));
+        }
+        for (int cw2 : widths) {
             if (px + cw2 > inner && px > 0) {
                 chipRows++;
                 px = 0;
@@ -591,7 +613,8 @@ public class DashboardScreen extends Screen {
         }
         int cols = Math.max(2, inner / 120);
         int tileW = (inner - 4 * (cols - 1)) / cols;
-        int tileRows = (addable.size() + cols - 1) / cols;
+        int tiles = addable.size() + 1; // the Custom tile comes first
+        int tileRows = (tiles + cols - 1) / cols;
         int h = 12 + 16 + 10 + chipRows * 24 - 4 + 12;
         if (this.adding) {
             h += 6 + 20 + 8 + Math.max(1, tileRows) * 26 - 4 + 2;
@@ -626,8 +649,31 @@ public class DashboardScreen extends Screen {
         // picked chips
         int cy = hy + 26;
         int cx = x + 12;
-        if (picked.isEmpty()) {
+        if (picked.isEmpty() && customs.isEmpty()) {
             g.text(this.font, "No mobs picked yet. Add one to start highlighting.", cx, cy + 6, MUTED, false);
+        }
+        for (String k : customs) {
+            int cw2 = this.customW(k, heads);
+            if (cx + cw2 > x + 12 + inner && cx > x + 12) {
+                cx = x + 12;
+                cy += 24;
+            }
+            boolean hov = this.over(cx, cy, cw2, 20);
+            GuiUtil.roundedRect(g, cx, cy, cw2, 20, 6, hov ? CHIP_HOVER : CHIP);
+            int ix = cx + 6;
+            if (heads) {
+                this.questionHead(g, ix - 2, cy + 2, 16);
+                ix += 18;
+            }
+            String label = this.customLabel(k);
+            g.text(this.font, label, ix, cy + 6, TEXT, false);
+            int dx = ix + this.font.width(label) + 6;
+            GuiUtil.roundedRect(g, dx + 4, cy + 6, 8, 8, 4, 0xFF000000 | MobEsp.colorOf(k));
+            this.ui.hit(dx, cy, 16, 20, () -> MobEsp.nextColorOf(k));
+            int xx = dx + 18;
+            Icons.draw(g, "close", xx - 1, cy + 6, 8, this.over(xx - 3, cy, 12, 20) ? TEXT : FAINT);
+            this.ui.hit(xx - 3, cy, 12, 20, () -> MobEsp.removeKey(k));
+            cx += cw2 + 4;
         }
         for (EntityType<?> t : picked) {
             int cw2 = this.chipW(t, heads);
@@ -660,14 +706,27 @@ public class DashboardScreen extends Screen {
             this.field(g, x + 12, ay, inner, 20, FIELD_DARK, this.mobQuery, "Search mobs, e.g. zombie", this.focus == 2,
                 addable.size() + " of " + left, () -> this.focus = 2, () -> this.mobQuery.setLength(0));
             int gy = ay + 28;
-            if (addable.isEmpty()) {
-                String t = left == 0 ? "Every mob is already picked." : "No mob matches “" + this.mobQuery.toString().trim() + "”.";
-                g.text(this.font, t, x + 14, gy + 6, MUTED, false);
+            // Custom tile: boxes mobs by name (SkyBlock names), using what is typed in the search box
+            {
+                String q = this.mobQuery.toString().trim();
+                boolean hov = this.over(x + 12, gy, tileW, 22);
+                GuiUtil.roundedRect(g, x + 12, gy, tileW, 22, 6, hov ? CHIP_HOVER : CHIP);
+                this.questionHead(g, x + 16, gy + 3, 16);
+                String label = q.isEmpty() ? "Custom: type a name" : "Custom \u201C" + q + "\u201D";
+                g.text(this.font, this.font.plainSubstrByWidth(label, tileW - 36), x + 37, gy + 7, hov ? TEXT : 0xFFC3CAD8, false);
+                Icons.draw(g, "plus", x + 12 + tileW - 13, gy + 6, 9, FAINT);
+                this.ui.hit(x + 12, gy, tileW, 22, () -> {
+                    if (MobEsp.addCustom(this.mobQuery.toString())) {
+                        this.mobQuery.setLength(0);
+                    }
+                    this.focus = 2;
+                });
             }
             for (int i = 0; i < addable.size(); i++) {
                 EntityType<?> t = addable.get(i);
-                int tx = x + 12 + (i % cols) * (tileW + 4);
-                int ty = gy + (i / cols) * 26;
+                int slot = i + 1;
+                int tx = x + 12 + (slot % cols) * (tileW + 4);
+                int ty = gy + (slot / cols) * 26;
                 boolean hov = this.over(tx, ty, tileW, 22);
                 GuiUtil.roundedRect(g, tx, ty, tileW, 22, 6, hov ? CHIP_HOVER : CHIP);
                 MobHeads.draw(g, t, tx + 4, ty + 3, 16);
@@ -731,6 +790,11 @@ public class DashboardScreen extends Screen {
                 return true;
             }
             if (e.key() == 257) {
+                // Enter in the mob search adds what is typed as a custom (by name) target
+                if (this.focus == 2 && MobEsp.addCustom(t.toString())) {
+                    t.setLength(0);
+                    return true;
+                }
                 this.focus = 0;
                 return true;
             }
