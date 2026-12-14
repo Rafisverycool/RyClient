@@ -203,6 +203,7 @@ public final class AirGo {
             return;
         }
         mc.options.keyUp.setDown(false);
+        Rotator.aimBoost = 1.0F;
         com.ryclient.pathfinding.training.TravelReport.stopped(why);
         if (phase == Phase.ETHER) {
             com.ryclient.hunting.HuntEther.end(mc);
@@ -936,16 +937,23 @@ public final class AirGo {
         if (!AotvItem.hold(p, slot)) {
             return;
         }
+        // a big turn (e.g. from cruising to looking down at the target): turn a bit quicker while it lasts
+        float gap = Math.abs(Rotator.wrap(yaw - p.getYRot())) + Math.abs(pitch - p.getXRot());
+        Rotator.aimBoost = gap > 20.0F ? 1.35F : 1.0F;
         Rotator.lookAt(Rotator.Aim.AOTV, yaw, pitch);
         if (cool > 0 || !pacer.ready()) {
             return;
         }
         if (!Rotator.aimed(phase == Phase.DIVE ? 3.0F : 6.0F)) {
-            // still turning: while cruising keep clicking wherever the camera points as long as that hop is clear and
-            // still heads roughly the right way, instead of hanging in the air and dropping while the turn finishes
-            if (phase != Phase.CRUISE || p.getXRot() < -45.0F || p.getXRot() > 25.0F
-                || Math.abs(Rotator.wrap(p.getYRot() - Rotator.anglesTo(from, target)[0])) > 75.0F
-                || freeAhead(mc, p, from, TeleportRay.dir(p.getYRot(), p.getXRot()), range * 2.0) < range * 2.0 - 1.0) {
+            // still turning: keep clicking at the normal pace wherever the camera points, as long as that hop is clear
+            // and gets you closer to the target, instead of hanging in the air while the turn finishes
+            if (phase == Phase.RISE || phase == Phase.ETHER || phase == Phase.WALK) {
+                return;
+            }
+            Vec3 look = TeleportRay.dir(p.getYRot(), p.getXRot());
+            Vec3 at = TeleportRay.end(mc.level, p, from, look, range);
+            if (at == null || at.distanceTo(from) < range * 0.6 || at.distanceTo(target) > from.distanceTo(target) - 2.0
+                || phase == Phase.CRUISE && freeAhead(mc, p, from, look, range * 2.0) < range * 2.0 - 1.0) {
                 return;
             }
         }
