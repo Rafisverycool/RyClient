@@ -463,6 +463,16 @@ public final class AirGo {
                 float[] a = Rotator.anglesTo(pos, target.add(0.0, 0.1, 0.0));
                 yaw = a[0];
                 pitch = a[1];
+                // steep down at the end: hold the camera still (the yaw to a point nearly below you swings wildly,
+                // that's the shaking) and only move it when the aim is off by more than a few degrees
+                if (pitch > 55.0F) {
+                    if (Math.abs(Rotator.wrap(yaw - p.getYRot())) < 10.0F || pitch > 80.0F) {
+                        yaw = p.getYRot();
+                    }
+                    if (Math.abs(pitch - p.getXRot()) < 5.0F) {
+                        pitch = p.getXRot();
+                    }
+                }
                 double want = Math.min(range, pos.distanceTo(target)) - 1.0;
                 if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < want) {
                     phase = Phase.CRUISE; // something in the way after all
@@ -474,7 +484,7 @@ public final class AirGo {
         // you move fast and the camera lags a little behind: aim a touch higher than needed while cruising or coming
         // down, so a hop that lands a bit off skims over the slope instead of clipping it. Not on the last hops
         // onto the target, which have to land on it.
-        if (phase == Phase.CRUISE || phase == Phase.DESCEND || phase == Phase.DIVE) {
+        if ((phase == Phase.CRUISE || phase == Phase.DESCEND || phase == Phase.DIVE) && pitch < 55.0F) {
             float lift = pos.distanceTo(target) > range * 2.5 ? 4.0F : pos.distanceTo(target) > range * 1.5 ? 2.0F : 0.0F;
             if (lift > 0.0F && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch - lift), range) >= range - 0.5) {
                 pitch -= lift;
@@ -1039,7 +1049,9 @@ public final class AirGo {
         // make sure there's never a gap. Only the first click of each teleport gets a predicted landing (the next hop
         // is planned from there); the spam ones go wherever the camera points, which is that next hop already.
         // the last hops down onto the target: one click each, an extra one would carry you past it
-        boolean last = (phase == Phase.DIVE || phase == Phase.DESCEND) && from.distanceTo(target) < range * 2.0;
+        // (straight down onto it is fine to spam: the ground stops you)
+        boolean last = (phase == Phase.DIVE || phase == Phase.DESCEND) && from.distanceTo(target) < range * 2.0
+            && StraightStretch.flat(from, target) > 2.0;
         for (int i = 0; i < (last ? 1 : 2) && pacer.ready() && (i == 0 || Rotator.aimed(4.0F)); i++) {
             if (!AotvItem.use(mc, p)) {
                 break;
