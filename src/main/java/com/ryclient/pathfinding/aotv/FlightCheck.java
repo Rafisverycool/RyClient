@@ -82,13 +82,22 @@ public final class FlightCheck {
         return descent(level, new Vec3(to.x, y, to.z), to) ? len : Double.NaN;
     }
 
+    /**
+     * First y above the highest solid block of a column (the game keeps this per column). Everything at or above it
+     * is air, so a column whose top is below what you're checking needs no block-by-block look at all.
+     */
+    static int top(Level level, int x, int z) {
+        return level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+    }
+
     /** Body plus {@link #ROOM} on every side and above is free of blocks. */
     static boolean roomy(Level level, Vec3 feet) {
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         double half = 0.3 + ROOM;
         for (int x = (int) Math.floor(feet.x - half); x <= (int) Math.floor(feet.x + half); x++) {
             for (int z = (int) Math.floor(feet.z - half); z <= (int) Math.floor(feet.z + half); z++) {
-                for (int yy = (int) Math.floor(feet.y); yy <= (int) Math.floor(feet.y + 1.8 + ROOM); yy++) {
+                int hi = Math.min((int) Math.floor(feet.y + 1.8 + ROOM), top(level, x, z) - 1);
+                for (int yy = (int) Math.floor(feet.y); yy <= hi; yy++) {
                     m.set(x, yy, z);
                     if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
                         return false;
@@ -111,7 +120,8 @@ public final class FlightCheck {
             }
             for (int x = (int) Math.floor(at.x - 0.8); x <= (int) Math.floor(at.x + 0.8); x++) {
                 for (int z = (int) Math.floor(at.z - 0.8); z <= (int) Math.floor(at.z + 0.8); z++) {
-                    for (int yy = (int) Math.floor(at.y); yy <= (int) Math.floor(at.y + 1.8); yy++) {
+                    int hi = Math.min((int) Math.floor(at.y + 1.8), top(level, x, z) - 1);
+                    for (int yy = (int) Math.floor(at.y); yy <= hi; yy++) {
                         m.set(x, yy, z);
                         if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
                             return false;
@@ -150,7 +160,8 @@ public final class FlightCheck {
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int x = (int) Math.floor(feet.x - 0.29); x <= (int) Math.floor(feet.x + 0.29); x++) {
             for (int z = (int) Math.floor(feet.z - 0.29); z <= (int) Math.floor(feet.z + 0.29); z++) {
-                for (int yy = (int) Math.floor(feet.y + 0.05); yy <= (int) Math.floor(feet.y + 1.8); yy++) {
+                int hi = Math.min((int) Math.floor(feet.y + 1.8), top(level, x, z) - 1);
+                for (int yy = (int) Math.floor(feet.y + 0.05); yy <= hi; yy++) {
                     m.set(x, yy, z);
                     if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
                         return false;
@@ -167,7 +178,8 @@ public final class FlightCheck {
         // just the blocks your body is in (the teleport goes straight up through the middle of them)
         for (int x = (int) Math.floor(at.x - 0.29); x <= (int) Math.floor(at.x + 0.29); x++) {
             for (int z = (int) Math.floor(at.z - 0.29); z <= (int) Math.floor(at.z + 0.29); z++) {
-                for (int yy = (int) Math.floor(y0 + 2.0); yy <= (int) Math.floor(y1 + 1.8); yy++) {
+                int hi = Math.min((int) Math.floor(y1 + 1.8), top(level, x, z) - 1);
+                for (int yy = (int) Math.floor(y0 + 2.0); yy <= hi; yy++) {
                     m.set(x, yy, z);
                     if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
                         return false;

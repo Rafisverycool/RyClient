@@ -181,6 +181,14 @@ public final class AirGo {
         }
         cruiseY = Math.min(cruiseY, mc.level.getMaxY() - 3.0);
         phase = exitSpot != null ? Phase.EXIT : Phase.RISE;
+        // outdoors at both ends (nothing over either): plan the cruise as one smooth curve while you climb. Under a
+        // ceiling (Dwarven Mines) the map's column heights are the ceiling, so it flies hop by hop there instead.
+        if (FlightCheck.top(mc.level, (int) Math.floor(planFrom.x), (int) Math.floor(planFrom.z)) <= Math.floor(planFrom.y) + 1
+            && FlightCheck.top(mc.level, to.getX(), to.getZ()) <= to.getY() + 1) {
+            AirRoute.begin(mc.level, planFrom, target, TERRAIN_GAP, mc.level.getMaxY() - 3.0);
+        } else {
+            AirRoute.clear();
+        }
         startedAt = System.currentTimeMillis();
         ticks = 0;
         cool = 0;
@@ -207,6 +215,7 @@ public final class AirGo {
             com.ryclient.hunting.HuntEther.end(mc);
         }
         target = null;
+        AirRoute.clear();
         watch.reset();
         Walker.stop();
         Rotator.settle();
@@ -478,7 +487,12 @@ public final class AirGo {
         // far out (100+ blocks): hold cruising height. Closer: head for the target itself, up or down, as soon as the
         // way there is clear, so once you're past a mountain you start coming down instead of holding height over it
         boolean near = flatLeft < 100.0;
-        double wantY = cruiseY;
+        // far out with the smooth curve planned: steer at a point two hops along it, at the curve's height
+        Vec3 aimAt = near ? null : AirRoute.aim(pos, range * 2.0);
+        if (aimAt != null) {
+            toward = Rotator.anglesTo(pos, aimAt)[0];
+        }
+        double wantY = aimAt != null ? aimAt.y : cruiseY;
         double climb = wantY - pos.y + 1.0;
         float base = near ? Rotator.anglesTo(pos, target.add(0.0, 1.0, 0.0))[1]
             : (float) Math.max(-40.0, Math.min(45.0, -Math.toDegrees(Math.atan2(climb, range))));
@@ -496,7 +510,8 @@ public final class AirGo {
         // look this far ahead along each direction: a wall 30 blocks out already bends the line, so it curves
         // around things wide and early instead of flying at them and swerving at the last second
         double look = Math.min(range * 3.0, flatLeft);
-        Vec3 flatTo = new Vec3(target.x - pos.x, 0.0, target.z - pos.z).normalize();
+        Vec3 headFor = aimAt != null ? aimAt : target;
+        Vec3 flatTo = new Vec3(headFor.x - pos.x, 0.0, headFor.z - pos.z).normalize();
         for (float dy : yawTry) {
             for (float dp : pitchTry) {
                 float yaw = toward + dy;

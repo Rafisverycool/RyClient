@@ -26,17 +26,33 @@ final class AirPlan {
         double sx = -dz / len;
         double sz = dx / len;
         int base = (int) Math.floor(Math.max(from.y, to.y)) + 3;
+        // the lane's columns, each with its height-map top worked out once (not once per height tried)
+        int steps = Math.max(0, (int) Math.floor(len - 6.0 - 3.0) + 1);
+        int[] xs = new int[steps * 3];
+        int[] zs = new int[steps * 3];
+        int[] tops = new int[steps * 3];
+        int n = 0;
+        for (double d = 3.0; d <= len - 6.0; d += 1.0) {
+            for (int side = -1; side <= 1; side++) {
+                if (n >= xs.length) {
+                    break;
+                }
+                xs[n] = (int) Math.floor(from.x + dx * d / len + sx * side);
+                zs[n] = (int) Math.floor(from.z + dz * d / len + sz * side);
+                tops[n] = FlightCheck.top(level, xs[n], zs[n]);
+                n++;
+            }
+        }
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int h = base; h <= base + 40 && h < level.getMaxY() - 3; h++) {
             boolean clear = true;
-            for (double d = 3.0; d <= len - 6.0 && clear; d += 1.0) {
-                for (int side = -1; side <= 1 && clear; side++) {
-                    int x = (int) Math.floor(from.x + dx * d / len + sx * side);
-                    int z = (int) Math.floor(from.z + dz * d / len + sz * side);
-                    for (int y = h; y <= h + 2 && clear; y++) {
-                        m.set(x, y, z);
-                        clear = level.getBlockState(m).getCollisionShape(level, m).isEmpty();
-                    }
+            for (int i = 0; i < n && clear; i++) {
+                if (tops[i] <= h) {
+                    continue; // nothing in this column at the lane's height or above
+                }
+                for (int y = h; y <= h + 2 && y < tops[i] && clear; y++) {
+                    m.set(xs[i], y, zs[i]);
+                    clear = level.getBlockState(m).getCollisionShape(level, m).isEmpty();
                 }
             }
             if (clear) {
