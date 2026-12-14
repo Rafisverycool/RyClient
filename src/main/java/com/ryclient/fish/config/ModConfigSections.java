@@ -268,6 +268,8 @@ public abstract class ModConfigSections {
         public boolean chopLarge = true;
         public Set<String> kinds = new LinkedHashSet<>(List.of("Fig", "Mangrove"));
         public boolean branchWarp = true;
+        /** Warp onto branches for {small, medium, large} trees (by height). */
+        public boolean[] branchSizes = {false, true, true};
         public int preferOpen = 100;
         public int maxHeight = 0;
         public int giveUpSec = 20;
@@ -304,6 +306,9 @@ public abstract class ModConfigSections {
             this.trees = Math.clamp((long)this.trees, 0, 3);
             this.order = Math.clamp((long)this.order, 0, 2);
             this.range = Math.clamp((long)this.range, 8, 96);
+            if (this.branchSizes == null || this.branchSizes.length != 3) {
+                this.branchSizes = new boolean[]{false, this.branchWarp, this.branchWarp};
+            }
             this.smallTall = Math.clamp((long)this.smallTall, 3, 40);
             this.largeTall = Math.clamp((long)this.largeTall, this.smallTall + 1, 60);
             this.minLogs = Math.clamp((long)this.minLogs, 1, 50);

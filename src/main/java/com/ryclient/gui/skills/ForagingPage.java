@@ -256,14 +256,15 @@ public final class ForagingPage {
             10.0,
             SkillsScreen.PCT
         );
-        var2 = s.toggleRow(
+        var2 = s.checkRow(
             var1,
             "foBranch",
             UiText.title("foBranch"),
-            UiText.desc("foBranch"),
+            "Which tree sizes to warp up onto the branches of (by height, see Tree sizes).",
             var2,
-            var3.branchWarp,
-            () -> var3.branchWarp = !var3.branchWarp
+            new String[]{"Small", "Medium", "Large"},
+            var3.branchSizes,
+            i -> var3.branchSizes[i] = !var3.branchSizes[i]
         );
         var2 = s.dropdown(
             var1,

@@ -285,7 +285,7 @@ public final class ForagerWalk {
     }
 
     static boolean perchFor(Minecraft var0, LocalPlayer var1, BlockPos var2) {
-        if (Forager.cfg().branchWarp && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
+        if (Forager.cfg().branchSizes[TreeScanner.sizeOf(Forager.tree)] && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
             BlockPos var3 = null;
             double var4 = Double.MAX_VALUE;
             Vec3 var6 = Vec3.atCenterOf(var2);

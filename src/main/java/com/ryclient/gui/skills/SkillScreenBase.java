@@ -265,14 +265,14 @@ public abstract class SkillScreenBase extends BrowserScreen {
         return var5 + var8 + 4;
     }
 
-    /** A card with a row of tick boxes on the right; several can be on at once. */
+    /** A card with a row of buttons on the right, each filled in with colour when on; several can be on at once. */
     int checkRow(GuiGraphicsExtractor g, String key, String title, String desc, int y, String[] names, boolean[] on, java.util.function.IntConsumer flip) {
         int bw = 84;
         int h = this.labelCard(g, title, desc, y, names.length * (bw + 6) + 14);
         int x = this.cx + this.cw - 10 - names.length * (bw + 6) + 6;
         for (int i = 0; i < names.length; i++) {
             int k = i;
-            this.ui.button(g, this.font, key + i, (on[i] ? "✔ " : "☐ ") + names[i], x + i * (bw + 6), y + (h - 16) / 2, bw, 16, this.pmx, this.pmy, on[i], () -> {
+            this.ui.button(g, this.font, key + i, names[i], x + i * (bw + 6), y + (h - 16) / 2, bw, 16, this.pmx, this.pmy, on[i], () -> {
                 flip.accept(k);
                 save();
             });
