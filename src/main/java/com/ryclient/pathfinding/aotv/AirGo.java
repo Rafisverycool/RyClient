@@ -450,6 +450,15 @@ public final class AirGo {
             }
         }
 
+        // you move fast and the camera lags a little behind: aim a touch higher than needed while cruising or coming
+        // down, so a hop that lands a bit off skims over the slope instead of clipping it. Not on the last hops
+        // onto the target, which have to land on it.
+        if (phase == Phase.CRUISE || phase == Phase.DESCEND || phase == Phase.DIVE) {
+            float lift = pos.distanceTo(target) > range * 2.5 ? 4.0F : pos.distanceTo(target) > range * 1.5 ? 2.0F : 0.0F;
+            if (lift > 0.0F && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch - lift), range) >= range - 0.5) {
+                pitch -= lift;
+            }
+        }
         fire(mc, p, slot, yaw, pitch, pos, range);
     }
 
@@ -939,7 +948,8 @@ public final class AirGo {
         }
         // turn quicker than other macros during air flight, quickest on big turns (cruise to looking down)
         float gap = Math.abs(Rotator.wrap(yaw - p.getYRot())) + Math.abs(pitch - p.getXRot());
-        Rotator.aimBoost = gap > 20.0F ? 1.8F : 1.3F;
+        // big turns stay quick; the small steady corrections in between move gently
+        Rotator.aimBoost = gap > 20.0F ? 1.8F : 0.9F;
         Rotator.lookAt(Rotator.Aim.AOTV, yaw, pitch);
         if (cool > 0 || !pacer.ready()) {
             return;
@@ -953,8 +963,9 @@ public final class AirGo {
             Vec3 look = TeleportRay.dir(p.getYRot(), p.getXRot());
             Vec3 at = TeleportRay.end(mc.level, p, from, look, range);
             if (at == null || at.distanceTo(from) < range * 0.6 || at.distanceTo(target) > from.distanceTo(target) - 2.0
-                || phase == Phase.CRUISE && freeAhead(mc, p, from, look, range * 2.0) < range * 2.0 - 1.0) {
-                return;
+                || phase == Phase.CRUISE && freeAhead(mc, p, from, look, range * 2.0) < range * 2.0 - 1.0
+                || freeAhead(mc, p, from, look, range, 2.0) < range - 0.5) {
+                return; // that hop would pass close to the ground: wait for the turn
             }
         }
         // check again with where the camera really points now, from where you'll really be
@@ -968,7 +979,7 @@ public final class AirGo {
         // spam right-click like a player: the server only takes one teleport every few ticks, the extra clicks just
         // make sure there's never a gap. Only the first click of each teleport gets a predicted landing (the next hop
         // is planned from there); the spam ones go wherever the camera points, which is that next hop already.
-        for (int i = 0; i < 2 && pacer.ready(); i++) {
+        for (int i = 0; i < 2 && pacer.ready() && (i == 0 || Rotator.aimed(4.0F)); i++) {
             if (!AotvItem.use(mc, p)) {
                 break;
             }
