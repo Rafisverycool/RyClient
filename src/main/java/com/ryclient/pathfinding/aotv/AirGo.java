@@ -24,7 +24,7 @@ public final class AirGo {
     static final double TERRAIN_GAP = 5.0;
 
     /** Etherwarp the last stretch once the target is this close (and in etherwarp range and sight). */
-    static final double ETHER_FINISH = 50.0;
+    static final double ETHER_FINISH = 42.0; // start the finishing etherwarp from about 30-40 blocks out
 
     private static BlockPos targetBlock;
     private static Vec3 target;
@@ -1052,18 +1052,44 @@ public final class AirGo {
         if (ether < 0 || com.ryclient.pathfinding.LobbySwap.lowMana() || mana >= 0 && mana < 120) {
             return false;
         }
-        BlockPos land = targetBlock.below();
+        BlockPos goalLand = targetBlock.below();
         Vec3 eye = p.position().add(0.0, com.ryclient.pathfinding.EtherRay.eyeHeight(mc), 0.0);
         double reach = Math.min(ETHER_FINISH, com.ryclient.hunting.HuntEther.range() - 1.0);
-        double up = land.getY() + 1.0 - p.getY();
-        double dist = Vec3.atCenterOf(land).distanceTo(eye);
-        if (dist < 15.0) {
+        if (Vec3.atCenterOf(goalLand).distanceTo(eye) < 12.0) {
             return false; // too short to be worth an etherwarp: AOTV/walk the last bit
         }
-        if (dist > reach || !com.ryclient.pathfinding.EtherRay.landing(mc.level, land)
-            || com.ryclient.pathfinding.EtherAim.castAim(mc.level, p, eye, land, com.ryclient.hunting.HuntEther.range()) == null) {
+        // doesn't have to be the exact block: anything you can stand on within 4 blocks of it will do (you walk the
+        // rest), nearest to the target first
+        java.util.List<BlockPos> spots = new java.util.ArrayList<>();
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                for (int dy = -3; dy <= 2; dy++) {
+                    if (dx * dx + dz * dz <= 16) {
+                        spots.add(goalLand.offset(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        spots.sort(java.util.Comparator.comparingDouble(b -> b.distSqr(goalLand)));
+        BlockPos land = null;
+        int casts = 0;
+        for (BlockPos b : spots) {
+            double d = Vec3.atCenterOf(b).distanceTo(eye);
+            if (d > reach || d < 12.0 || !com.ryclient.pathfinding.EtherRay.landing(mc.level, b)) {
+                continue;
+            }
+            if (++casts > 14) {
+                break; // enough tries for one tick
+            }
+            if (com.ryclient.pathfinding.EtherAim.castAim(mc.level, p, eye, b, com.ryclient.hunting.HuntEther.range()) != null) {
+                land = b;
+                break;
+            }
+        }
+        if (land == null) {
             return false;
         }
+        double dist = Vec3.atCenterOf(land).distanceTo(eye);
         Log.log("airgo", "%.0f blocks out with the target in sight: etherwarping onto %s", eye.distanceTo(Vec3.atCenterOf(land)), Log.p(land));
         com.ryclient.hunting.HuntEther.begin(land);
         phase = Phase.ETHER;
@@ -1081,7 +1107,7 @@ public final class AirGo {
         if (r == com.ryclient.hunting.HuntEther.Result.GOING) {
             // falling while lining up spoils the aim, and a multi-hop re-plan from mid-air just burns mana:
             // give up quickly, AOTV on and try again from the next landing
-            boolean fell = etherStartY - p.getY() > 2.5;
+            boolean fell = etherStartY - p.getY() > 8.0; // a little falling is fine: the aim follows you
             boolean detour = com.ryclient.hunting.HuntEther.hopsLeft() > 1;
             if (++etherT < 30 && !fell && !detour) {
                 return;
