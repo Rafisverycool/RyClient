@@ -133,8 +133,8 @@ public final class Ui {
     }
 
     public static void checker(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4) {
-        for (byte var5 = 0; var5 < var4; var5 = (byte)(var5 + 4)) {
-            for (byte var6 = 0; var6 < var3; var6 = (byte)(var6 + 4)) {
+        for (int var5 = 0; var5 < var4; var5 += 4) {
+            for (int var6 = 0; var6 < var3; var6 += 4) {
                 var0.fill(
                     var1 + var6,
                     var2 + var5,
