@@ -329,34 +329,17 @@ public final class ForagingPage {
             10
         );
         var2 += var25 + 4;
-        var2 = s.toggleRow(var1, "foSzS", "Small trees", "Up to " + var3.smallTall + " blocks tall.", var2, var3.chopSmall, () -> var3.chopSmall = !var3.chopSmall);
+        var2 = s.toggleRow(var1, "foSzS", "Small trees", "About 10 blocks tall.", var2, var3.chopSmall, () -> var3.chopSmall = !var3.chopSmall);
         var2 = s.toggleRow(
             var1,
             "foSzM",
             "Medium trees",
-            var3.smallTall + 1 + " to " + (var3.largeTall - 1) + " blocks tall.",
+            "About 15 blocks tall.",
             var2,
             var3.chopMedium,
             () -> var3.chopMedium = !var3.chopMedium
         );
-        var2 = s.toggleRow(var1, "foSzL", "Large trees", var3.largeTall + " blocks tall and up.", var2, var3.chopLarge, () -> var3.chopLarge = !var3.chopLarge);
-        var2 = s.slider(var1, "foSzSm", "Small up to", "Trees this tall or shorter count as small (about 10).", var2, () -> var3.smallTall, var1x -> {
-            var3.smallTall = (int)var1x;
-            var3.largeTall = Math.max(var3.largeTall, var3.smallTall + 1);
-        }, 3.0, 40.0, 1.0, SkillsScreen.BLOCKS_U);
-        var2 = s.slider(
-            var1,
-            "foSzLg",
-            "Large from",
-            "Trees this tall or taller count as large (about 20). In between is medium (about 15).",
-            var2,
-            () -> var3.largeTall,
-            var1x -> var3.largeTall = Math.max((int)var1x, var3.smallTall + 1),
-            4.0,
-            60.0,
-            1.0,
-            SkillsScreen.BLOCKS_U
-        );
+        var2 = s.toggleRow(var1, "foSzL", "Large trees", "About 20 blocks tall and up.", var2, var3.chopLarge, () -> var3.chopLarge = !var3.chopLarge);
         var2 = s.slider(
             var1,
             "foHigh",

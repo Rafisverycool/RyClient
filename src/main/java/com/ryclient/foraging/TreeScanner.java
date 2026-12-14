@@ -396,10 +396,10 @@ public final class TreeScanner {
         return logs.isEmpty() ? 0 : hi - lo + 1;
     }
 
-    /** Small / medium / large by height: up to smallTall blocks, largeTall and up, or in between. */
+    /** Small / medium / large by height: up to 12 blocks, 18 and up, or in between (about 10 / 15 / 20). */
     static int sizeOf(Set<BlockPos> logs) {
         int h = height(logs);
-        return h <= Forager.cfg().smallTall ? 0 : h >= Forager.cfg().largeTall ? 2 : 1;
+        return h <= 12 ? 0 : h >= 18 ? 2 : 1; // about 10 / 15 / 20 tall
     }
 
     static boolean sizeOk(Set<BlockPos> logs) {
