@@ -182,6 +182,19 @@ public final class Chopper {
             Forager.ticks = 0;
             attack(var0, false);
         } else {
+            // stuck mid-break: held well past how long logs usually take here and it's still there. Leave it for a few
+            // seconds and chop another log instead of waiting on it
+            if (!var4 && Forager.breakTicks > 0.0 && Forager.hitTicks > Math.max(Forager.breakTicks * 1.6, Forager.breakTicks + 10.0)) {
+                Forager.skip.put(Forager.shot.pos(), System.currentTimeMillis() + 5000L);
+                com.ryclient.core.Log.log("forager", "log at %s stuck mid-break after %d ticks (usually %.0f): switching",
+                    com.ryclient.core.Log.p(Forager.shot.pos()), Forager.hitTicks, Forager.breakTicks);
+                attack(var0, false);
+                Forager.hitPos = null;
+                Forager.hitTicks = 0;
+                Forager.status = "Log stuck, chopping another";
+                TreePicker.pick(var0, var1, var2);
+                return;
+            }
             boolean var5 = Forager.cfg().reclick && !var4 && Forager.hitTicks >= TickGlide.reclickAfter(Forager.slowest, Forager.cfg().giveUpSec * 20, Forager.rests);
             if (var5 || Forager.ticks > (var4 ? 120 : Forager.cfg().giveUpSec * 20)) {
                 if (fail()) {
