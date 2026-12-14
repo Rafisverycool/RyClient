@@ -378,15 +378,6 @@ public final class SafetyPage {
     static int hudBody(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Hud var4 = var3.hud;
         var2 = s.toggleRow(var1, "showHud", UiText.title("showHud"), UiText.desc("showHud"), var2, var3.showHud, () -> var3.showHud = !var3.showHud);
-        var2 = s.toggleRow(
-            var1,
-            "discordRpc",
-            "Discord status",
-            "Shows RYClient with the cat on your Discord profile. Set it up with /ryclient discord id <app id>.",
-            var2,
-            var3.discordRpc,
-            () -> var3.discordRpc = !var3.discordRpc
-        );
         var2 = s.toggleRow(var1, "compact", UiText.title("compact"), UiText.desc("compact"), var2, var4.compact, () -> var4.compact = !var4.compact);
         var2 = s.toggleRow(
             var1,

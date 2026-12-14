@@ -119,6 +119,20 @@ public class DashboardScreen extends Screen {
         }, open, keywords);
     }
 
+    /** Discord status lives in ModConfig, so it saves there rather than through feature(). */
+    private static Entry discord() {
+        com.ryclient.fish.config.ModConfig c = com.ryclient.fish.config.ModConfig.get();
+        boolean noId = c.discordAppId == null || c.discordAppId.isBlank();
+        String d = noId
+            ? "Shows RYClient and the cat on your Discord profile. Needs /ryclient discord id <app id> once."
+            : "Shows RYClient and the cat on your Discord profile, with a line that changes every 30 s.";
+        return new Entry("Discord Status", d, "chat", () -> com.ryclient.fish.config.ModConfig.get().discordRpc, () -> {
+            com.ryclient.fish.config.ModConfig m = com.ryclient.fish.config.ModConfig.get();
+            m.discordRpc = !m.discordRpc;
+            m.save();
+        }, null, "discord rpc rich presence status profile");
+    }
+
     private List<Cat> cats() {
         MacroConfig.VisualsCfg v = vis();
         List<Entry> visuals = List.of(
@@ -141,7 +155,7 @@ public class DashboardScreen extends Screen {
             new Cat("Visuals", "eye", "How the game looks", visuals),
             new Cat("Bazaar", "coin", "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
-            new Cat("Misc", "spark", "Small extras", List.of(page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
+            new Cat("Misc", "spark", "Small extras", List.of(discord(), page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
             new Cat("Settings", "gear", "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
         );
         List<Entry> running = new ArrayList<>();
