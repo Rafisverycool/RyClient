@@ -111,13 +111,11 @@ public final class AirGo {
             lastChoice = "boxed in: no way up from here";
             return false;
         }
+        // no open lane low down just means flying higher: the flight check below tries heights up to the sky
         double lane = AirPlan.openLane(mc.level, pos, goal);
-        if (Double.isNaN(lane)) {
-            lastChoice = "tight space, no open lane to fly in";
-            return false;
-        }
+        double startY = Double.isNaN(lane) ? AirPlan.cruiseHeight(mc.level, pos, goal) : lane + TERRAIN_GAP;
         // check the whole flight up front: climb, cruise corridor with room around you, way down
-        FlightCheck.Plan plan = FlightCheck.plan(mc.level, pos, goal, lane + TERRAIN_GAP, com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(pos, goal));
+        FlightCheck.Plan plan = FlightCheck.plan(mc.level, pos, goal, startY, com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(pos, goal));
         lastPlan = plan;
         lastPlanFor = to;
         if (!plan.ok()) {
