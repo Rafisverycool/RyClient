@@ -355,7 +355,7 @@ public final class Catcher {
                 Walker.halt();
                 go(rule.method == 1 ? Catcher.Phase.LASSO : Catcher.Phase.KILL);
             } else {
-                Walker.Status var6 = Walker.walkTo(var0, var1, target.position(), Math.max(1.0, var2 - 0.8), target);
+                Walker.Status var6 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.HUNTING, var0, var1, target.position(), Math.max(1.0, var2 - 0.8), target);
                 if (var6 == Walker.Status.FAILED || ticks > 600) {
                     giveUp(var0, "can't get to it");
                 }

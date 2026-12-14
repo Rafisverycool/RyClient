@@ -39,6 +39,7 @@ public final class GoTo {
     private static int seenRetries;
     private static boolean warping;
     private static boolean noEther;
+    private static final String[] MODES = {"auto", "mixed", "walk", "ether", "aotv", "air"};
     private static int warpCheck;
     private static int warpT;
 
@@ -51,32 +52,92 @@ public final class GoTo {
 
     public static LiteralArgumentBuilder<FabricClientCommandSource> command(String var0) {
         return (LiteralArgumentBuilder<FabricClientCommandSource>)((LiteralArgumentBuilder)ClientCommands.literal(var0)
+                .then(ClientCommands.literal("random")
+                    .executes(c -> {
+                        com.ryclient.pathfinding.training.GotoTrainer.start(Minecraft.getInstance(), 0);
+                        return 1;
+                    })
+                    .then(ClientCommands.literal("forget").executes(c -> {
+                        com.ryclient.pathfinding.training.GotoMemory.forget();
+                        AltarMacro.say(Minecraft.getInstance(), ChatFormatting.GRAY, "Forgot everything goto training learned.");
+                        return 1;
+                    }))
+                    .then(ClientCommands.argument("trials", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 1000)).executes(c -> {
+                        com.ryclient.pathfinding.training.GotoTrainer.start(Minecraft.getInstance(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "trials"));
+                        return 1;
+                    })))
+                .then(ClientCommands.literal("clearCache").executes(c -> {
+                    int n = com.ryclient.pathfinding.training.GotoCache.clear();
+                    AltarMacro.say(Minecraft.getInstance(), ChatFormatting.GRAY,
+                        "Cleared " + n + " old files: goto logs, training logs, old RyClient logs and the learned goto memory.");
+                    return 1;
+                }))
                 .then(ClientCommands.literal("stop").executes(var0x -> {
+                    com.ryclient.pathfinding.route.Trip.stop(Minecraft.getInstance(), null);
+                    com.ryclient.pathfinding.route.HybridGo.stop(Minecraft.getInstance(), "Stopped.");
+                    com.ryclient.pathfinding.training.GotoTrainer.stop(Minecraft.getInstance(), "you stopped it");
+                    com.ryclient.pathfinding.aotv.AotvGo.stop(Minecraft.getInstance(), "Stopped.");
+                    com.ryclient.pathfinding.aotv.AirGo.stop(Minecraft.getInstance(), "Stopped.");
                     stop(Minecraft.getInstance(), "Stopped.");
                     return 1;
                 })))
-            .then(ClientCommands.argument("xyz", StringArgumentType.greedyString()).suggests((var0x, var1) -> {
-                if (var1.getRemaining().isEmpty()) {
+            .then(ClientCommands.literal("auto").then(coords("auto")))
+            .then(ClientCommands.literal("mixed").then(coords("mixed")))
+            .then(ClientCommands.literal("walk").then(coords("walk")))
+            .then(ClientCommands.literal("ether").then(coords("ether")))
+            .then(ClientCommands.literal("aotv").then(coords("aotv")))
+            .then(ClientCommands.literal("air").then(coords("air")))
+            .then(coords("auto"));
+    }
+
+    /** How /h goto travels: auto (walk, etherwarp shortcuts when set up), walk only, etherwarp, AOTV, or air. */
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<FabricClientCommandSource, String> coords(String mode) {
+        return ClientCommands.argument("xyz", StringArgumentType.greedyString()).suggests((var0x, var1) -> {
+                String typed = var1.getRemaining();
+                String[] parts = typed.trim().isEmpty() ? new String[0] : typed.trim().split("\\s+");
+                if (parts.length == 0) {
                     LocalPlayer var2 = Minecraft.getInstance().player;
                     var1.suggest("~ ~ ~");
                     if (var2 != null) {
                         var1.suggest(var2.getBlockX() + " " + var2.getBlockY() + " " + var2.getBlockZ());
                     }
+                } else if (mode.equals("auto") && (parts.length == 3 && typed.endsWith(" ") || parts.length == 4 && !typed.endsWith(" "))) {
+                    // after the coordinates: offer the travel modes
+                    String last = parts.length == 4 ? parts[3].toLowerCase(Locale.ROOT) : "";
+                    var builder = var1.createOffset(var1.getStart() + typed.length() - last.length());
+                    for (String m : MODES) {
+                        if (m.startsWith(last)) {
+                            builder.suggest(m);
+                        }
+                    }
+                    return builder.buildFuture();
                 }
 
                 return var1.buildFuture();
             }).executes(var0x -> {
-                start(Minecraft.getInstance(), StringArgumentType.getString(var0x, "xyz").trim());
+                String typed = StringArgumentType.getString(var0x, "xyz").trim();
+                String use = mode;
+                String[] parts = typed.split("[\\s,]+");
+                if (parts.length == 4 && java.util.Arrays.asList(MODES).contains(parts[3].toLowerCase(Locale.ROOT))) {
+                    use = parts[3].toLowerCase(Locale.ROOT);
+                    typed = typed.substring(0, typed.length() - parts[3].length()).trim();
+                }
+                start(Minecraft.getInstance(), typed, use);
                 return 1;
-            }));
+            });
     }
 
-    private static void start(Minecraft var0, String var1) {
+    /** Start /h goto from code (used by goto training). */
+    public static void travel(Minecraft mc, BlockPos to, String mode) {
+        start(mc, to.getX() + " " + to.getY() + " " + to.getZ(), mode);
+    }
+
+    private static void start(Minecraft var0, String var1, String mode) {
         LocalPlayer var2 = var0.player;
         if (var2 != null && var0.level != null) {
             String[] var3 = var1.split("[\\s,]+");
             if (var3.length != 3) {
-                AltarMacro.say(var0, ChatFormatting.RED, "Use /h goto <x> <y> <z> (~ works for relative, like ~10 ~ ~-5).");
+                AltarMacro.say(var0, ChatFormatting.RED, "Use /h goto [auto|mixed|walk|ether|aotv|air] <x> <y> <z> (~ works for relative, like ~10 ~ ~-5).");
             } else {
                 double var4;
                 double var6;
@@ -90,9 +151,24 @@ public final class GoTo {
                     return;
                 }
 
-                if (ModConfig.get().rotation.etherTravel && HuntWarps.etherSlot(var2) >= 0) {
-                    WarpTo.start(var0, BlockPos.containing(var4, var6, var8).below(), null);
+                BlockPos goal = BlockPos.containing(var4, var6, var8);
+                com.ryclient.pathfinding.training.GotoRunLog.begin(mode, var2.position(), goal);
+                if (mode.equals("auto")) {
+                    // try every way, fastest guess first, falling back down the list
+                    com.ryclient.pathfinding.route.Trip.start(var0, goal);
+                } else if (mode.equals("mixed")) {
+                    com.ryclient.pathfinding.route.HybridGo.start(var0, goal);
+                } else if (mode.equals("air")) {
+                    com.ryclient.pathfinding.aotv.AirGo.start(var0, goal);
+                } else if (mode.equals("aotv")) {
+                    com.ryclient.pathfinding.aotv.AotvGo.start(var0, goal);
+                } else if (mode.equals("ether") && HuntWarps.etherSlot(var2) < 0) {
+                    AltarMacro.say(var0, ChatFormatting.RED, "Etherwarp needs an Aspect of the Void in your hotbar.");
+                } else if (mode.equals("ether")) {
+                    com.ryclient.pathfinding.aotv.AotvCommands.stopOthers(var0);
+                    WarpTo.start(var0, goal.below(), null);
                 } else {
+                    com.ryclient.pathfinding.aotv.AotvCommands.stopOthers(var0);
                     if (LookAt.running()) {
                         LookAt.stop(var0, null);
                     }
@@ -104,7 +180,7 @@ public final class GoTo {
                     }
 
                     Walker.stop();
-                    noEther = false;
+                    noEther = mode.equals("walk");
                     warping = false;
                     warpCheck = 0;
                     targetBlock = BlockPos.containing(var4, var6, var8);
@@ -137,7 +213,8 @@ public final class GoTo {
     private static boolean dynamic() {
         ModConfig.Rotation var0 = ModConfig.get().rotation;
         LocalPlayer var1 = Minecraft.getInstance().player;
-        return var0.dynamicTravel && !noEther && var1 != null && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana();
+        return var0.dynamicTravel && !noEther && var1 != null && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()
+            && !com.ryclient.pathfinding.route.NoAbilityZones.blocked(var1.position());
     }
 
     private static BlockPos shortcut(Minecraft var0, LocalPlayer var1) {
@@ -156,6 +233,9 @@ public final class GoTo {
                 for (int var10 = var2.size() - 1; var10 >= var3 + var4 && var8 < 10; var10 -= var9) {
                     BlockPos var11 = (BlockPos)var2.get(var10);
                     BlockPos var12 = var11.below();
+                    if (Vec3.atCenterOf(var12).distanceTo(var1.position()) < 15.0) {
+                        break; // the rest is closer than 15 blocks: walk it
+                    }
                     if (!(Vec3.atCenterOf(var12).distanceTo(var5) > var6 - 1.0) && EtherRay.landing(var0.level, var12)) {
                         var8++;
                         if (EtherAim.castAim(var0.level, var1, var5, var12, var6) != null) {
@@ -178,6 +258,7 @@ public final class GoTo {
 
     public static void stop(Minecraft var0, String var1) {
         if (running()) {
+            com.ryclient.pathfinding.training.TravelReport.stopped(var1);
             target = null;
             if (warping) {
                 HuntEther.end(var0);

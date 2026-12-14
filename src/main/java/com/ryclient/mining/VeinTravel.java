@@ -57,11 +57,11 @@ public final class VeinTravel {
     }
 
     static boolean etherOk() {
-        return Miner.cfg().travelEther;
+        return Miner.cfg().travelEther && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.MINING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER);
     }
 
     static boolean walkOk() {
-        return Miner.cfg().travelWalk;
+        return Miner.cfg().travelWalk && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.MINING, com.ryclient.pathfinding.travel.TravelModes.Mode.WALK);
     }
 
     /** Mining through is automatic, but only in the Crystal Hollows (everywhere else it's off). */
@@ -188,6 +188,7 @@ public final class VeinTravel {
      * reached (it gets skipped), WALKING while on the way.
      */
     static Walker.Status tick(Minecraft mc, LocalPlayer p, BlockPos vein, double closeEnough) {
+        com.ryclient.pathfinding.travel.TravelModes.using(com.ryclient.pathfinding.travel.TravelModes.Module.MINING);
         ticks++;
         switch (how) {
             case ETHER -> {
@@ -245,7 +246,7 @@ public final class VeinTravel {
                     }
                     return Walker.Status.FAILED;
                 }
-                Walker.Status s = Walker.walkLooking(mc, p, Vec3.atBottomCenterOf(middle == null ? vein : middle), closeEnough, Miner.lookNear(p));
+                Walker.Status s = com.ryclient.pathfinding.travel.Travel.walkLooking(com.ryclient.pathfinding.travel.TravelModes.Module.MINING, mc, p, Vec3.atBottomCenterOf(middle == null ? vein : middle), closeEnough, Miner.lookNear(p));
                 if (s == Walker.Status.FAILED) {
                     Log.log("mine", "no walkable path to %s from %s%s", Log.p(middle == null ? vein : middle), Log.p(p.position()), tunnelOk() ? ", tunnelling" : ", skipping it for 60 s");
                 }

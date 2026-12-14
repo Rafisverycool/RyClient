@@ -106,7 +106,7 @@ public final class EtherRay {
         return new Vec3(-Mth.sin(var2) * Mth.cos(var3), -Mth.sin(var3), Mth.cos(var2) * Mth.cos(var3));
     }
 
-    static float[] angles(Vec3 var0, Vec3 var1) {
+    public static float[] angles(Vec3 var0, Vec3 var1) {
         double var2 = var1.x - var0.x;
         double var4 = var1.y - var0.y;
         double var6 = var1.z - var0.z;

@@ -317,7 +317,7 @@ public final class AutomationController {
 
     private void tickReturning(Minecraft var1, LocalPlayer var2, ModConfig var3) {
         if (this.home != null && this.ticksInState <= 400) {
-            Walker.Status var4 = Walker.walkTo(var1, var2, this.home, 0.3, null);
+            Walker.Status var4 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.FISHING, var1, var2, this.home, 0.3, null);
             if (var4 == Walker.Status.FAILED) {
                 this.pause(var1, PauseCause.manual("could not walk back to your fishing spot"));
             } else if (var4 == Walker.Status.ARRIVED) {

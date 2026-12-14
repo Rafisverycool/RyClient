@@ -264,7 +264,7 @@ public final class Fighter {
                     Rotator.settle();
                     if (cfg().walk && cfg().useLeash && var3.position().distanceTo(home) > 3.0) {
                         status = "Nothing around: back to the start";
-                        Walker.walkTo(var0, var3, home, 1.0, null);
+                        com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMBAT, var0, var3, home, 1.0, null);
                     } else {
                         status = "Looking for mobs";
                     }
@@ -298,7 +298,7 @@ public final class Fighter {
                         // of standing there swinging at a block
                         blocked++;
                         status = "Blocks in the way of " + var8 + ", moving";
-                        Walker.Status ws = Walker.walkTo(var0, var3, target.position(), 0.8, target);
+                        Walker.Status ws = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMBAT, var0, var3, target.position(), 0.8, target);
                         if (ws == Walker.Status.FAILED || blocked > 100) {
                             Log.log("fight", "can't get a clear hit on %s", var8);
                             blocked = 0;
@@ -326,7 +326,7 @@ public final class Fighter {
                         status = "Etherwarping to " + var8 + " (" + Math.round(var11) + " blocks)";
                     } else {
                         status = "Going to " + var8 + " (" + Math.round(var11) + " blocks)";
-                        Walker.Status var9 = Walker.walkTo(var0, var3, target.position(), Math.max(1.0, reachUse - 0.8), target);
+                        Walker.Status var9 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMBAT, var0, var3, target.position(), Math.max(1.0, reachUse - 0.8), target);
                         if (var9 == Walker.Status.FAILED || chase > 500) {
                             leave(target);
                         }
@@ -341,7 +341,7 @@ public final class Fighter {
     }
 
     private static boolean etherTo(Minecraft var0, LocalPlayer var1, double var2) {
-        if ((cfg().blatant || ModConfig.get().rotation.blatant) && !noMana && !(var2 < 8.0)) {
+        if ((cfg().blatant || ModConfig.get().rotation.blatant) && !noMana && !(var2 < 8.0) && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.COMBAT, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER)) {
             if (HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
                 BlockPos var4 = HuntEther.ground(var0, target.blockPosition().below(), 3);
                 if (var4 != null && !tooFar(Vec3.atCenterOf(var4), 3.0)) {

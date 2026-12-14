@@ -61,6 +61,23 @@ public final class Rotator {
     private Rotator() {
     }
 
+    /** What a turn is for, so etherwarp and AOTV aiming can each have their own speed multiplier. */
+    public enum Aim { NORMAL, ETHER, AOTV }
+
+    /** What the current turn is for. */
+    static Aim aim = Aim.NORMAL;
+    private static Aim nextAim = Aim.NORMAL;
+
+    /** The next lookAt is for this (used when the call goes through someone else's look helper). */
+    public static void nextAim(Aim kind) {
+        nextAim = kind;
+    }
+
+    public static void lookAt(Aim kind, float yaw, float pitch) {
+        nextAim = kind;
+        lookAt(yaw, pitch, 1.0F);
+    }
+
     public static void lookAt(float var0, float var1) {
         lookAt(var0, var1, 1.0F);
     }
@@ -94,6 +111,8 @@ public final class Rotator {
     }
 
     public static void lookAt(float var0, float var1, float var2) {
+        aim = nextAim;
+        nextAim = Aim.NORMAL;
         steering = false;
         glide = false;
         trackEntity = null;
@@ -103,6 +122,7 @@ public final class Rotator {
     }
 
     public static void steer(float var0, float var1) {
+        aim = Aim.NORMAL;
         trackEntity = null;
         releaseOnArrive = false;
         speedMul = 1.0F;
@@ -137,6 +157,7 @@ public final class Rotator {
     }
 
     public static void track(Entity var0) {
+        aim = Aim.NORMAL;
         steering = false;
         if (var0 != trackEntity) {
             aimOffset = ThreadLocalRandom.current().nextDouble(0.25, 0.7);
@@ -272,7 +293,11 @@ public final class Rotator {
     }
 
     public static int multiplier(ModConfig.Rotation var0) {
-        if (Hunter.running()) {
+        if (aim == Aim.ETHER) {
+            return var0.etherSpeed;
+        } else if (aim == Aim.AOTV) {
+            return var0.aotvSpeed;
+        } else if (Hunter.running()) {
             return ModConfig.get().hunt.turnSpeed;
         } else if (Catcher.running()) {
             return ModConfig.get().katch.turnSpeed;

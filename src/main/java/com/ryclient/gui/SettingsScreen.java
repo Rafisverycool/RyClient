@@ -167,17 +167,6 @@ public class SettingsScreen extends BrowserScreen {
             )
         );
         this.add(new SettingSwitch("Leave my mouse alone while running", () -> this.cfg().handsOff, () -> this.cfg().handsOff = !this.cfg().handsOff));
-        this.add(
-            new SettingSlider(
-                "Crafting grid speed",
-                1.0,
-                20.0,
-                0.5,
-                () -> this.cfg().placeClicksPerSecond,
-                var1x -> this.cfg().placeClicksPerSecond = var1x,
-                var0 -> String.format(Locale.ROOT, "%.1f clicks/s", var0)
-            )
-        );
         this.add(new SettingHeader("Craft"));
         this.add(
             new SettingSlider(
@@ -266,7 +255,6 @@ public class SettingsScreen extends BrowserScreen {
                 Minecraft.getInstance().gui.setScreen(new SettingsScreen(this.parent, this.macro));
             }
         }));
-        this.add(new SettingChoice("Clock", new String[]{"24h", "12h"}, () -> this.cfg().clock24 ? 0 : 1, var1x -> this.cfg().clock24 = var1x == 0));
         this.add(new SettingSwitch("Click sounds", () -> this.cfg().clickSounds, () -> this.cfg().clickSounds = !this.cfg().clickSounds));
         this.lookCtls
             .add(

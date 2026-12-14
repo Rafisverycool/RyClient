@@ -148,6 +148,12 @@ final class RyTicks {
                 StorageSearch.tick(var0);
                 LookAt.tick(var0);
                 GoTo.tick(var0);
+                com.ryclient.pathfinding.training.GotoTrainer.tick(var0);
+                com.ryclient.pathfinding.aotv.AotvCommands.tick(var0);
+                com.ryclient.pathfinding.route.HybridGo.tick(var0);
+                com.ryclient.pathfinding.route.Trip.tick(var0);
+                com.ryclient.pathfinding.training.GotoRunLog.tick(var0);
+                com.ryclient.pathfinding.travel.Travel.tick(var0);
                 NpcFinder.tick(var0);
                 NpcQuest.tick(var0);
                 NpcDialogue.tick(var0);
@@ -170,6 +176,7 @@ final class RyTicks {
                 Scheduler.tick(var0);
                 try (TemporaryCollection var2 = var0.collectPerTickGizmos()) {
                     GoTo.draw();
+                    com.ryclient.pathfinding.aotv.AotvRender.draw();
                     NpcFinder.draw();
                     Miner.draw();
                     Commissions.draw();

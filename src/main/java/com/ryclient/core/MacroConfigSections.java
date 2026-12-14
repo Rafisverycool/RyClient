@@ -25,7 +25,6 @@ public abstract class MacroConfigSections {
     public static class Calc {
         public double bonusChance = 0.45;
         public boolean bonusOnAllPieces = true;
-        public boolean valueDropsAtSellOffer = false;
         public Map<String, Integer> fragmentsPerPiece = new LinkedHashMap<>();
         public Map<String, Integer> essence = new LinkedHashMap<>();
         public List<MacroConfig.Drop> bonusDrops = new ArrayList<>(
@@ -70,7 +69,6 @@ public abstract class MacroConfigSections {
         public int font = 0;
         public boolean vignette = true;
         public boolean sparkles = true;
-        public boolean shimmer = true;
         /** Item changer: client-side look of items. Swaps: SkyBlock id (or vanilla id) -> vanilla item id. */
         public boolean itemChanger = true;
         public Map<String, String> itemSwaps = new LinkedHashMap<>();

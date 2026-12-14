@@ -677,6 +677,17 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> RotationsPage.rotEther(this, var1, var3x, var66)
                 )
                 + 6;
+            this.sectionY[6] = var27 + this.scroll;
+            var27 = this.fold(
+                    var1,
+                    "rTravel",
+                    "Travel modes",
+                    "Per module",
+                    true,
+                    var27,
+                    var3x -> RotationsPage.rotTravel(this, var1, var3x, var66)
+                )
+                + 6;
         } else {
             this.sectionY[0] = var27 + this.scroll;
             var27 = FishingPage.overview(this, var1, var27) + 6;

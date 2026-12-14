@@ -153,6 +153,18 @@ public final class RotationsPage {
         ));
     }
 
+    /** Travel modes: one row per module, a tick box for each way of getting around. */
+    static int rotTravel(SkillsScreen s, GuiGraphicsExtractor g, int y, ModConfig c) {
+        com.ryclient.pathfinding.travel.TravelModes t = c.travel;
+        for (com.ryclient.pathfinding.travel.TravelModes.Module m : com.ryclient.pathfinding.travel.TravelModes.Module.values()) {
+            boolean[] on = t.get(m);
+            y = s.checkRow(g, "rTravel" + m.name(), m.label,
+                m.ordinal() == 0 ? "Trips over 40 blocks fly or etherwarp if allowed. Walk off: long trips use abilities when they can." : "",
+                y, com.ryclient.pathfinding.travel.TravelModes.NAMES, on, i -> on[i] = !on[i]);
+        }
+        return y;
+    }
+
     static int rotEther(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Rotation var4 = var3.rotation;
         var2 = s.toggleRow(
@@ -263,7 +275,7 @@ public final class RotationsPage {
             var1,
             "rSpeed",
             "Rotation multiplier",
-            "For everything except fishing (fishing has its own in the Fishing tab). Multiplies the base pace. 1.00× = exactly the base, 2.00× = twice as fast, 0.50× = half. Now: 90° in about "
+            "For everything except fishing, etherwarp and AOTV (those have their own). Multiplies the base pace. 1.00× = exactly the base, 2.00× = twice as fast, 0.50× = half. Now: 90° in about "
                 + turn90(var6, var4.speed / 100.0)
                 + " ms.",
             var2,
@@ -273,6 +285,75 @@ public final class RotationsPage {
             300.0,
             5.0,
             SkillsScreen.TIMES
+        );
+        var2 = s.slider(
+            var1,
+            "rEtherSpeed",
+            "Etherwarp rotation multiplier",
+            "How fast it turns to aim an etherwarp (sneak + right-click), on its own, not the one above. Now: 90° in about "
+                + turn90(var6, var4.etherSpeed / 100.0)
+                + " ms.",
+            var2,
+            () -> var4.etherSpeed,
+            var1x -> var4.etherSpeed = (int)var1x,
+            20.0,
+            300.0,
+            5.0,
+            SkillsScreen.TIMES
+        );
+        var2 = s.slider(
+            var1,
+            "rAotvSpeed",
+            "AOTV rotation multiplier",
+            "How fast it turns to aim an AOTV teleport (plain right-click, ground and air pathfinding), separate from etherwarp. Now: 90° in about "
+                + turn90(var6, var4.aotvSpeed / 100.0)
+                + " ms.",
+            var2,
+            () -> var4.aotvSpeed,
+            var1x -> var4.aotvSpeed = (int)var1x,
+            20.0,
+            300.0,
+            5.0,
+            SkillsScreen.TIMES
+        );
+        var2 = s.slider(
+            var1,
+            "rAotvCps",
+            "AOTV clicks per second",
+            "How fast the AOTV pathfinder right-clicks. In the air it keeps clicking at this rate like spamming right-click; on the ground it's the fastest it will go.",
+            var2,
+            () -> var4.aotvCps,
+            var1x -> var4.aotvCps = var1x,
+            1.0,
+            30.0,
+            0.5,
+            SkillScreenBase.CPS
+        );
+        var2 = s.slider(
+            var1,
+            "rAirMin",
+            "Fly only past",
+            "/h goto only uses the AOTV flying pathfinder when the target is at least this far away. Closer than that it walks, AOTVs or etherwarps on the ground.",
+            var2,
+            () -> var4.airMinBlocks,
+            var1x -> var4.airMinBlocks = (int)Math.round(var1x),
+            10.0,
+            100.0,
+            5.0,
+            SkillScreenBase.BLOCKS_U
+        );
+        var2 = s.slider(
+            var1,
+            "rAotvCpsRandom",
+            "AOTV click randomness",
+            "How much each gap between clicks can vary, so it isn't a perfectly even rhythm. 0% = exact, 20% = each gap up to a fifth shorter or longer.",
+            var2,
+            () -> var4.aotvCpsRandom,
+            var1x -> var4.aotvCpsRandom = (int)Math.round(var1x),
+            0.0,
+            50.0,
+            5.0,
+            SkillScreenBase.PCT
         );
         return s.slider(
             var1,

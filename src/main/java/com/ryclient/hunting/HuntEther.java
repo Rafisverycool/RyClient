@@ -244,7 +244,9 @@ public final class HuntEther {
                 if (snap && !SilentAim.enabled()) {
                     snapTo(player, aimAt[0], aimAt[1]);
                 } else {
+                    Rotator.nextAim(Rotator.Aim.ETHER);
                     Hunter.lookNow(player, aimAt[0], aimAt[1]);
+                    Rotator.nextAim(Rotator.Aim.NORMAL); // silent aim doesn't use it
                 }
                 crouchT = crouched ? crouchT + 1 : 0;
                 float yaw = SilentAim.yaw(player);

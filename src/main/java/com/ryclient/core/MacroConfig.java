@@ -54,21 +54,8 @@ public class MacroConfig extends MacroConfigSections {
     public String theme = null;
     public int panelOpacity = 94;
     public int lookVersion = 0;
-    public boolean sidebarCollapsed = false;
-    public List<String> closedTabs = new ArrayList<>();
-    public List<String> tabOrder = new ArrayList<>();
     public boolean handsOff = true;
-    public int ambience = 0;
-    public int ambienceAmount = 36;
-    public boolean ambienceEverywhere = false;
-    public int glow = 60;
-    public boolean glowEverywhere = true;
-    public boolean flicker = true;
     public int roundness = 100;
-    public boolean candle = true;
-    public boolean showGlance = true;
-    public boolean showTips = true;
-    public boolean clock24 = true;
     public boolean clickSounds = true;
     public String nickname = "";
     public MacroConfig.RecCfg rec = new MacroConfig.RecCfg();
@@ -160,7 +147,6 @@ public class MacroConfig extends MacroConfigSections {
     public Map<String, Double> itemValues = new LinkedHashMap<>();
     public MacroConfig.Calc calc = new MacroConfig.Calc();
     public String sacrificeChatPrefix = "SACRIFICE!";
-    public String chatRewardName = "Dragon Essence";
 
     public boolean moduleOn(String var1) {
         return this.modules == null || this.modules.getOrDefault(var1, true);
@@ -279,9 +265,6 @@ public class MacroConfig extends MacroConfigSections {
                             var1.dungeons.wardrobeShown = new ArrayList<>();
                         }
 
-                        if (var1.closedTabs == null) {
-                            var1.closedTabs = new ArrayList<>();
-                        }
 
                         if (var1.schedule == null) {
                             var1.schedule = new MacroConfig.ScheduleCfg();
@@ -306,9 +289,6 @@ public class MacroConfig extends MacroConfigSections {
                         var1.schedule.breakAfter = Math.max(60, var1.schedule.breakAfter);
                         var1.schedule.breakFor = Math.max(10, var1.schedule.breakFor);
                         Scheduler.upgrade(var1);
-                        if (var1.tabOrder == null) {
-                            var1.tabOrder = new ArrayList<>();
-                        }
 
                         if (var1.misc == null) {
                             var1.misc = new MacroConfig.MiscCfg();

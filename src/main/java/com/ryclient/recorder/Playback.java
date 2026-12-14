@@ -130,7 +130,7 @@ public final class Playback {
     }
 
     static boolean walkTick(Minecraft var0) {
-        Walker.Status var1 = Walker.walkTo(var0, var0.player, new Vec3(Recorder.play.sx, Recorder.play.sy, Recorder.play.sz), 0.22, null);
+        Walker.Status var1 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.RECORDINGS, var0, var0.player, new Vec3(Recorder.play.sx, Recorder.play.sy, Recorder.play.sz), 0.22, null);
         if (var1 == Walker.Status.WALKING) {
             return false;
         } else {

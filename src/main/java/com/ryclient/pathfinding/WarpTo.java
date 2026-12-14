@@ -180,6 +180,7 @@ public final class WarpTo {
     }
 
     public static void stop(Minecraft var0, String var1) {
+        com.ryclient.pathfinding.training.TravelReport.stopped(var1);
         if (running()) {
             goal = null;
             follow = null;

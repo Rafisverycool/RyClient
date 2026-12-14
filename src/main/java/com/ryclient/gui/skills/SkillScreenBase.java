@@ -55,7 +55,7 @@ public abstract class SkillScreenBase extends BrowserScreen {
     int contentH;
     static final String[] FISH_SECTIONS = new String[]{"Overview", "Fishing", "Combat", "Rotations", "Safety", "HUD", "Sounds"};
     static final String[] FISH_FEATURES = new String[]{null, "fFish", "fCombat", "fRot", "fSafety", "fHud", "fSounds"};
-    static final String[] ROT_SECTIONS = new String[]{"Speed", "Feel", "Self-learning", "Blatant", "Walking", "Etherwarp travel"};
+    static final String[] ROT_SECTIONS = new String[]{"Speed", "Feel", "Self-learning", "Blatant", "Walking", "Etherwarp travel", "Travel modes"};
     static final String[] ROT_FEATURES = new String[]{null, "rFeel", "rLearnF", "rBlat", "rWalk", "rEther"};
     static final String[] MINE_SECTIONS = new String[]{
         "Overview", "Mithril", "Custom blocks", "Commissions", "Routes", "Tick gliding", "Rotations", "Movement", "Mining QoL"

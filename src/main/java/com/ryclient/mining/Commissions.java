@@ -293,7 +293,7 @@ public final class Commissions {
                             return;
                         }
 
-                        Walker.Status var2 = Walker.walkTo(var0, var1, Vec3.atBottomCenterOf(emissary()), 2.2, null);
+                        Walker.Status var2 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMMISSIONS, var0, var1, Vec3.atBottomCenterOf(emissary()), 2.2, null);
                         if (var2 == Walker.Status.ARRIVED) {
                             Walker.halt();
                             tries = 0;
@@ -371,7 +371,7 @@ public final class Commissions {
                     stop(var0, "No Emissary near " + emissary().toShortString() + ". Stand by it and use /h comm spot emissary.");
                 }
             } else if (var1.distanceTo(npc) > 3.6) {
-                Walker.walkTo(var0, var1, npc.position(), 2.0, npc);
+                com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMMISSIONS, var0, var1, npc.position(), 2.0, npc);
             } else {
                 Walker.halt();
                 Rotator.track(npc);
@@ -519,7 +519,7 @@ public final class Commissions {
                 job = new Commissions.Job(job.kind(), var2, job.name());
             }
 
-            Walker.Status var9 = Walker.walkTo(var0, var1, Vec3.atBottomCenterOf(spot(job.area())), 4.0, null);
+            Walker.Status var9 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMMISSIONS, var0, var1, Vec3.atBottomCenterOf(spot(job.area())), 4.0, null);
             status = "Walking to " + job.area().name();
             if (var9 == Walker.Status.ARRIVED) {
                 Walker.halt();
@@ -574,7 +574,7 @@ public final class Commissions {
                 status = "Looking for " + (job.kind() == Commissions.Kind.WALKERS ? "Glacite Walkers" : "Goblins");
                 Vec3 var8 = Vec3.atBottomCenterOf(spot(job.area()));
                 if (var1.position().distanceTo(var8) > 6.0) {
-                    Walker.walkTo(var0, var1, var8, 3.0, null);
+                    com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMMISSIONS, var0, var1, var8, 3.0, null);
                 } else {
                     Walker.halt();
                 }
@@ -582,7 +582,7 @@ public final class Commissions {
                 status = "Fighting " + label(mob);
                 double var7 = var1.distanceTo(mob);
                 if (var7 > 2.9) {
-                    Walker.walkTo(var0, var1, mob.position(), 2.2, mob);
+                    com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.COMMISSIONS, var0, var1, mob.position(), 2.2, mob);
                 } else {
                     Walker.halt();
                     Rotator.track(mob);

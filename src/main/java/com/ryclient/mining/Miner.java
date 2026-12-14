@@ -712,7 +712,7 @@ public final class Miner {
             Miner.Target var4 = walkTicks % 3 == 0 ? MinerTargets.bestInReach(var0, var1) : null;
             boolean var5 = var9 != null || var4 != null && MinerTargets.rank(var4.kind, var0.level.getBlockState(var4.pos)) <= chaseRank;
             if (var8 >= 0 && !var5 && walkTicks <= 120) {
-                Walker.Status var6 = Walker.walkLooking(var0, var1, Vec3.atBottomCenterOf(walkTarget), 1.6, lookNear(var1));
+                Walker.Status var6 = com.ryclient.pathfinding.travel.Travel.walkLooking(com.ryclient.pathfinding.travel.TravelModes.Module.MINING, var0, var1, Vec3.atBottomCenterOf(walkTarget), 1.6, lookNear(var1));
                 if (var6 != Walker.Status.WALKING) {
                     skip.put(walkTarget, System.currentTimeMillis() + 20000L);
                     Walker.halt();

@@ -110,6 +110,7 @@ public final class AotvTravel {
         }
 
         if (ModConfig.get().rotation.walkAotv
+            && com.ryclient.pathfinding.travel.TravelModes.allowsNow(com.ryclient.pathfinding.travel.TravelModes.Mode.GROUND)
             && Walker.aotvCool <= 0
             && !var8
             && var7 == null

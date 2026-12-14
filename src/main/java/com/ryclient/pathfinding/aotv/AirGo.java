@@ -1,0 +1,680 @@
+package com.ryclient.pathfinding.aotv;
+
+import com.ryclient.altar.macro.AltarMacro;
+import com.ryclient.core.Log;
+import com.ryclient.core.UserInput;
+import com.ryclient.pathfinding.Walker;
+import com.ryclient.rotation.Rotator;
+import java.util.Locale;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Experimental air pathfinder. Teleports straight up to a cruising height over everything on the way, hops toward
+ * the target with the AOTV (aiming a little up to make up for falling), dives along the straight line once nothing
+ * is in the way, then walks the last few blocks.
+ */
+public final class AirGo {
+    enum Phase { RISE, CRUISE, DESCEND, DIVE, ETHER, WALK }
+
+    /** Blocks of air kept between you and the terrain while flying, everywhere except the last two hops. */
+    static final double TERRAIN_GAP = 5.0;
+
+    /** Etherwarp the last stretch once the target is this close (and in etherwarp range and sight). */
+    static final double ETHER_FINISH = 50.0;
+
+    private static BlockPos targetBlock;
+    private static Vec3 target;
+    private static Phase phase;
+    private static double cruiseY;
+    private static long startedAt;
+    private static int ticks;
+    private static int cool;
+    private static int hops;
+    private static int raises;
+    private static int etherT;
+    private static boolean etherTried;
+    private static final TeleportWatch watch = new TeleportWatch();
+    private static final ClickPacer pacer = new ClickPacer();
+    /** Last cruise hop worked out, reused for a couple of ticks: the search is the costly part of flying. */
+    private static float[] cachedHop;
+    /** Direction of the hop before this one: new hops stay close to it, so the flight holds a line instead of zigzagging. */
+    private static float[] lastHop;
+    /** This flight's "straight up": a hand never lands on exactly -90, and keeps roughly the same slight lean all flight. */
+    private static float upPitch = -89.0F;
+    private static int cachedHopAt = -99;
+    private static Vec3 cachedHopFrom;
+    /** The flight check worthFlying just did, reused by start so it isn't worked out twice. */
+    private static FlightCheck.Plan lastPlan;
+    private static BlockPos lastPlanFor;
+    /** Where each click still on its way should land, oldest first (at most 2, so it never clicks blind). */
+    private static final java.util.ArrayDeque<Vec3[]> inFlight = new java.util.ArrayDeque<>(); // {from, expected}
+    /** Etherwarp finish attempts this flight (each try after a fresh hop landing). */
+    private static int etherTries;
+    private static double etherStartY;
+
+    private AirGo() {
+    }
+
+    public static boolean running() {
+        return target != null;
+    }
+
+    static BlockPos targetBlock() {
+        return targetBlock;
+    }
+
+    static double cruiseY() {
+        return cruiseY;
+    }
+
+    static Phase phase() {
+        return phase;
+    }
+
+    /**
+     * Whether /h goto should fly: an AOTV/AOTE in the hotbar, mana, the target 16+ blocks away, a wide open lane to
+     * fly in (hub, big Mines caverns; not tunnels), and the flight no longer than 2.5x the walking route. Flying wins
+     * those ties because it's quicker and it's what a player with an AOTV does anyway.
+     */
+    public static boolean worthFlying(Minecraft mc, BlockPos to) {
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null || p.isInWater() || p.isInLava() || AotvItem.lowMana() || AotvItem.slot(p) < 0) {
+            return false;
+        }
+        Vec3 pos = p.position();
+        Vec3 goal = Vec3.atBottomCenterOf(to);
+        int min = com.ryclient.fish.config.ModConfig.get().rotation.airMinBlocks;
+        if (pos.distanceTo(goal) < min) {
+            lastChoice = "under " + min + " blocks, not worth flying";
+            return false;
+        }
+        if (com.ryclient.pathfinding.training.GotoMemory.noFly(pos, goal)) {
+            lastChoice = "learned: flying kept failing around here";
+            return false;
+        }
+        int s = AotvItem.slot(p);
+        double r = AotvItem.range(p, s);
+        float toward = Rotator.anglesTo(pos, goal)[0];
+        if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(p.getYRot(), -90.0F), r) < 4.0
+            && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(toward, -45.0F), r) < 4.0
+            && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(toward, -60.0F), r) < 4.0
+            && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(toward, -75.0F), r) < 4.0) {
+            lastChoice = "roof right above you";
+            return false;
+        }
+        double lane = AirPlan.openLane(mc.level, pos, goal);
+        if (Double.isNaN(lane)) {
+            lastChoice = "tight space, no open lane to fly in";
+            return false;
+        }
+        // check the whole flight up front: climb, cruise corridor with room around you, way down
+        FlightCheck.Plan plan = FlightCheck.plan(mc.level, pos, goal, lane + TERRAIN_GAP, com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(pos, goal));
+        lastPlan = plan;
+        lastPlanFor = to;
+        if (!plan.ok()) {
+            lastChoice = plan.describe();
+            Log.log("goto", "air: %s", lastChoice);
+            return false;
+        }
+        double fly = plan.length();
+        double walk = com.ryclient.pathfinding.RouteLength.walking(mc, p, goal);
+        lastChoice = String.format(Locale.US, "%s; flying %.0f blocks vs walking %s", plan.describe(), fly,
+            Double.isInfinite(walk) ? "(no route)" : String.format(Locale.US, "%.0f blocks", walk));
+        Log.log("goto", "air or ground: %s", lastChoice);
+        return fly <= walk * 2.5;
+    }
+
+    /** Why the last {@link #worthFlying} call decided what it did, for the chat message. */
+    public static String lastChoice = "";
+
+    public static void start(Minecraft mc, BlockPos to) {
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) {
+            return;
+        }
+        AotvCommands.stopOthers(mc);
+        if (AotvItem.slot(p) < 0) {
+            AltarMacro.say(mc, ChatFormatting.RED, "Put an Aspect of the Void (or End) in your hotbar first.");
+            return;
+        }
+        targetBlock = to;
+        lastHop = null;
+        upPitch = -88.4F - java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 1.2F;
+        target = Vec3.atBottomCenterOf(to);
+        double lane = AirPlan.openLane(mc.level, p.position(), target);
+        double extra = com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(p.position(), target);
+        FlightCheck.Plan plan = to.equals(lastPlanFor) && lastPlan != null ? lastPlan
+            : FlightCheck.plan(mc.level, p.position(), target, Double.isNaN(lane) ? AirPlan.cruiseHeight(mc.level, p.position(), target) : lane + TERRAIN_GAP, extra);
+        lastPlan = null;
+        lastPlanFor = null;
+        com.ryclient.pathfinding.training.GotoRunLog.note("flight check: " + plan.describe());
+        if (plan.ok()) {
+            cruiseY = plan.cruiseY();
+        } else {
+            // asked for air anyway (/h goto ... air): fly as high as the checks went and let the in-flight checks cope
+            cruiseY = (Double.isNaN(lane) ? AirPlan.cruiseHeight(mc.level, p.position(), target) : lane + TERRAIN_GAP) + extra + 9.0;
+            AltarMacro.say(mc, ChatFormatting.GRAY, "Heads up: " + plan.describe() + ". Flying anyway since you asked.");
+        }
+        cruiseY = Math.min(cruiseY, mc.level.getMaxY() - 3.0);
+        phase = Phase.RISE;
+        startedAt = System.currentTimeMillis();
+        ticks = 0;
+        cool = 0;
+        pacer.reset();
+        hops = 0;
+        raises = 0;
+        etherTried = false;
+        etherTries = 0;
+        inFlight.clear();
+        watch.reset();
+        AltarMacro.say(mc, ChatFormatting.AQUA, String.format(Locale.US,
+            "[Experimental] Flying to %d %d %d (%.0f blocks) at y %.0f%s. /h airgo stop to cancel.",
+            to.getX(), to.getY(), to.getZ(), p.position().distanceTo(target), cruiseY,
+            AirPlan.unknownChunks ? " (some of the way isn't loaded, so going extra high)" : ""));
+    }
+
+    public static void stop(Minecraft mc, String why) {
+        if (!running()) {
+            return;
+        }
+        mc.options.keyUp.setDown(false);
+        com.ryclient.pathfinding.training.TravelReport.stopped(why);
+        if (phase == Phase.ETHER) {
+            com.ryclient.hunting.HuntEther.end(mc);
+        }
+        target = null;
+        watch.reset();
+        Walker.stop();
+        Rotator.settle();
+        if (why != null) {
+            AltarMacro.say(mc, ChatFormatting.GRAY, why);
+        }
+    }
+
+    public static void tick(Minecraft mc) {
+        if (!running()) {
+            return;
+        }
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) {
+            target = null;
+            Walker.stop();
+            return;
+        }
+        if (UserInput.lastPress() > startedAt + 400L) {
+            stop(mc, "Stopped: you took over.");
+            return;
+        }
+        if (mc.gui.screen() != null) {
+            Walker.halt();
+            return;
+        }
+        if (++ticks > 3600) {
+            stop(mc, "Gave up after 3 minutes.");
+            return;
+        }
+        if (cool > 0) {
+            cool--;
+        }
+
+        if (phase != Phase.WALK && com.ryclient.pathfinding.route.NoAbilityZones.justBlocked()) {
+            toWalk(mc, "Abilities are blocked here: walking the rest.");
+            return;
+        }
+
+        if (watch.waiting()) {
+            TeleportWatch.Result r = watch.tick(p);
+            if (r == TeleportWatch.Result.DONE) {
+                hops++;
+                Vec3[] hop = inFlight.poll();
+                if (hop != null) {
+                    Vec3 expected = hop[1];
+                    Vec3 lastClickFrom = hop[0];
+                    double off = p.position().distanceTo(expected);
+                    // the server lands you a bit off (block centres): move the clicks still on their way by the same
+                    // amount, so the next hops are aimed from where you really are instead of drifting off the line
+                    Vec3 shift = p.position().subtract(expected);
+                    for (Vec3[] h : inFlight) {
+                        h[0] = h[0].add(shift);
+                        h[1] = h[1].add(shift);
+                    }
+                    com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "%s hop landed %s, expected %s (%.1f off)", phase, fmt(p.position()), fmt(expected), off));
+                    if (off > 2.5 && p.position().distanceTo(lastClickFrom) < expected.distanceTo(lastClickFrom) - 2.0) {
+                        com.ryclient.pathfinding.training.TravelReport.airTrouble("hop stopped short: ran into something");
+                        cool = 3; // let the client catch up before the next click
+                        inFlight.clear();
+                    }
+                }
+                if (!inFlight.isEmpty()) {
+                    watch.begin(p);
+                } else if (etherTried && etherTries < 3 && phase != Phase.ETHER) {
+                    etherTried = false; // fresh landing: the etherwarp finish may try again
+                }
+            } else if (r == TeleportWatch.Result.MISSED) {
+                inFlight.clear();
+            }
+            if (r == TeleportWatch.Result.MISSED && watch.misses >= 3) {
+                com.ryclient.pathfinding.training.TravelReport.airTrouble("teleports stopped going through");
+                phase = Phase.WALK;
+                AltarMacro.say(mc, ChatFormatting.GRAY, "Teleports stopped going through (mana?): walking the rest.");
+                return;
+            }
+            // no waiting for the teleport to land: keep clicking at the AOTV CPS like spamming right-click
+        }
+
+        if (phase == Phase.WALK) {
+            walk(mc, p);
+            return;
+        }
+
+        if (phase == Phase.ETHER) {
+            etherFinish(mc, p);
+            return;
+        }
+
+        int slot = AotvItem.slot(p);
+        if (slot < 0) {
+            stop(mc, "Stopped: no Aspect of the Void/End in the hotbar.");
+            return;
+        }
+        if (AotvItem.lowMana()) {
+            phase = Phase.WALK;
+            AltarMacro.say(mc, ChatFormatting.GRAY, "Low on mana: dropping down and walking the rest.");
+            return;
+        }
+        Walker.halt();
+        mc.options.keyUp.setDown(true); // players hold W the whole flight
+        double range = AotvItem.range(p, slot);
+        // plan from where you'll be once the clicks already sent have landed
+        Vec3 pos = inFlight.isEmpty() ? p.position() : inFlight.peekLast()[1];
+
+        // etherwarp only from a fresh landing (nothing still on its way), so you aren't falling away from the aim
+        if (phase != Phase.RISE && !etherTried && inFlight.isEmpty() && !watch.waiting() && tryEther(mc, p)) {
+            return;
+        }
+
+        // close and about level with the target: a few steps (and a jump) beat another teleport
+        double flatNow = StraightStretch.flat(pos, target);
+        if (inFlight.isEmpty() && flatNow < 16.0 && Math.abs(target.y - pos.y) < 4.0 && (p.onGround() || pos.y - target.y > -1.0)) {
+            com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "%.0f blocks left and about level: walking", flatNow));
+            phase = Phase.WALK;
+            return;
+        }
+        if (pos.distanceTo(target) < 3.0 || p.onGround() && (phase == Phase.DIVE || phase == Phase.DESCEND) && StraightStretch.flat(pos, target) < range) {
+            phase = Phase.WALK;
+            return;
+        }
+
+        // straight shot to the target once nothing is in the way
+        if (phase != Phase.RISE) {
+            boolean clear = pos.distanceTo(target) < 80.0 && TeleportRay.lineClear(mc.level, p, pos, target);
+            if (clear && phase != Phase.DIVE) {
+                Log.log("airgo", "clear line to target from %s: diving", Log.p(p.blockPosition()));
+                phase = Phase.DIVE;
+            } else if (!clear && phase == Phase.DIVE) {
+                phase = Phase.CRUISE;
+            }
+            // right over the target but high up (flew over a mountain): come down instead of circling above it
+            boolean over = StraightStretch.flat(pos, target) < range * 1.2 && pos.y - target.y > 4.0;
+            if (phase == Phase.CRUISE && over) {
+                Log.log("airgo", "over the target at %s, coming down", Log.p(BlockPos.containing(pos)));
+                com.ryclient.pathfinding.training.GotoRunLog.note("over the target, coming down");
+                phase = Phase.DESCEND;
+            } else if (phase == Phase.DESCEND && !over && StraightStretch.flat(pos, target) > range * 2.0) {
+                phase = Phase.CRUISE;
+            }
+        }
+
+        float yaw;
+        float pitch;
+        switch (phase) {
+            case RISE -> {
+                if (pos.y >= cruiseY - 0.5) {
+                    phase = Phase.CRUISE;
+                    return;
+                }
+                yaw = p.getYRot();
+                pitch = upPitch;
+                // climb at an angle toward the target when there's room (gets you going while you go up), shallowest
+                // first; straight up only when nothing angled is clear for this hop and the one after
+                float toward = Rotator.anglesTo(pos, target)[0];
+                if (StraightStretch.flat(pos, target) > range * 2.0) {
+                    for (float a : new float[]{-50.0F, -60.0F, -70.0F, -80.0F}) {
+                        Vec3 dir = TeleportRay.dir(toward, a);
+                        if (TeleportRay.reach(mc.level, p, pos, dir, range) >= range - 0.5 && freeAhead(mc, p, pos, dir, range * 2.0) >= range * 2.0 - 1.0) {
+                            yaw = toward;
+                            pitch = a;
+                            break;
+                        }
+                    }
+                }
+                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                    // roof right above: try going up at an angle toward the target
+                    yaw = Rotator.anglesTo(pos, target)[0];
+                    pitch = -45.0F;
+                    if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                        toWalk(mc, "Roof above, can't go up from here: walking instead.");
+                        return;
+                    }
+                }
+            }
+            case CRUISE -> {
+                float[] hop;
+                if (cachedHop != null && ticks - cachedHopAt < 3 && cachedHopFrom != null && cachedHopFrom.distanceTo(pos) < 1.0) {
+                    hop = cachedHop;
+                } else {
+                    hop = humanize(mc, p, pos, cruiseHop(mc, p, pos, range), range);
+                    cachedHop = hop;
+                    if (hop != null) {
+                        lastHop = hop;
+                    }
+                    cachedHopAt = ticks;
+                    cachedHopFrom = pos;
+                }
+                yaw = hop == null ? 0.0F : hop[0];
+                pitch = hop == null ? 0.0F : hop[1];
+                if (hop == null) {
+                    if (++raises > 6) {
+                        toWalk(mc, "Kept running into things up here: dropping down and walking.");
+                        return;
+                    }
+                    com.ryclient.pathfinding.training.TravelReport.airTrouble("blocked at cruising height");
+                    cruiseY = Math.min(mc.level.getMaxY() - 3.0, cruiseY + 6.0);
+                    phase = Phase.RISE;
+                    Log.log("airgo", "blocked while cruising, going up to y %.0f", cruiseY);
+                    com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "no clear hop from %s, climbing to y %.0f", fmt(pos), cruiseY));
+                    return;
+                }
+            }
+            case DESCEND -> {
+                // down toward the target; if that's blocked, straight down, then steep angles around it
+                float toward = Rotator.anglesTo(pos, target)[0];
+                float[] at = Rotator.anglesTo(pos, target.add(0.0, 0.1, 0.0));
+                float[][] tries = {at, {toward, 90.0F}, {toward, 70.0F}, {toward + 90.0F, 70.0F}, {toward - 90.0F, 70.0F}, {toward + 180.0F, 70.0F}};
+                float[] pick = null;
+                for (float[] t : tries) {
+                    if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(t[0], t[1]), range) >= Math.min(range - 0.5, pos.distanceTo(target) - 1.0)) {
+                        pick = t;
+                        break;
+                    }
+                }
+                if (pick == null) {
+                    return; // nothing clear: let yourself fall onto whatever is below
+                }
+                yaw = pick[0];
+                pitch = pick[1];
+            }
+            default -> { // DIVE
+                float[] a = Rotator.anglesTo(pos, target.add(0.0, 0.1, 0.0));
+                yaw = a[0];
+                pitch = a[1];
+                double want = Math.min(range, pos.distanceTo(target)) - 1.0;
+                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < want) {
+                    phase = Phase.CRUISE; // something in the way after all
+                    return;
+                }
+            }
+        }
+
+        fire(mc, p, slot, yaw, pitch, pos, range);
+    }
+
+    /**
+     * Picks the cruising hop: straight at the target, aimed a bit up to cancel the fall, but if anything is within one
+     * teleport (with a margin) it tries nearby angles (higher first, then a little left/right) and takes the clear one
+     * that still gets closest to the target. Null when nothing nearby is fully clear.
+     */
+    private static float[] cruiseHop(Minecraft mc, LocalPlayer p, Vec3 pos, double range) {
+        float toward = Rotator.anglesTo(pos, target)[0];
+        // far out: hold cruising height. Within 80 blocks: slope down (or up) toward the target's height, as low as
+        // the hop checks allow, so you arrive near its level instead of high above it
+        double flatLeft = StraightStretch.flat(pos, target);
+        // far out (100+ blocks): hold cruising height. Closer: head for the target itself, up or down, as soon as the
+        // way there is clear, so once you're past a mountain you start coming down instead of holding height over it
+        boolean near = flatLeft < 100.0;
+        double wantY = cruiseY;
+        double climb = wantY - pos.y + 1.0;
+        float base = near ? Rotator.anglesTo(pos, target.add(0.0, 1.0, 0.0))[1]
+            : (float) Math.max(-40.0, Math.min(45.0, -Math.toDegrees(Math.atan2(climb, range))));
+        base = Math.max(-40.0F, Math.min(50.0F, base));
+        float[] pitchTry = {0.0F, -6.0F, 8.0F, -12.0F, 16.0F, -20.0F, 25.0F, -30.0F, -40.0F, -50.0F};
+        float[] yawTry = {0.0F, -12.0F, 12.0F, -25.0F, 25.0F, -40.0F, 40.0F, -55.0F, 55.0F, -70.0F, 70.0F};
+        float[] best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        double bestPenalty = 0.0;
+        // every hop but the last two keeps TERRAIN_GAP blocks of air around you; if no hop manages that, the
+        // closest-to-the-ground one is still better than hanging in the air
+        boolean keepGap = flatLeft > range * 2.0;
+        float[] tight = null;
+        double tightScore = Double.NEGATIVE_INFINITY;
+        // look this far ahead along each direction: a wall 30 blocks out already bends the line, so it curves
+        // around things wide and early instead of flying at them and swerving at the last second
+        double look = Math.min(range * 3.0, flatLeft);
+        Vec3 flatTo = new Vec3(target.x - pos.x, 0.0, target.z - pos.z).normalize();
+        for (float dy : yawTry) {
+            for (float dp : pitchTry) {
+                float yaw = toward + dy;
+                float pitch = Math.max(-60.0F, Math.min(55.0F, base + dp));
+                Vec3 dir = TeleportRay.dir(yaw, pitch);
+                Vec3 end = TeleportRay.end(mc.level, p, pos, dir, range);
+                if (end == null || end.distanceTo(pos) < range - 0.5) {
+                    continue; // something within one teleport
+                }
+                double progress = end.subtract(pos).multiply(1.0, 0.0, 1.0).dot(flatTo);
+                boolean useful = near ? pos.distanceTo(target) - end.distanceTo(target) > 2.0 : progress > range * 0.25;
+                if (!useful) {
+                    continue;
+                }
+                // stay near the last hop's line (a person holds a direction and corrects gently, they don't zigzag)
+                double steady = lastHop == null ? 0.0
+                    : Math.abs(Rotator.wrap(yaw - lastHop[0])) * 0.02 + Math.abs(pitch - lastHop[1]) * 0.015;
+                double raw = (near
+                    // close: how much nearer the target (in 3D) the hop gets you
+                    ? pos.distanceTo(target) - end.distanceTo(target) - Math.abs(dy) * 0.04 - Math.abs(dp) * 0.02
+                    : progress - Math.abs(dy) * 0.04 - Math.abs(dp) * 0.03 - Math.abs(wantY - end.y) * 0.2) - steady;
+                // the look-ahead only ever lowers the score: skip the costly rays for a hop that can't win anyway
+                if (raw <= bestScore) {
+                    continue;
+                }
+                double ahead = freeAhead(mc, p, pos, dir, look);
+                double penalty = Math.max(0.0, look - 1.0 - ahead) * 0.7;
+                double score = raw - penalty;
+                if (keepGap && score > bestScore && freeAhead(mc, p, pos, dir, range, TERRAIN_GAP) < range - 0.5) {
+                    if (score > tightScore) {
+                        tightScore = score;
+                        tight = new float[]{yaw, pitch};
+                    }
+                    continue; // this hop passes within 5 blocks of the terrain
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestPenalty = penalty;
+                    best = new float[]{yaw, pitch};
+                }
+            }
+            if (best != null && dy == 0.0F && bestPenalty == 0.0) {
+                break; // straight ahead is clear a long way out: don't go sideways for nothing
+            }
+        }
+        return best != null ? best : tight;
+    }
+
+    /**
+     * A hand doesn't aim to the exact degree: nudge the chosen hop a little (well under a degree, bell-shaped), and
+     * keep the nudge only if that hop is still fully clear for one teleport.
+     */
+    private static float[] humanize(Minecraft mc, LocalPlayer p, Vec3 pos, float[] hop, double range) {
+        if (hop == null) {
+            return null;
+        }
+        java.util.concurrent.ThreadLocalRandom r = java.util.concurrent.ThreadLocalRandom.current();
+        float yaw = hop[0] + (float) Math.max(-1.5, Math.min(1.5, r.nextGaussian() * 0.6));
+        float pitch = Math.max(-60.0F, Math.min(55.0F, hop[1] + (float) Math.max(-1.0, Math.min(1.0, r.nextGaussian() * 0.4))));
+        Vec3 end = TeleportRay.end(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range);
+        return end != null && end.distanceTo(pos) >= range - 0.5 ? new float[]{yaw, pitch} : hop;
+    }
+
+    /** Hypixel puts you in the middle of the block you teleport into. */
+    private static Vec3 snap(Vec3 v) {
+        return new Vec3(Math.floor(v.x) + 0.5, v.y, Math.floor(v.z) + 0.5);
+    }
+
+    /**
+     * How far you could keep going along {@code dir} (up to {@code max}) before your body, with a block of room on each
+     * side and above, would touch something. Rays at the corners of that wider body; cheap enough to run every tick.
+     */
+    private static double freeAhead(Minecraft mc, LocalPlayer p, Vec3 from, Vec3 dir, double max) {
+        return freeAhead(mc, p, from, dir, max, 1.0);
+    }
+
+    /** {@link #freeAhead} with {@code room} blocks of space kept on each side, below and above your body. */
+    private static double freeAhead(Minecraft mc, LocalPlayer p, Vec3 from, Vec3 dir, double max, double room) {
+        Vec3 side = new Vec3(-dir.z, 0.0, dir.x);
+        if (side.lengthSqr() < 1.0E-4) {
+            side = new Vec3(1.0, 0.0, 0.0);
+        }
+        side = side.normalize().scale(0.3 + room - 0.1);
+        double best = max;
+        for (double h : room > 1.0 ? new double[]{0.1 - room, 1.0, 1.8 + room} : new double[]{0.1, 1.0, 2.8}) {
+            for (int s = -1; s <= 1; s++) {
+                Vec3 a = from.add(side.scale(s)).add(0.0, h, 0.0);
+                net.minecraft.world.phys.HitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(a, a.add(dir.scale(best)),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                    best = Math.min(best, hit.getLocation().distanceTo(a));
+                }
+            }
+        }
+        return best;
+    }
+
+    private static String fmt(Vec3 v) {
+        return String.format(Locale.US, "%.1f,%.1f,%.1f", v.x, v.y, v.z);
+    }
+
+    private static void fire(Minecraft mc, LocalPlayer p, int slot, float yaw, float pitch, Vec3 from, double range) {
+        if (!AotvItem.hold(p, slot)) {
+            return;
+        }
+        Rotator.lookAt(Rotator.Aim.AOTV, yaw, pitch);
+        if (cool > 0 || !pacer.ready()) {
+            return;
+        }
+        if (!Rotator.aimed(phase == Phase.DIVE ? 3.0F : 6.0F)) {
+            // still turning: while cruising keep clicking wherever the camera points as long as that hop is clear and
+            // still heads roughly the right way, instead of hanging in the air and dropping while the turn finishes
+            if (phase != Phase.CRUISE || p.getXRot() < -45.0F || p.getXRot() > 25.0F
+                || Math.abs(Rotator.wrap(p.getYRot() - Rotator.anglesTo(from, target)[0])) > 75.0F
+                || freeAhead(mc, p, from, TeleportRay.dir(p.getYRot(), p.getXRot()), range * 2.0) < range * 2.0 - 1.0) {
+                return;
+            }
+        }
+        // check again with where the camera really points now, from where you'll really be
+        Vec3 end = TeleportRay.end(mc.level, p, from, TeleportRay.dir(p.getYRot(), p.getXRot()), range);
+        double need = phase == Phase.CRUISE ? range - 0.5 : phase == Phase.RISE ? 2.0 : 1.0;
+        if (end == null || end.distanceTo(from) < need) {
+            return;
+        }
+        // spam right-click like a player: the server only takes one teleport every few ticks, the extra clicks just
+        // make sure there's never a gap. Only the first click of each teleport gets a predicted landing (the next hop
+        // is planned from there); the spam ones go wherever the camera points, which is that next hop already.
+        for (int i = 0; i < 2 && pacer.ready(); i++) {
+            if (!AotvItem.use(mc, p)) {
+                break;
+            }
+            pacer.clicked();
+            if (inFlight.isEmpty()) {
+                inFlight.add(new Vec3[]{from, snap(end)});
+                com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "%s click from %s yaw %.0f pitch %.0f -> expect %s", phase, fmt(from), p.getYRot(), p.getXRot(), fmt(end)));
+                if (!watch.waiting()) {
+                    watch.begin(p);
+                }
+            }
+        }
+    }
+
+    /** Within 50 blocks with the landing block in sight: start an etherwarp onto it instead of more AOTV hops. */
+    private static boolean tryEther(Minecraft mc, LocalPlayer p) {
+        int ether = com.ryclient.hunting.HuntWarps.etherSlot(p);
+        int mana = com.ryclient.hunting.Hunter.mana();
+        if (ether < 0 || com.ryclient.pathfinding.LobbySwap.lowMana() || mana >= 0 && mana < 120) {
+            return false;
+        }
+        BlockPos land = targetBlock.below();
+        Vec3 eye = p.position().add(0.0, com.ryclient.pathfinding.EtherRay.eyeHeight(mc), 0.0);
+        double reach = Math.min(ETHER_FINISH, com.ryclient.hunting.HuntEther.range() - 1.0);
+        double up = land.getY() + 1.0 - p.getY();
+        double dist = Vec3.atCenterOf(land).distanceTo(eye);
+        if (dist < 15.0) {
+            return false; // too short to be worth an etherwarp: AOTV/walk the last bit
+        }
+        if (dist > reach || !com.ryclient.pathfinding.EtherRay.landing(mc.level, land)
+            || com.ryclient.pathfinding.EtherAim.castAim(mc.level, p, eye, land, com.ryclient.hunting.HuntEther.range()) == null) {
+            return false;
+        }
+        Log.log("airgo", "%.0f blocks out with the target in sight: etherwarping onto %s", eye.distanceTo(Vec3.atCenterOf(land)), Log.p(land));
+        com.ryclient.hunting.HuntEther.begin(land);
+        phase = Phase.ETHER;
+        etherT = 0;
+        etherTried = true;
+        etherTries++;
+        etherStartY = p.getY();
+        com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "etherwarp finish try %d from %s onto %s (%.0f blocks)", etherTries, fmt(p.position()), Log.p(land), dist));
+        return true;
+    }
+
+    private static void etherFinish(Minecraft mc, LocalPlayer p) {
+        Walker.halt();
+        com.ryclient.hunting.HuntEther.Result r = com.ryclient.hunting.HuntEther.tick(mc, p, com.ryclient.hunting.HuntWarps.etherSlot(p));
+        if (r == com.ryclient.hunting.HuntEther.Result.GOING) {
+            // falling while lining up spoils the aim, and a multi-hop re-plan from mid-air just burns mana:
+            // give up quickly, AOTV on and try again from the next landing
+            boolean fell = etherStartY - p.getY() > 2.5;
+            boolean detour = com.ryclient.hunting.HuntEther.hopsLeft() > 1;
+            if (++etherT < 30 && !fell && !detour) {
+                return;
+            }
+            com.ryclient.hunting.HuntEther.end(mc);
+            String why = fell ? "fell while aiming" : detour ? "needed a detour" : "took too long";
+            Log.log("airgo", "etherwarp finish dropped (%s), back to AOTV", why);
+            com.ryclient.pathfinding.training.GotoRunLog.note("etherwarp finish dropped (" + why + "), back to AOTV hops");
+            phase = TeleportRay.lineClear(mc.level, p, p.position(), target) ? Phase.DIVE : Phase.CRUISE;
+            return;
+        }
+        com.ryclient.hunting.HuntEther.end(mc);
+        Log.log("airgo", "etherwarp finish: %s", r);
+        if (r == com.ryclient.hunting.HuntEther.Result.DONE || r == com.ryclient.hunting.HuntEther.Result.NO_MANA) {
+            phase = Phase.WALK; // landed (or out of mana): walk whatever is left
+        } else {
+            com.ryclient.pathfinding.training.TravelReport.airTrouble("etherwarp finish didn't work, kept flying");
+            phase = Phase.CRUISE;
+        }
+    }
+
+    private static void toWalk(Minecraft mc, String why) {
+        com.ryclient.pathfinding.training.TravelReport.airTrouble(why);
+        phase = Phase.WALK;
+        AltarMacro.say(mc, ChatFormatting.GRAY, why);
+    }
+
+    private static void walk(Minecraft mc, LocalPlayer p) {
+        if (!p.onGround() && !p.isInWater()) {
+            Walker.halt(); // still falling
+            return;
+        }
+        Walker.Status s = Walker.walkTo(mc, p, target, 0.6, null);
+        if (s == Walker.Status.ARRIVED) {
+            double secs = (System.currentTimeMillis() - startedAt) / 1000.0;
+            target = null;
+            Walker.stop();
+            Rotator.settle();
+            AltarMacro.say(mc, ChatFormatting.GREEN, String.format(Locale.US, "Arrived in %.1f s with %d teleport%s.", secs, hops, hops == 1 ? "" : "s"));
+        } else if (s == Walker.Status.FAILED) {
+            stop(mc, "Landed, but there's no walking path to the target from here.");
+        }
+    }
+}

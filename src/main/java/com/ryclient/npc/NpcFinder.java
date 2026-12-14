@@ -253,7 +253,7 @@ public final class NpcFinder {
 
     private static boolean etherOk(LocalPlayer p) {
         MacroConfig c = RyClient.config();
-        return (c == null || c.npcQuestEther) && HuntWarps.etherSlot(p) >= 0 && p.position().distanceTo(pos(to)) > 12.0;
+        return (c == null || c.npcQuestEther) && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(p) >= 0 && p.position().distanceTo(pos(to)) > 12.0;
     }
 
     private static void begin(Minecraft var0) {
@@ -360,7 +360,7 @@ public final class NpcFinder {
             }
 
             last = var1.position();
-            Walker.Status var2 = Walker.walkTo(var0, var1, pos(to), NEAR[near], null);
+            Walker.Status var2 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, var0, var1, pos(to), NEAR[near], null);
             if (var2 == Walker.Status.ARRIVED) {
                 Walker.stop();
                 since = System.currentTimeMillis();

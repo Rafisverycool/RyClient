@@ -830,6 +830,8 @@ final class RyCommands {
                     .then(LookAt.command("lookAt"))
                     .then(LookAt.command("lookat"))
                     .then(GoTo.command("goto"))
+                    .then(com.ryclient.pathfinding.aotv.AotvCommands.ground("aotvgo"))
+                    .then(com.ryclient.pathfinding.aotv.AotvCommands.air("airgo"))
                     .then(NpcFinder.command("npc")).then(NpcQuest.command("quest")).then(ClientCommands.literal("files").executes(ctxf -> {
                                 RyClient.openFiles();
                                 return 1;

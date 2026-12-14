@@ -116,7 +116,7 @@ public final class PathSearch {
                                                         ? 2.5
                                                         : (var28 > 0.0 ? 0.1 : -var28 * 0.25 + (var28 < -3.05 ? (-var28 - 3.0) * (-var28 - 3.0) * 0.5 : 0.0))
                                                 )
-                                                + (Walker.avoid.contains(var27.pos) ? 12 : 0)
+                                                + (Walker.avoid.contains(var27.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var27.pos)
                                                 + (var18.dx == 0 && var18.dz == 0 || var18.dx == var24 && var18.dz == var25 ? 0.0 : 0.35),
                                             var2,
                                             var3
@@ -139,7 +139,7 @@ public final class PathSearch {
                                 var39,
                                 var37[0],
                                 var37[1],
-                                1.0 + extra(var0, var39) + 2.5 + (var39.floor - var18.floor) * 0.5 + (Walker.avoid.contains(var39.pos) ? 12 : 0),
+                                1.0 + extra(var0, var39) + 2.5 + (var39.floor - var18.floor) * 0.5 + (Walker.avoid.contains(var39.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var39.pos),
                                 var2,
                                 var3
                             );
@@ -153,7 +153,7 @@ public final class PathSearch {
                             Walker.Cell var29 = AotvTravel.gapJump(var0, var18, var38[0], var38[1], var40, var7);
                             if (var29 != null && Math.abs(var29.pos.getX() - var5.getX()) <= 160 && Math.abs(var29.pos.getZ() - var5.getZ()) <= 160) {
                                 if (!var29.done) {
-                                    offer(var6, var18, var29, var38[0], var38[1], var40 + 1 + 4 + var40 + (Walker.avoid.contains(var29.pos) ? 12 : 0), var2, var3);
+                                    offer(var6, var18, var29, var38[0], var38[1], var40 + 1 + 4 + var40 + (Walker.avoid.contains(var29.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var29.pos), var2, var3);
                                 }
                                 break;
                             }

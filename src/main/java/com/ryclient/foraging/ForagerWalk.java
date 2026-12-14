@@ -141,7 +141,8 @@ public final class ForagerWalk {
             }
         }
 
-        Walker.Status var6 = Walker.walkLooking(var0, var1, Vec3.atBottomCenterOf(Forager.spot), 0.35, var2);
+        com.ryclient.pathfinding.travel.TravelModes.using(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING);
+        Walker.Status var6 = com.ryclient.pathfinding.travel.Travel.walkLooking(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, var0, var1, Vec3.atBottomCenterOf(Forager.spot), 0.35, var2);
         Chopper.attack(var0, Forager.onWay != null && Walker.watching() && Chopper.on(var0, Forager.onWay.pos()));
         if (Forager.walkFrom != null && !(var1.position().distanceTo(Forager.walkFrom) > 0.4)) {
             Forager.walkStill++;
@@ -239,7 +240,7 @@ public final class ForagerWalk {
     }
 
     static boolean perchFor(Minecraft var0, LocalPlayer var1, BlockPos var2) {
-        if (Forager.cfg().branchWarp && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
+        if (Forager.cfg().branchWarp && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
             BlockPos var3 = null;
             double var4 = Double.MAX_VALUE;
             Vec3 var6 = Vec3.atCenterOf(var2);

@@ -486,6 +486,18 @@ public abstract class ModConfigSections {
     public static final class Rotation {
         public int speed = 100;
         public int fishSpeed = 100;
+        /** Rotation multiplier for etherwarp aiming (sneak + right-click), separate from everything else. */
+        public int etherSpeed = 100;
+        /** Rotation multiplier for AOTV teleport aiming (plain right-click), separate from etherwarp. */
+        public int aotvSpeed = 100;
+        /** AOTV pathfinder right-clicks per second. */
+        public double aotvCps = 20.0;
+        /** 1 once the old 8 cps default was moved up to 12. */
+        public int aotvCpsVersion = 3;
+        /** How much each click gap can vary, in percent of the average gap. */
+        public int aotvCpsRandom = 10;
+        /** /h goto only flies when the target is at least this many blocks away. */
+        public int airMinBlocks = 40;
         public int maxSpeed = 450;
         public int curve = 100;
         public int jitter = 100;

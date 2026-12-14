@@ -274,7 +274,7 @@ public final class NpcQuest {
             go(Phase.TALK, "Talking to " + p.name());
             return;
         }
-        boolean ether = (c == null || c.npcQuestEther) && HuntWarps.etherSlot(pl) >= 0;
+        boolean ether = (c == null || c.npcQuestEther) && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(pl) >= 0;
         if (ether && sameIsland(mc, p) && d > 12.0) {
             Entity npc = npcEntity(mc, p);
             if (npc != null) {

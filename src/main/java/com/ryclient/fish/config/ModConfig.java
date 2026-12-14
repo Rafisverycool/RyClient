@@ -35,6 +35,7 @@ public final class ModConfig extends ModConfigSections {
     public ModConfig.Sounds sounds = new ModConfig.Sounds();
     public ModConfig.AntiAfk antiAfk = new ModConfig.AntiAfk();
     public ModConfig.Rotation rotation = new ModConfig.Rotation();
+    public com.ryclient.pathfinding.travel.TravelModes travel = new com.ryclient.pathfinding.travel.TravelModes();
     public ModConfig.Mining mining = new ModConfig.Mining();
     public ModConfig.Foraging forage = new ModConfig.Foraging();
     public ModConfig.Failsafe failsafe = new ModConfig.Failsafe();
@@ -179,6 +180,10 @@ public final class ModConfig extends ModConfigSections {
             this.rotation = var1.rotation;
         }
 
+        if (this.travel == null) {
+            this.travel = new com.ryclient.pathfinding.travel.TravelModes();
+        }
+
         if (this.rotation.profiles == null) {
             this.rotation.profiles = new HashMap<>();
         }
@@ -270,6 +275,29 @@ public final class ModConfig extends ModConfigSections {
         this.mining.giveUpSec = Math.clamp((long)this.mining.giveUpSec, 3, 60);
         this.rotation.speed = Math.clamp((long)this.rotation.speed, 20, 300);
         this.rotation.fishSpeed = Math.clamp((long)this.rotation.fishSpeed, 20, 300);
+        this.rotation.etherSpeed = this.rotation.etherSpeed <= 0 ? 100 : Math.clamp((long)this.rotation.etherSpeed, 20, 300);
+        if (this.rotation.aotvCpsVersion < 1) {
+            if (this.rotation.aotvCps == 8.0) {
+                this.rotation.aotvCps = 12.0; // old default: faster now
+            }
+            this.rotation.aotvCpsVersion = 1;
+        }
+        if (this.rotation.aotvCpsVersion < 2) {
+            if (this.rotation.aotvCpsRandom == 20) {
+                this.rotation.aotvCpsRandom = 10; // old default: steadier clicking now
+            }
+            this.rotation.aotvCpsVersion = 2;
+        }
+        if (this.rotation.aotvCpsVersion < 3) {
+            if (this.rotation.aotvCps == 12.0) {
+                this.rotation.aotvCps = 20.0; // spam-click like the example recording (~25/s)
+            }
+            this.rotation.aotvCpsVersion = 3;
+        }
+        this.rotation.aotvCps = this.rotation.aotvCps <= 0.0 ? 12.0 : Math.max(1.0, Math.min(30.0, this.rotation.aotvCps));
+        this.rotation.airMinBlocks = this.rotation.airMinBlocks <= 0 ? 40 : Math.clamp((long)this.rotation.airMinBlocks, 10, 100);
+        this.rotation.aotvCpsRandom = Math.clamp((long)this.rotation.aotvCpsRandom, 0, 50);
+        this.rotation.aotvSpeed = this.rotation.aotvSpeed <= 0 ? 100 : Math.clamp((long)this.rotation.aotvSpeed, 20, 300);
         if (this.rotation.maxSpeed <= 0) {
             this.rotation.maxSpeed = 450;
         }

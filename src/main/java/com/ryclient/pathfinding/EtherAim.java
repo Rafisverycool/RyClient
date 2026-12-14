@@ -111,7 +111,7 @@ public final class EtherAim {
         return prediction ? faceAim(world, null, eye, target, range, true) : aim(world, null, eye, target, range);
     }
 
-    static float[] castAim(BlockGetter world, Entity player, Vec3 eye, BlockPos block, double range) {
+    public static float[] castAim(BlockGetter world, Entity player, Vec3 eye, BlockPos block, double range) {
         return faceAim(world, player, eye, block, range, false);
     }
 

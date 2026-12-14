@@ -133,7 +133,7 @@ public final class AreaSweep {
             new Vec3(Math.clamp(var6.x, var7.minX, var7.maxX), Math.clamp(var6.y, var7.minY, var7.maxY), Math.clamp(var6.z, var7.minZ, var7.maxZ))
         );
         if (var8 > var3.meleeReach) {
-            Walker.Status var10 = Walker.walkTo(var1, var2, var5.position(), Math.max(1.0, var3.meleeReach - 0.8), var5);
+            Walker.Status var10 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.FISHING, var1, var2, var5.position(), Math.max(1.0, var3.meleeReach - 0.8), var5);
             if (var10 == Walker.Status.FAILED) {
                 Walker.stop();
                 GiveUp.skip(var5);

@@ -108,7 +108,7 @@ public class AltarScreen extends BrowserScreen {
         this.profY = this.barY + this.barH + 8;
         this.profW = this.barW;
         this.profH = this.listY + this.listH - this.profY;
-        this.setH = this.profH - 96 > 80 ? 96 : 0;
+        this.setH = this.profH - 116 > 80 ? 116 : 0;
         if (this.setH > 0) {
             this.profH = this.profH - (this.setH + 8);
             this.setY = this.profY + this.profH + 8;
@@ -344,6 +344,17 @@ public class AltarScreen extends BrowserScreen {
             var4.save();
         }, () -> {
             var4.bigOrderPurse = Math.min(100000000L, var4.bigOrderPurse + 1000000L);
+            var4.save();
+        });
+        var7 += 20;
+        // how fast fragments go into the crafting grid (also paces craft mode's grid)
+        var1.text(this.font, "Crafting grid speed", var5, var7 + 4, -724230, false);
+        double cps = Math.max(1.0, Math.min(20.0, var4.placeClicksPerSecond));
+        this.stepper(var1, "cps", String.format(Locale.ROOT, "%.1f cps", cps), var5 + var6, var7, var2, var3, () -> {
+            var4.placeClicksPerSecond = Math.max(1.0, cps - 0.5);
+            var4.save();
+        }, () -> {
+            var4.placeClicksPerSecond = Math.min(20.0, cps + 0.5);
             var4.save();
         });
         var7 += 20;
