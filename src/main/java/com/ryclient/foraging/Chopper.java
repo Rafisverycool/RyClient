@@ -227,7 +227,10 @@ public final class Chopper {
 
                 lean(var1, var6);
                 look(var6, Forager.shot.aim());
-                attack(var0, onLog(var0));
+                // the base of the tree: only break it standing on the ground at about its level
+                boolean baseOk = !TreeScanner.footLog(Forager.shot.pos())
+                    || var1.onGround() && Math.abs(var1.getY() - Forager.shot.pos().getY()) <= 1.5;
+                attack(var0, baseOk && onLog(var0));
             } else {
                 boolean var7 = var1.onGround();
                 if (var7 && !Forager.wasGround) {

@@ -393,7 +393,8 @@ public final class PathSearch {
                 for (int var7 = -1; var7 <= 1; var7++) {
                     if (var6 != 0 || var7 != 0) {
                         if (!clear(var0, var1.getX() + var6, var1.getZ() + var7, var2 + Walker.STEP, var2 + 1.8)) {
-                            var4 += var6 != 0 && var7 != 0 ? 0.12 : 0.25;
+                            // keep off walls: in the open a path a block away wins, in a corridor every cell pays it
+                            var4 += var6 != 0 && var7 != 0 ? 0.5 : 1.0;
                         } else if (AotvTravel.deep(var0, var1.getX() + var6 + 0.5, var1.getZ() + var7 + 0.5, var2)) {
                             var4 += var6 != 0 && var7 != 0 ? 0.3 : 0.6;
                         }

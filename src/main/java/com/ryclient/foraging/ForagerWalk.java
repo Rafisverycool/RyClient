@@ -493,11 +493,13 @@ public final class ForagerWalk {
         ArrayList<Forager.Spot> var3 = new ArrayList<>();
         Vec3 var4 = var1.position();
         double var5 = var1.blockInteractionRange() + 0.9;
-        double var7 = Forager.cfg().jump ? ForagerJumps.jumpHeight(var1) : 0.0;
+        // the base of the tree is chopped standing on the ground at about its level, never by jumping at it
+        boolean base = TreeScanner.footLog(var2);
+        double var7 = Forager.cfg().jump && !base ? ForagerJumps.jumpHeight(var1) : 0.0;
 
         for (int var9 = -4; var9 <= 4; var9++) {
             for (int var10 = -4; var10 <= 4; var10++) {
-                for (int var11 = -((int)Math.ceil(Math.min(12.0, var7) + var5 + var1.getEyeHeight())); var11 <= 2; var11++) {
+                for (int var11 = base ? -2 : -((int)Math.ceil(Math.min(12.0, var7) + var5 + var1.getEyeHeight())); var11 <= (base ? 1 : 2); var11++) {
                     BlockPos var12 = var2.offset(var9, var11, var10);
                     if (!Forager.unreachable.contains(var12) && !Forager.tried.contains(var12)) {
                         Vec3 var13 = Vec3.atBottomCenterOf(var12);
@@ -527,6 +529,7 @@ public final class ForagerWalk {
             }
 
             if (var20 == null
+                && !base
                 && Forager.cfg().jump
                 && !Forager.lowHead.contains(var23.feet())
                 && Forager.level.getFluidState(var23.feet()).isEmpty()
