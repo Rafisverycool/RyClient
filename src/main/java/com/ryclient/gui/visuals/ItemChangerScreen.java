@@ -144,7 +144,27 @@ public class ItemChangerScreen extends Screen {
         y = this.slider(g, "Forward / back", v.handZ, -1.0F, 1.0F, f -> v.handZ = f, y, "");
         y = this.slider(g, "Pitch", v.handPitch, -180.0F, 180.0F, f -> v.handPitch = f, y, "°");
         y = this.slider(g, "Yaw", v.handYaw, -180.0F, 180.0F, f -> v.handYaw = f, y, "°");
-        this.slider(g, "Roll", v.handRoll, -180.0F, 180.0F, f -> v.handRoll = f, y, "°");
+        y = this.slider(g, "Roll", v.handRoll, -180.0F, 180.0F, f -> v.handRoll = f, y, "°");
+
+        // --- swing (visual only)
+        y += 6;
+        g.text(this.font, "SWING", this.x + 4, y, -8948865, false);
+        y += 14;
+        Ui.card(g, this.x, y, w, 22);
+        g.text(this.font, "No swing", this.x + 6, y + 7, -724230, false);
+        this.ui.toggle(g, "icNoSwing", this.x + w / 2 - 34, y + 4, v.noSwing, () -> {
+            v.noSwing = !v.noSwing;
+            RyClient.config().save();
+        });
+        g.text(this.font, "Swing speed", this.x + w / 2 + 6, y + 7, -724230, false);
+        this.ui.toggle(g, "icSwingOn", this.x + w - 32, y + 4, v.customSwing, () -> {
+            v.customSwing = !v.customSwing;
+            RyClient.config().save();
+        });
+        y += 24;
+        if (v.customSwing && !v.noSwing) {
+            this.slider(g, "Swing time", v.swingTicks, 1.0F, 20.0F, f -> v.swingTicks = Math.round(f), y, " ticks");
+        }
         super.extractRenderState(g, mx, my, pt);
     }
 
@@ -152,7 +172,7 @@ public class ItemChangerScreen extends Screen {
         int w = W;
         Ui.card(g, this.x, y, w, 22);
         g.text(this.font, name, this.x + 6, y + 7, -724230, false);
-        String shown = unit.equals("°") ? Math.round(val) + "°" : String.format(Locale.ROOT, "%.2f", val) + unit;
+        String shown = unit.equals("°") || unit.equals(" ticks") ? Math.round(val) + unit : String.format(Locale.ROOT, "%.2f", val) + unit;
         g.text(this.font, shown, this.x + w - 6 - this.font.width(shown), y + 7, -6382936, false);
         int bx = this.x + 88;
         int bw = w - 88 - 46;

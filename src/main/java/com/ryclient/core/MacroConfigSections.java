@@ -84,6 +84,11 @@ public abstract class MacroConfigSections {
         public float handPitch = 0.0F;
         public float handYaw = 0.0F;
         public float handRoll = 0.0F;
+        /** Item changer: your hand never plays the swing animation (visual only, swings are still sent). */
+        public boolean noSwing = false;
+        /** Item changer: fixed swing animation length in ticks (vanilla is 6), ignoring Haste and Mining Fatigue. */
+        public boolean customSwing = false;
+        public float swingTicks = 6.0F;
         /** Mob ESP: entity type id (e.g. minecraft:zombie) -> box colour (RRGGBB). A mob is highlighted when it is in here. */
         public boolean mobEsp = false;
         public Map<String, Integer> mobEspMobs = new LinkedHashMap<>();

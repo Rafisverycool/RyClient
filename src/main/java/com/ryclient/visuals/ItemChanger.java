@@ -93,6 +93,17 @@ public final class ItemChanger {
         }
     }
 
+    /** No swing: your arm and held item stay still when you swing. */
+    public static boolean noSwing() {
+        return on() && cfg().noSwing;
+    }
+
+    /** Swing animation length to use for your own player, or -1 for the normal one. */
+    public static int swingTicks() {
+        MacroConfig.VisualsCfg v = cfg();
+        return on() && v.customSwing ? Math.max(1, Math.round(v.swingTicks)) : -1;
+    }
+
     public static void resetHand() {
         MacroConfig.VisualsCfg v = cfg();
         v.handWidth = v.handHeight = v.handDepth = 1.0F;

@@ -24,7 +24,8 @@
     "LightmapMixin",
     "GuiTextMixin",
     "StringSplitterMixin",
-    "BobMixin"
+    "BobMixin",
+    "SwingMixin"
   ],
   "injectors": {
     "defaultRequire": 1
