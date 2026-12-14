@@ -69,8 +69,8 @@ public final class DiscordRpc {
         "Touching grass (digitally)", "Powered by a cat in a hat", "Grinding so you don't have to", "Mining at 20 blocks per second",
         "Definitely not a macro", "Hypixel SkyBlock, but comfy", "Coins go brrr", "One more vein, then bed"
     );
-    private static final long UPDATE_MS = 15_000;
-    private static final long ROTATE_MS = 30_000;
+    private static final long UPDATE_MS = 5_000; // Discord allows 5 status updates per 20 s, so 5 s stays under it
+    private static final long ROTATE_MS = 4_500; // a little under UPDATE_MS so every update shows a new line
     private static final long START = System.currentTimeMillis() / 1000;
 
     private static Thread thread;
@@ -199,7 +199,7 @@ public final class DiscordRpc {
                 c.discordAppId = StringArgumentType.getString(ctx, "id");
                 c.discordRpc = true;
                 c.save();
-                say("Discord app id set. The status shows within 15 s if Discord is open.");
+                say("Discord app id set. The status shows within 5 s if Discord is open.");
                 return 1;
             })))
             .then(ClientCommands.literal("image").then(ClientCommands.argument("key", StringArgumentType.greedyString()).executes(ctx -> {
