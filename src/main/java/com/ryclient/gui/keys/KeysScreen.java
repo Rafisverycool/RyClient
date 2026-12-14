@@ -127,7 +127,7 @@ public class KeysScreen extends BrowserScreen {
             String var7 = this.keyAt(var3, var5);
             if (var7 != null) {
                 GuiUtil.clickSound();
-                if (var1.button() == 1) {
+                if (var1.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
                     KeyHolder.setMode(var7, 0);
                 } else {
                     KeyHolder.cycle(var7);

@@ -351,7 +351,8 @@ public class DashboardScreen extends Screen {
             // credits: the cat
             int ky = sy + 28;
             g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, fx + 10, ky, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
-            g.text(this.font, "By Raf and Ym3i", fx + 40, ky + 8, MUTED, false);
+            g.text(this.font, "RyClient", fx + 40, ky + 2, TEXT, false);
+            g.text(this.font, "By Raf and Ym3i", fx + 40, ky + 13, MUTED, false);
         }
 
         // ---- header
@@ -635,13 +636,13 @@ public class DashboardScreen extends Screen {
                 return;
             }
             case "fillA", "line", "range" -> {
-                if (this.lastButton == 2) {
+                if (this.lastButton == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE) {
                     this.numKey = key;
                     this.numBuf.setLength(0);
                     this.focus = 3;
                     return;
                 }
-                int dir = this.lastButton == 1 ? -1 : 1;
+                int dir = this.lastButton == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT ? -1 : 1;
                 switch (key) {
                     case "fillA" -> v.mobEspFillAlpha = Math.round(step(new float[]{0, 26, 51, 64, 102, 153, 204}, v.mobEspFillAlpha, dir));
                     case "line" -> v.mobEspLineWidth = step(new float[]{1.0F, 1.5F, 2.0F, 3.0F, 4.0F}, v.mobEspLineWidth, dir);

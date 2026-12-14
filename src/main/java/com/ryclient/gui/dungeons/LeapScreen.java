@@ -483,7 +483,7 @@ public class LeapScreen extends Screen {
             }
 
             int var10 = this.cardAt(var3, var5, 4);
-            if (var10 >= 0 && var1.button() == 1) {
+            if (var10 >= 0 && var1.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
                 List var13 = cfg().leapOrder;
                 String var9 = (String)var13.get(var10);
                 var13.set(var10, (String)var13.get(4));
