@@ -35,6 +35,40 @@ public final class ColorPicker {
         this.a = (var6 >>> 24) / 255.0F;
     }
 
+    private static final net.minecraft.resources.Identifier WHEEL_ID = net.minecraft.resources.Identifier.fromNamespaceAndPath("ryclient", "dynamic/color_wheel");
+    private static net.minecraft.client.renderer.texture.DynamicTexture wheelTex;
+    private static int wheelV = -1;
+
+    /** The hue/saturation wheel at brightness v, as a 105x105 texture (rebuilt only when v changes by a step). */
+    private static net.minecraft.resources.Identifier wheel(float v) {
+        int step = Math.round(v * 50.0F);
+        if (wheelTex == null) {
+            wheelTex = new net.minecraft.client.renderer.texture.DynamicTexture(() -> "ryclient color wheel", 105, 105, false);
+            net.minecraft.client.Minecraft.getInstance().getTextureManager().register(WHEEL_ID, wheelTex);
+        }
+        if (step != wheelV) {
+            wheelV = step;
+            com.mojang.blaze3d.platform.NativeImage img = wheelTex.getPixels();
+            float val = step / 50.0F;
+            for (int py = 0; py < 105; py++) {
+                for (int px = 0; px < 105; px++) {
+                    double dx = px - 52;
+                    double dy = py - 52;
+                    double d = Math.sqrt(dx * dx + dy * dy);
+                    int c = 0;
+                    if (d <= 52.5) {
+                        float hue = (float) Math.toDegrees(Math.atan2(dy, dx));
+                        int alpha = d > 51.5 ? 128 : 255;
+                        c = alpha << 24 | Theme.hsv(hue, (float) Math.min(1.0, d / 52.0), val);
+                    }
+                    img.setPixel(px, py, c);
+                }
+            }
+            wheelTex.upload();
+        }
+        return WHEEL_ID;
+    }
+
     private int argb() {
         return Math.round(this.a * 255.0F) << 24 | Theme.hsv(this.h, this.s, this.v);
     }
@@ -60,20 +94,9 @@ public final class ColorPicker {
         var1.text(var2, this.title, this.x + 8, this.y + 6, -724230, false);
         int var3 = this.cx();
         int var4 = this.cy();
-        byte var5 = 2;
-        int var6 = Math.round(this.a * 255.0F);
-
-        for (byte var7 = -52; var7 <= 52; var7 += var5) {
-            for (byte var8 = -52; var8 <= 52; var8 += var5) {
-                double var9 = Math.sqrt(var8 * var8 + var7 * var7);
-                if (!(var9 > 52.0)) {
-                    boolean var11 = ((var8 + 52) / 4 + (var7 + 52) / 4) % 2 == 0;
-                    var1.fill(var3 + var8, var4 + var7, var3 + var8 + var5, var4 + var7 + var5, var11 ? -10855846 : -6645094);
-                    float var12 = (float)Math.toDegrees(Math.atan2(var7, var8));
-                    var1.fill(var3 + var8, var4 + var7, var3 + var8 + var5, var4 + var7 + var5, var6 << 24 | Theme.hsv(var12, (float)(var9 / 52.0), this.v));
-                }
-            }
-        }
+        // the wheel is one small image, rebuilt only when brightness changes, then drawn in a single call
+        // (drawing it square by square every frame froze the game)
+        var1.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, wheel(this.v), var3 - 52, var4 - 52, 0.0F, 0.0F, 105, 105, 105, 105, 105, 105);
 
         double var18 = Math.toRadians(this.h);
         int var19 = var3 + (int)Math.round(Math.cos(var18) * this.s * 52.0);
@@ -84,17 +107,17 @@ public final class ColorPicker {
         short var21 = 130;
         int var13 = this.barY(0);
 
-        for (int var14 = 0; var14 < var21; var14++) {
-            var1.fill(var20 + var14, var13, var20 + var14 + 1, var13 + 8, 0xFF000000 | Theme.hsv(this.h, this.s, (float)var14 / (var21 - 1)));
+        for (int var14 = 0; var14 < var21; var14 += 5) {
+            var1.fill(var20 + var14, var13, var20 + var14 + 5, var13 + 8, 0xFF000000 | Theme.hsv(this.h, this.s, (float)var14 / (var21 - 1)));
         }
 
         knob(var1, var20 + Math.round(this.v * (var21 - 1)), var13);
         int var22 = this.barY(1);
         Ui.checker(var1, var20, var22, var21, 8);
 
-        for (int var15 = 0; var15 < var21; var15++) {
+        for (int var15 = 0; var15 < var21; var15 += 5) {
             var1.fill(
-                var20 + var15, var22, var20 + var15 + 1, var22 + 8, Math.round((float)(255 * var15) / (var21 - 1)) << 24 | Theme.hsv(this.h, this.s, this.v)
+                var20 + var15, var22, var20 + var15 + 5, var22 + 8, Math.round((float)(255 * var15) / (var21 - 1)) << 24 | Theme.hsv(this.h, this.s, this.v)
             );
         }
 

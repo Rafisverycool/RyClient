@@ -69,6 +69,11 @@ public class DashboardScreen extends Screen {
     private boolean espOpen = true;
     /** The "Select mobs" popup, and the colour picker opened from a picked mob's colour dot. */
     private boolean selectOpen;
+    /** The Colour(s) window: picked mobs on the left, one colour wheel on the right. */
+    private boolean colourOpen;
+    /** Mob being coloured in that window; null = all of them. */
+    private String colourKey;
+    private int colourScroll;
     private int popScroll;
     private int popMax;
     private com.ryclient.gui.ColorPicker picker;
@@ -286,7 +291,7 @@ public class DashboardScreen extends Screen {
     private void drawAll(GuiGraphicsExtractor g) {
         this.realMx = this.mx;
         this.realMy = this.my;
-        if (this.selectOpen) {
+        if (this.selectOpen || this.colourOpen) {
             this.mx = -10000;
             this.my = -10000;
         }
@@ -351,8 +356,9 @@ public class DashboardScreen extends Screen {
             // credits: the cat
             int ky = sy + 28;
             g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, fx + 10, ky, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
-            g.text(this.font, "RyClient", fx + 40, ky + 2, TEXT, false);
-            g.text(this.font, "By Raf and Ym3i", fx + 40, ky + 13, MUTED, false);
+            g.text(this.font, net.minecraft.network.chat.Component.literal("RyClient").withStyle(net.minecraft.ChatFormatting.BOLD), fx + 40, ky + 2, TEXT, false);
+            g.text(this.font, net.minecraft.network.chat.Component.literal("By Raf and Ym3i ")
+                .append(net.minecraft.network.chat.Component.literal("\u2764").withColor(0xFF5577)), fx + 40, ky + 13, MUTED, false);
         }
 
         // ---- header
@@ -441,6 +447,12 @@ public class DashboardScreen extends Screen {
             g.nextStratum();
             this.drawPopup(g);
         }
+        if (this.colourOpen) {
+            this.mx = this.realMx;
+            this.my = this.realMy;
+            g.nextStratum();
+            this.drawColours(g);
+        }
         if (this.picker != null) {
             g.nextStratum();
             this.picker.draw(g, this.font);
@@ -464,17 +476,114 @@ public class DashboardScreen extends Screen {
         this.picker = new com.ryclient.gui.ColorPicker("Box colour + opacity", px, py, () -> MobEsp.argbOf(key), c -> MobEsp.setArgb(key, c));
     }
 
-    /** The Colour button: one colour + opacity for every picked mob at once. */
+    private static final int COL_LIST_W = 170;
+
+    /** Opens the Colour(s) window, colouring every picked mob until one is chosen from its list. */
     private void openPickerAll() {
+        this.colourOpen = true;
+        this.colourScroll = 0;
+        this.selectColour(null);
+    }
+
+    private void closeColours() {
+        this.colourOpen = false;
+        this.picker = null;
+    }
+
+    private int colourPanelX() {
+        return (this.width - (COL_LIST_W + com.ryclient.gui.ColorPicker.W + 30)) / 2;
+    }
+
+    private int colourPanelY() {
+        return Math.max(8, (this.height - (com.ryclient.gui.ColorPicker.H + 44)) / 2);
+    }
+
+    /** Points the wheel at one mob (or all of them when key is null). */
+    private void selectColour(String key) {
+        this.colourKey = key;
+        int px = this.colourPanelX() + 10 + COL_LIST_W + 10;
+        int py = this.colourPanelY() + 34;
         List<String> keys = new ArrayList<>(vis().mobEspMobs.keySet());
-        int px = Math.max(8, Math.min(this.mx, this.width - com.ryclient.gui.ColorPicker.W - 8));
-        int py = Math.max(8, Math.min(this.my + 12, this.height - com.ryclient.gui.ColorPicker.H - 8));
-        this.picker = new com.ryclient.gui.ColorPicker("Colour for every mob", px, py,
-            () -> keys.isEmpty() ? 0xFF000000 | MobEsp.COLORS[0] : MobEsp.argbOf(keys.get(0)), c -> {
-                for (String k : vis().mobEspMobs.keySet()) {
-                    MobEsp.setArgb(k, c);
+        if (key == null) {
+            this.picker = new com.ryclient.gui.ColorPicker("Every mob", px, py,
+                () -> keys.isEmpty() ? 0xFF000000 | MobEsp.COLORS[0] : MobEsp.argbOf(keys.get(0)), c -> {
+                    for (String k : vis().mobEspMobs.keySet()) {
+                        MobEsp.setArgb(k, c);
+                    }
+                });
+        } else {
+            this.picker = new com.ryclient.gui.ColorPicker(this.colourName(key), px, py, () -> MobEsp.argbOf(key), c -> MobEsp.setArgb(key, c));
+        }
+    }
+
+    private String colourName(String key) {
+        if (key.startsWith(MobEsp.CUSTOM)) {
+            return this.customLabel(key);
+        }
+        return BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(key)).map(MobEsp::name).orElse(key);
+    }
+
+    /** The Colour(s) window. The wheel itself is the picker, drawn on top of this. */
+    private void drawColours(GuiGraphicsExtractor g) {
+        g.fill(0, 0, this.width, this.height, 0x99000000);
+        this.ui.hit(0, 0, this.width, this.height, this::closeColours);
+        int x = this.colourPanelX();
+        int y = this.colourPanelY();
+        int w = COL_LIST_W + com.ryclient.gui.ColorPicker.W + 30;
+        int h = com.ryclient.gui.ColorPicker.H + 44;
+        GuiUtil.roundedRect(g, x - 1, y - 1, w + 2, h + 2, 13, 0xFF2A3142);
+        GuiUtil.roundedRect(g, x, y, w, h, 12, FRAME);
+        this.ui.hit(x, y, w, h, () -> {
+        });
+        g.text(this.font, net.minecraft.network.chat.Component.literal("Colour(s)").withStyle(net.minecraft.ChatFormatting.BOLD), x + 12, y + 12, TEXT, false);
+        g.text(this.font, "Click a mob, then pick its colour", x + 12, y + 23, MUTED, false);
+        int cx = x + w - 26;
+        boolean overClose = this.over(cx - 5, y + 8, 22, 20);
+        if (overClose) {
+            GuiUtil.roundedRect(g, cx - 5, y + 8, 22, 20, 6, CHIP_HOVER);
+        }
+        Icons.draw(g, "close", cx, y + 12, 12, overClose ? TEXT : MUTED);
+        this.ui.hit(cx - 5, y + 8, 22, 20, this::closeColours);
+
+        List<String> rows = new ArrayList<>();
+        rows.add(null);
+        rows.addAll(vis().mobEspMobs.keySet());
+        int lx = x + 10;
+        int top = y + 36;
+        int bottom = y + h - 10;
+        int rowH = 22;
+        int maxScroll = Math.max(0, rows.size() * rowH - (bottom - top));
+        this.colourScroll = Math.max(0, Math.min(this.colourScroll, maxScroll));
+        g.enableScissor(lx, top, lx + COL_LIST_W, bottom);
+        this.ui.clip(top, bottom);
+        int ry = top - this.colourScroll;
+        for (String k : rows) {
+            if (ry + rowH >= top && ry <= bottom) {
+                boolean sel = java.util.Objects.equals(k, this.colourKey);
+                boolean hov = this.over(lx, ry, COL_LIST_W, rowH - 2);
+                GuiUtil.roundedRect(g, lx, ry, COL_LIST_W, rowH - 2, 6, sel ? Theme.accent() : hov ? CHIP_HOVER : CHIP);
+                int tx = lx + 6;
+                if (k != null && !k.startsWith(MobEsp.CUSTOM)) {
+                    EntityType<?> t = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(k)).orElse(null);
+                    if (t != null) {
+                        MobHeads.draw(g, t, tx - 2, ry + 2, 16);
+                        tx += 18;
+                    }
                 }
-            });
+                String name = k == null ? "All mobs" : this.colourName(k);
+                g.text(this.font, this.font.plainSubstrByWidth(name, COL_LIST_W - (tx - lx) - 22), tx, ry + 6, sel ? Theme.onAccent() : TEXT, false);
+                if (k != null) {
+                    GuiUtil.roundedRect(g, lx + COL_LIST_W - 16, ry + 6, 8, 8, 4, 0xFF000000 | MobEsp.colorOf(k));
+                }
+                this.ui.hit(lx, ry, COL_LIST_W, rowH - 2, () -> this.selectColour(k));
+            }
+            ry += rowH;
+        }
+        this.ui.unclip();
+        g.disableScissor();
+        if (rows.size() == 1) {
+            g.text(this.font, "Pick mobs first", lx + 6, top + rowH + 4, MUTED, false);
+        }
     }
 
     /** "Select mobs": the ESP target list in a window over the menu. Clicking outside closes it. */
@@ -603,7 +712,7 @@ public class DashboardScreen extends Screen {
         int n = vis().mobEspMobs.size();
         return List.of(
             new String[]{"Select mobs" + (n > 0 ? " (" + n + ")" : ""), "select"},
-            new String[]{"Colour", "colour"},
+            new String[]{"Colour(s)", "colour"},
             new String[]{"Through walls", v.mobEspThroughWalls ? "1" : "0"},
             new String[]{"Tracers", v.mobEspTracers ? "1" : "0"},
             new String[]{"Names", v.mobEspLabels ? "1" : "0"},
@@ -960,6 +1069,10 @@ public class DashboardScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        if (this.colourOpen) {
+            this.colourScroll = Math.max(0, this.colourScroll - (int) Math.signum(sy) * 22);
+            return true;
+        }
         if (this.selectOpen) {
             this.popScroll = Math.max(0, Math.min(this.popMax, this.popScroll - (int) Math.signum(sy) * 26));
             return true;
@@ -973,6 +1086,13 @@ public class DashboardScreen extends Screen {
         this.lastButton = e.button();
         if (this.focus == 3) {
             this.numKey = null;
+        }
+        if (this.colourOpen) {
+            // the wheel first, then the window's list / close button / outside
+            if (this.picker == null || !this.picker.press(e.x(), e.y())) {
+                this.ui.click(e.x(), e.y());
+            }
+            return true;
         }
         if (this.picker != null) {
             if (!this.picker.press(e.x(), e.y())) {
@@ -1032,6 +1152,10 @@ public class DashboardScreen extends Screen {
     public boolean keyPressed(KeyEvent e) {
         StringBuilder t = this.typing();
         if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+            if (this.colourOpen) {
+                this.closeColours();
+                return true;
+            }
             if (this.picker != null) {
                 this.picker = null;
                 return true;

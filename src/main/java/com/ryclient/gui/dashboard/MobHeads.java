@@ -68,9 +68,10 @@ public final class MobHeads {
         return FACES.containsKey(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString());
     }
 
-    /** Draws the mob's face in a size x size box (spawn egg when there is no face). */
+    /** Draws the mob's face in a size x size box (its spawn egg). */
     public static void draw(GuiGraphicsExtractor g, EntityType<?> type, int x, int y, int size) {
-        Face face = FACES.get(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString());
+        // every mob shows its spawn egg, so the list looks the same for all of them
+        Face face = null;
         if (face == null) {
             ItemStack egg = egg(type);
             g.item(egg, x + (size - 16) / 2, y + (size - 16) / 2);
