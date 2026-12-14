@@ -250,6 +250,8 @@ public abstract class ModConfigSections {
         public boolean nukeMove = false;
         /** No rotate nuker: most the fake aim may turn in one tick, in degrees (0 = no limit). */
         public int nukeTurn = 55;
+        /** Nuker: turn the real camera (humanized) onto blocks that take more than a hit, so it looks like legit mining. */
+        public boolean nukeLook = true;
         public int trees = 0;
         public List<String> blocks = new ArrayList<>();
         public int order = 1;
@@ -272,6 +274,8 @@ public abstract class ModConfigSections {
         public boolean[] branchSizes = {false, true, true};
         /** Turn with the humanized rotations like every other module (off: the old plain capped-speed follow). */
         public boolean humanTurn = true;
+        /** A tree that's growing back: go chop another one instead of waiting for it. */
+        public boolean leaveRegrowing = true;
         public int preferOpen = 100;
         public int maxHeight = 0;
         public int giveUpSec = 20;
@@ -464,6 +468,8 @@ public abstract class ModConfigSections {
         public boolean nukeMove = false;
         /** No rotate nuker: most the fake aim may turn in one tick, in degrees (0 = no limit). */
         public int nukeTurn = 55;
+        /** Nuker: turn the real camera (humanized) onto blocks that take more than a hit, so it looks like legit mining. */
+        public boolean nukeLook = true;
         public boolean qolAutoMine = false;
         public List<String> qolBlocks = new ArrayList<>();
         public int qolPreset = 5;
@@ -510,12 +516,18 @@ public abstract class ModConfigSections {
         public int aotvCpsRandom = 10;
         /** /h goto only flies when the target is at least this many blocks away. */
         public int airMinBlocks = 40;
-        public int maxSpeed = 450;
+        public int maxSpeed = 720;
+        /** 1 once the old 450 deg/s max speed default was raised to 720. */
+        public int maxSpeedV = 0;
         public int curve = 100;
         public int jitter = 100;
         public int overshootChance = 25;
         /** How human every module's turning looks, in percent: scales curve, wobble and overshoot together. */
         public int humanity = 100;
+        /** Without self-learning (or before it has learned you): a 90 degree turn takes about this long, in ms. */
+        public int baseTurnMs = 590;
+        /** How much the camera's speed is smoothed frame to frame, in percent (0 = none). */
+        public int smooth = 50;
         public boolean reaction = true;
         public int smoothing = 100;
         public boolean walkSprint = true;

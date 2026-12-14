@@ -355,6 +355,32 @@ public final class RotationsPage {
             5.0,
             SkillScreenBase.PCT
         );
+        var2 = s.slider(
+            var1,
+            "rBase",
+            "Default turn speed",
+            "How long a 90° turn takes when self-learning is off (or hasn't learned you yet). Self-learning, once it has, uses your own speed instead.",
+            var2,
+            () -> var4.baseTurnMs,
+            var1x -> var4.baseTurnMs = (int)var1x,
+            150.0,
+            1500.0,
+            10.0,
+            new SkillsScreen.Unit(1.0, " ms", 0)
+        );
+        var2 = s.slider(
+            var1,
+            "rSmooth",
+            "Smoothness",
+            "Evens out the camera's speed from frame to frame, so a new target mid-turn doesn't make it stop and jerk off again. 0% = off.",
+            var2,
+            () -> var4.smooth,
+            var1x -> var4.smooth = (int)var1x,
+            0.0,
+            100.0,
+            5.0,
+            SkillsScreen.PCT
+        );
         return s.slider(
             var1,
             "rMax",
@@ -364,7 +390,7 @@ public final class RotationsPage {
             () -> var4.maxSpeed,
             var1x -> var4.maxSpeed = (int)var1x,
             120.0,
-            1500.0,
+            2500.0,
             10.0,
             SkillsScreen.WHOLE
         );
@@ -403,25 +429,12 @@ public final class RotationsPage {
             var1,
             "rHuman",
             "Humanize intensity",
-            "How human the turning looks in every module: curves, wobble and overshoot all scale with this. 0% turns straight and clean.",
+            "How human the turning looks in every module: curves and overshoot scale with this. 0% turns straight and clean.",
             var2,
             () -> var4.humanity,
             var1x -> var4.humanity = (int)var1x,
             0.0,
             200.0,
-            10.0,
-            SkillsScreen.PCT
-        );
-        var2 = s.slider(
-            var1,
-            "rJitter",
-            UiText.title("rJitter"),
-            UiText.desc("rJitter"),
-            var2,
-            () -> var4.jitter,
-            var1x -> var4.jitter = (int)var1x,
-            0.0,
-            300.0,
             10.0,
             SkillsScreen.PCT
         );

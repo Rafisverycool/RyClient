@@ -103,6 +103,9 @@ public final class TreeScanner {
         return !Forager.foot.isEmpty() && isFoot(var0, Forager.bottom);
     }
 
+    /** When the bottom of the tree was last checked for logs that are still standing. */
+    static long footCheckAt;
+
     static void scan(Minecraft var0, LocalPlayer var1, long var2) {
         if (Forager.logsHere && !Forager.tree.isEmpty()) {
             ArrayList var9 = new ArrayList();
@@ -117,9 +120,18 @@ public final class TreeScanner {
             Forager.trunk.addAll(var9);
             if (var9.isEmpty()) {
                 Forager.footFirst = false;
-            } else if (!Forager.footFirst && var2 - Forager.progressAt > 6000L && var1.onGround()) {
+            } else if (!Forager.footFirst && var2 - footCheckAt >= 3000L && var1.onGround()) {
+                // every 3 s: the bottom of the tree still has logs, go back and finish those first
+                footCheckAt = var2;
                 Forager.footFirst = true;
-                Forager.skip.keySet().removeAll(var9);
+                // un-skip the bottom logs, but not one that's just been given up on as stuck (5 s skip): that sent it
+                // straight back to the same log that won't break
+                for (Object o : var9) {
+                    Long until = Forager.skip.get(o);
+                    if (until != null && until > var2 + 6000L) {
+                        Forager.skip.remove(o);
+                    }
+                }
                 Forager.failed.removeAll(var9);
                 Forager.walks.clear();
                 Forager.tried.clear();
@@ -297,6 +309,7 @@ public final class TreeScanner {
                         if (var27) {
                             Forager.tree.addAll(var11);
                             Forager.treeBegun = var12; // a tree you've already cut into isn't a fresh start
+                            com.ryclient.core.Log.log("forager", "tree at %s: %d logs, %d tall, %s", com.ryclient.core.Log.p(var10), var11.size(), height(var11), Forager.SIZES[sizeOf(var11)]);
                             Forager.logsHere = var12 || var11.size() < Forager.cfg().minLogs;
                             if (Forager.logsHere) {
                                 Forager.started.addAll(var11);
@@ -392,14 +405,43 @@ public final class TreeScanner {
     }
 
     /** How tall a tree is: lowest to highest log. */
+    /**
+     * How tall the tree is, measured off its own trunk: the column with the most logs is the trunk; the bottom is the
+     * lowest log on or right next to it, the top the highest log within 7 blocks of it sideways. Logs of a neighbouring
+     * tree whose branches touch this one (further out) don't count, so two small trees don't read as one big one.
+     */
     static int height(Set<BlockPos> logs) {
+        if (logs.isEmpty()) {
+            return 0;
+        }
+        java.util.HashMap<Long, Integer> cols = new java.util.HashMap<>();
+        for (BlockPos b : logs) {
+            cols.merge(((long)b.getX() << 32) ^ (b.getZ() & 0xffffffffL), 1, Integer::sum);
+        }
+        long trunk = 0L;
+        int best = -1;
+        for (java.util.Map.Entry<Long, Integer> e : cols.entrySet()) {
+            if (e.getValue() > best) {
+                best = e.getValue();
+                trunk = e.getKey();
+            }
+        }
+        int tx = (int)(trunk >> 32);
+        int tz = (int)trunk;
         int lo = Integer.MAX_VALUE;
         int hi = Integer.MIN_VALUE;
         for (BlockPos b : logs) {
-            lo = Math.min(lo, b.getY());
-            hi = Math.max(hi, b.getY());
+            int dx = b.getX() - tx;
+            int dz = b.getZ() - tz;
+            int d2 = dx * dx + dz * dz;
+            if (d2 <= 4) {
+                lo = Math.min(lo, b.getY());
+            }
+            if (d2 <= 49) {
+                hi = Math.max(hi, b.getY());
+            }
         }
-        return logs.isEmpty() ? 0 : hi - lo + 1;
+        return lo == Integer.MAX_VALUE || hi < lo ? 0 : hi - lo + 1;
     }
 
     /** Small / medium / large by height: up to 12 blocks, 18 and up, or in between (about 10 / 15 / 20). */

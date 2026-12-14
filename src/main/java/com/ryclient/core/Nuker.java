@@ -45,6 +45,19 @@ public final class Nuker {
     public static final int NUKER = 2;
     public static final String[] MODES = {"Off", "No rotate", "Nuker"};
 
+    /** The camera was turned onto the slow block being broken. */
+    private static boolean looking;
+
+    private static boolean lookSlow() {
+        ModConfig c = ModConfig.get();
+        return Forager.running() ? c.forage.nukeLook : c.mining.nukeLook;
+    }
+
+    /** The real camera is being turned onto a slow block (the macro shouldn't steer it for walking meanwhile). */
+    public static boolean looking() {
+        return looking && breaking != null;
+    }
+
     /** Give up on a non-instamine block after this many ticks of swinging. */
     private static final int GIVE_UP = 60;
 
@@ -220,6 +233,13 @@ public final class Nuker {
             breakingState = s;
             breakingTicks = 0;
             status = "Nuking";
+            // a block that takes a while: turn the real camera onto it (humanized) so it looks like it's mined by hand.
+            // instamine blocks never turn the camera
+            looking = lookSlow();
+            if (looking) {
+                float[] a = angles(p.getEyePosition(), Vec3.atCenterOf(pos));
+                com.ryclient.rotation.Rotator.lookAt(a[0], a[1]);
+            }
         }
     }
 
@@ -355,6 +375,7 @@ public final class Nuker {
     }
 
     private static void reset() {
+        looking = false;
         breaking = null;
         aiming = null;
         recent.clear();

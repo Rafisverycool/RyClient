@@ -187,6 +187,11 @@ public final class Forager {
         return running;
     }
 
+    /** The log being aimed at and the point on it, for the rotation log. */
+    public static String shotInfo() {
+        return shot == null ? "" : String.format(java.util.Locale.ROOT, "%d %d %d|%.2f %.2f %.2f", shot.pos().getX(), shot.pos().getY(), shot.pos().getZ(), shot.aim().x, shot.aim().y, shot.aim().z);
+    }
+
     public static String phaseName() {
         return phase.name();
     }
@@ -445,11 +450,17 @@ public final class Forager {
         );
         if (nuking && !wasOn) {
             Chopper.letGo(mc);
-            Walker.halt();
-            Rotator.release();
+            if (!cfg().nukeMove) {
+                Walker.halt();
+                Rotator.release();
+            }
         }
         if (nuking) {
             status = com.ryclient.core.Nuker.status;
+            // moving allowed: keep the walk going (keys stay held) instead of stopping and pressing them again
+            if (!cfg().nukeMove || com.ryclient.core.Nuker.looking() || !Walker.keepWalking(mc, p)) {
+                Walker.halt();
+            }
         }
         return nuking;
     }
@@ -516,6 +527,17 @@ public final class Forager {
                                 Chopper.dropFoot();
                                 restUntil = 0L;
                                 leave(var0, var4);
+                            }
+
+                            if (restUntil > 0L && cfg().leaveRegrowing && !tree.isEmpty()) {
+                                // the tree is growing back: don't stand around waiting, go chop a different one (this
+                                // one's logs are skipped for a minute, it's done growing by then)
+                                restUntil = 0L;
+                                leave(var0, var4);
+                                progressAt = var4;
+                                status = "Tree is growing back, going to another one";
+                                com.ryclient.core.Log.log("forager", "tree regenerating: moving on to another tree");
+                                return;
                             }
 
                             if (restUntil > 0L) {

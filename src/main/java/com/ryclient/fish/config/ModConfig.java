@@ -298,11 +298,17 @@ public final class ModConfig extends ModConfigSections {
         this.rotation.airMinBlocks = this.rotation.airMinBlocks <= 0 ? 40 : Math.clamp((long)this.rotation.airMinBlocks, 10, 100);
         this.rotation.aotvCpsRandom = Math.clamp((long)this.rotation.aotvCpsRandom, 0, 50);
         this.rotation.aotvSpeed = this.rotation.aotvSpeed <= 0 ? 100 : Math.clamp((long)this.rotation.aotvSpeed, 20, 300);
+        if (this.rotation.maxSpeedV < 1) {
+            if (this.rotation.maxSpeed == 450) {
+                this.rotation.maxSpeed = 720;
+            }
+            this.rotation.maxSpeedV = 1;
+        }
         if (this.rotation.maxSpeed <= 0) {
-            this.rotation.maxSpeed = 450;
+            this.rotation.maxSpeed = 720;
         }
 
-        this.rotation.maxSpeed = Math.clamp((long)this.rotation.maxSpeed, 120, 1500);
+        this.rotation.maxSpeed = Math.clamp((long)this.rotation.maxSpeed, 120, 2500);
         this.rotation.curve = Math.clamp((long)this.rotation.curve, 0, 300);
         this.rotation.jitter = Math.clamp((long)this.rotation.jitter, 0, 300);
         this.rotation.overshootChance = Math.clamp((long)this.rotation.overshootChance, 0, 100);

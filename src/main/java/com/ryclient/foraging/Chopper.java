@@ -147,6 +147,13 @@ public final class Chopper {
 
     static void chop(Minecraft var0, LocalPlayer var1, long var2) {
         Walker.level(Float.NaN);
+        if (var1.onGround() && ForagerWalk.unsafeFloor(var1.position())) {
+            // standing on the tree over a long drop: get off it before chopping (the tree coming down voided us)
+            attack(var0, false);
+            Forager.status = "Standing on the tree, moving to safe ground";
+            TreePicker.pick(var0, var1, var2);
+            return;
+        }
         if (!TreeScanner.isLog(Forager.shot.pos())) {
             if (Forager.shot.pos().equals(Forager.hitPos) && Forager.hitTicks > 2) {
                 Forager.breakTicks = Forager.breakTicks == 0.0 ? Forager.hitTicks : Forager.breakTicks * 0.7 + Forager.hitTicks * 0.3;
@@ -185,7 +192,9 @@ public final class Chopper {
         } else {
             // stuck mid-break: held just past how long logs usually take here and it's still there. Leave it for a few
             // seconds and chop another log instead of waiting on it
-            if (!var4 && Forager.breakTicks > 0.0 && Forager.hitTicks > Forager.breakTicks * 1.15 + 4.0) {
+            // (jump shots too: a log hit while jumping that won't break gets swapped the same way)
+            // a log normally varies a few ticks (9 vs a usual 6 isn't stuck): give it a quarter more plus 4 ticks
+            if (Forager.hitTicks > (Forager.breakTicks > 0.0 ? Forager.breakTicks * 1.25 + 4.0 : 25.0)) {
                 Forager.skip.put(Forager.shot.pos(), System.currentTimeMillis() + 5000L);
                 com.ryclient.core.Log.log("forager", "log at %s stuck mid-break after %d ticks (usually %.0f): switching",
                     com.ryclient.core.Log.p(Forager.shot.pos()), Forager.hitTicks, Forager.breakTicks);
@@ -278,7 +287,18 @@ public final class Chopper {
                     if (var7 && Forager.ticks > 10 && ForagerJumps.hop(var1, var1.position(), Forager.roof, Forager.shot.pos()) == null) {
                         TreePicker.pick(var0, var1, var2);
                     } else {
-                        look(var11, Forager.shot.aim());
+                        // Aim from where the eye will be when the log is in reach during the jump (the middle of that
+                        // height window), not from the eye right now: the goal then stays put for the whole jump. Aiming
+                        // from the moving eye swung the pitch 30-60 degrees up and down every jump (rotation log)
+                        // Lock on while the log is in reach: inside that height window aim from the real (slightly
+                        // ahead) eye so the crosshair stays on the log; below or above it, hold the aim from the window's
+                        // edge so the camera doesn't swing 30-60 degrees chasing the eye up and down
+                        double eyeH = var1.getEyeHeight();
+                        double lowEye = Forager.groundY + Forager.shot.lo() + eyeH;
+                        double highEye = Forager.groundY + Math.max(Forager.shot.rise(), Forager.shot.lo()) + eyeH;
+                        double eyeY = Math.clamp(var11.y, lowEye, highEye);
+                        Vec3 jumpEye = new Vec3(var11.x, eyeY, var11.z);
+                        look(jumpEye, Forager.shot.aim());
                         ForagerWalk.move(var0, var1, var7 ? null : Forager.drift);
                         if (var7 && !Forager.jumpHeld && (Rotator.near(3.0F) && !Rotator.busy() || Forager.ticks >= 30)) { // look at the log first, then jump
                             ForagerJumps.jump(var0, true);
@@ -292,7 +312,8 @@ public final class Chopper {
     }
 
     static void lean(LocalPlayer var0, Vec3 var1) {
-        if (Forager.cfg().lean && Forager.breakTicks != 0.0 && !(Forager.hitTicks < Forager.breakTicks * 0.7) && !Forager.nextKnown) {
+        // removed: sliding the aim across the log toward the next one looked like an anti-AFK sway
+        if (false && Forager.breakTicks != 0.0 && !(Forager.hitTicks < Forager.breakTicks * 0.7) && !Forager.nextKnown) {
             Forager.nextKnown = true;
             Forager.Plan var2 = TreePicker.plan(var0, Forager.shot.pos());
             List var3 = var2.logs();

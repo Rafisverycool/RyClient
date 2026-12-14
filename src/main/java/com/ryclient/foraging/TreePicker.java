@@ -159,7 +159,9 @@ public final class TreePicker {
                         continue;
                     }
 
-                    Forager.Shot var11 = ForagerWalk.fromHere(var1, var17, var14, var10.getY(), 0.0);
+                    // standing on the tree itself with a long drop under it: don't chop from here, walk to safe ground
+                    boolean unsafeHere = ForagerWalk.unsafeFloor(var1.position());
+                    Forager.Shot var11 = unsafeHere ? null : ForagerWalk.fromHere(var1, var17, var14, var10.getY(), 0.0);
                     if (var11 == null && AxeThrow.throwFirst()) {
                         ArrayList<BlockPos> var12 = new ArrayList<>(var14);
                         var12.removeIf(TreeScanner::footLog);
@@ -170,7 +172,7 @@ public final class TreePicker {
                         }
                     }
 
-                    if (var11 == null && var18 > 0.0) {
+                    if (var11 == null && var18 > 0.0 && !unsafeHere) {
                         var11 = ForagerWalk.fromHere(var1, var17, var14, var10.getY(), var18);
                     }
 
@@ -186,7 +188,7 @@ public final class TreePicker {
                         return;
                     }
 
-                    if (var10.getY() - var1.getY() > 5.0 && ForagerWalk.perchFor(var0, var1, var10)) {
+                    if (!unsafeHere && var10.getY() - var1.getY() > 5.0 && ForagerWalk.perchFor(var0, var1, var10)) {
                         return;
                     }
 

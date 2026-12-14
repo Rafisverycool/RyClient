@@ -258,6 +258,15 @@ public final class ForagingPage {
         );
         var2 = s.toggleRow(
             var1,
+            "foRegrow",
+            "Skip trees that are growing back",
+            "When a tree is regenerating, go chop a different one instead of waiting next to it. Off: wait for it to grow back.",
+            var2,
+            var3.leaveRegrowing,
+            () -> var3.leaveRegrowing = !var3.leaveRegrowing
+        );
+        var2 = s.toggleRow(
+            var1,
             "foHuman",
             "Humanized turning",
             "Turn like the other modules (curves, wobble, overshoot; see Humanize intensity on the Rotations page). Off: the old plain, even turning.",
@@ -517,9 +526,21 @@ public final class ForagingPage {
         if (var3.nuke != 0) {
             var2 = s.toggleRow(
                 var1,
+                "foNukeLook",
+                "Look at slow blocks",
+                "Turns your real camera (humanized) onto blocks that take more than one hit while the nuker breaks them, so it looks like you're mining by hand. Instamine blocks never turn the camera.",
+                var2,
+                var3.nukeLook,
+                () -> {
+                    var3.nukeLook = !var3.nukeLook;
+                    SkillsScreen.save();
+                }
+            );
+            var2 = s.toggleRow(
+                var1,
                 "foNukeMove",
                 "Move while nuking",
-                "Off: you stand still and it only breaks the logs around you. On: when no log is left in reach, the macro walks to the next tree as usual (with your real rotation), then stops and nukes again. It never moves and breaks at the same time.",
+                "Off: you stand still and it only breaks the logs around you. On: when no log is left in reach, the macro walks to the next tree as usual (with your real rotation), then stops and nukes again. It keeps walking while it breaks what it passes (it pauses only to look at a slow block).",
                 var2,
                 var3.nukeMove,
                 () -> {
@@ -536,15 +557,6 @@ public final class ForagingPage {
             var2,
             var3.chopMoving,
             () -> var3.chopMoving = !var3.chopMoving
-        );
-        var2 = s.toggleRow(
-            var1,
-            "foLean",
-            UiText.title("foLean"),
-            UiText.desc("foLean"),
-            var2,
-            var3.lean,
-            () -> var3.lean = !var3.lean
         );
         var2 = s.toggleRow(
             var1,

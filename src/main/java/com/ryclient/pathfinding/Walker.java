@@ -141,11 +141,44 @@ public final class Walker {
     }
 
     public static Walker.Status walkTo(Minecraft var0, LocalPlayer var1, Vec3 var2, double var3, Entity var5) {
+        remember(var2, var3, var5, null);
         return walk(var0, var1, var2, var3, var5, null);
     }
 
     public static Walker.Status walkLooking(Minecraft var0, LocalPlayer var1, Vec3 var2, double var3, Vec3 var5) {
+        remember(var2, var3, null, var5);
         return walk(var0, var1, var2, var3, null, var5);
+    }
+
+    // the last walk a macro asked for, so it can carry on smoothly while something else (the nuker) owns the tick
+    private static Vec3 lastGoal;
+    private static double lastRange;
+    private static Entity lastTrack;
+    private static Vec3 lastLook;
+    private static long lastAsked;
+
+    private static void remember(Vec3 goal, double range, Entity track, Vec3 look) {
+        lastGoal = goal;
+        lastRange = range;
+        lastTrack = track;
+        lastLook = look;
+        lastAsked = System.currentTimeMillis();
+    }
+
+    /**
+     * Keep going on the walk last asked for (within the last 2 s) without the macro asking again: keys stay held
+     * instead of being let go and pressed again. False if there's no such walk or it has arrived.
+     */
+    public static boolean keepWalking(Minecraft mc, LocalPlayer p) {
+        if (lastGoal == null || System.currentTimeMillis() - lastAsked > 2000L) {
+            return false;
+        }
+        Walker.Status st = walk(mc, p, lastGoal, lastRange, lastTrack, lastLook);
+        if (st == Walker.Status.WALKING) {
+            return true;
+        }
+        lastGoal = null;
+        return false;
     }
 
     public static boolean watching() {
@@ -418,7 +451,8 @@ public final class Walker {
                                 Rotator.track(var5);
                             } else if (watching) {
                                 float[] var92 = Rotator.anglesTo(var1.getEyePosition(), var6);
-                                Rotator.lookAt(var92[0], var92[1]);
+                                // follow the path smoothly: a fresh (curved, overshooting) turn every tick snapped left and right
+                                Rotator.steer(var92[0], var92[1]);
                                 lookYaw = var1.getYRot();
                                 lookPitch = var1.getXRot();
                             } else if (var91) {

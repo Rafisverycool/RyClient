@@ -477,6 +477,9 @@ public final class Miner {
         }
     }
 
+    private static BlockPos nukeWaitPos;
+    private static int nukeWaitTicks;
+
     /** Nuker on: it breaks what's in reach and the macro does nothing else that tick (see core.Nuker). */
     private static boolean nukeTick(Minecraft mc, LocalPlayer p, ModConfig.Mining c) {
         if (Nuker.on() && VeinTravel.warping()) {
@@ -506,14 +509,21 @@ public final class Miner {
             InstaSnake.walk(mc, p, false);
             RowStrafe.stop(mc);
             VeinTravel.stop(mc);
-            Walker.halt();
-            Rotator.settle();
+            if (!c.nukeMove) {
+                Walker.halt();
+                Rotator.settle();
+            }
             target = null;
             walkTarget = null;
             phase = Miner.Phase.PICK;
         }
         if (nuking) {
             status = Nuker.status;
+            // moving allowed: keep the walk going (keys stay held) instead of stopping and pressing them again,
+            // except while the camera is turned onto a slow block
+            if (!c.nukeMove || Nuker.looking() || !Walker.keepWalking(mc, p)) {
+                Walker.halt();
+            }
         }
         return nuking;
     }
@@ -565,6 +575,26 @@ public final class Miner {
 
                 var2 = var6;
             }
+        }
+
+        if (var2 != null && Nuker.on()) {
+            // the nuker breaks what's in reach (it may just be waiting for blocks it hit to go): never aim at or mine
+            // it by hand here, that flicked the camera onto every block. Keep walking if moving is allowed
+            if (var2.pos.equals(nukeWaitPos)) {
+                if (++nukeWaitTicks > 40) {
+                    skip.put(var2.pos, System.currentTimeMillis() + 5000L); // the nuker can't get this one
+                    nukeWaitTicks = 0;
+                }
+            } else {
+                nukeWaitPos = var2.pos;
+                nukeWaitTicks = 0;
+            }
+            attack(var0, false);
+            if (!cfg().nukeMove || !Walker.keepWalking(var0, var1)) {
+                Walker.halt();
+            }
+            status = "Nuker: waiting for blocks to break";
+            return;
         }
 
         if (var2 != null) {

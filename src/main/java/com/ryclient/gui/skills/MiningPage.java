@@ -307,9 +307,21 @@ public final class MiningPage {
         if (var4.nuke != 0) {
             var2 = s.toggleRow(
                 var1,
+                "mNukeLook",
+                "Look at slow blocks",
+                "Turns your real camera (humanized) onto blocks that take more than one hit while the nuker breaks them, so it looks like you're mining by hand. Instamine blocks never turn the camera.",
+                var2,
+                var4.nukeLook,
+                () -> {
+                    var4.nukeLook = !var4.nukeLook;
+                    SkillsScreen.save();
+                }
+            );
+            var2 = s.toggleRow(
+                var1,
                 "mNukeMove",
                 "Move while nuking",
-                "Off: you stand still and it only breaks the blocks around you. On: when nothing is left in reach, it goes to the next vein (Movement section). With No rotate the etherwarp is aimed server-side only too; walking always uses your real rotation. It never moves and breaks at the same time.",
+                "Off: you stand still and it only breaks the blocks around you. On: when nothing is left in reach, it goes to the next vein (Movement section). With No rotate the etherwarp is aimed server-side only too; walking always uses your real rotation. It keeps walking while it breaks what it passes (it pauses only to look at a slow block).",
                 var2,
                 var4.nukeMove,
                 () -> {

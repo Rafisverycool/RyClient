@@ -290,6 +290,7 @@ public final class Rotator {
                 HumanRotation.frame(var0, var1, var2, var4);
             }
         }
+        RotLog.frame(var1, var2, var4);
     }
 
     /** Extra AOTV turn speed the air flight asks for during a big turn (1 = normal). */

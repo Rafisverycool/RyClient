@@ -354,7 +354,7 @@ public final class ForagerWalk {
             HashMap<BlockPos, Double> var10 = new HashMap<>();
 
             for (BlockPos var20 : var2) {
-                if (!Forager.failed.contains(var20)) {
+                if (!Forager.failed.contains(var20) && !Forager.skip.containsKey(var20)) {
                     Vec3 var22 = Vec3.atCenterOf(var20);
                     Vec3 var24 = var7.add(0.0, Math.clamp(var22.y - var7.y, 0.0, var4), 0.0);
                     double var26 = var22.distanceTo(var24);
@@ -385,7 +385,7 @@ public final class ForagerWalk {
                     break;
                 }
 
-                if (!Forager.failed.contains(var12)) {
+                if (!Forager.failed.contains(var12) && !Forager.skip.containsKey(var12)) {
                     Vec3 var13 = var4 > 0.0 ? null : Chopper.aimNear(var0, var7, var12);
                     Forager.Shot var14 = var4 > 0.0 ? ForagerJumps.hop(var0, var1, var4, var12) : (var13 == null ? null : new Forager.Shot(var12, var13));
                     if (var14 != null) {
@@ -544,6 +544,37 @@ public final class ForagerWalk {
 
     static boolean standable(Minecraft var0, LocalPlayer var1, Vec3 var2) {
         AABB var3 = var1.getDimensions(var1.getPose()).makeBoundingBox(var2).deflate(0.01);
-        return var0.level.noCollision(var1, var3) && !var0.level.noCollision(var1, var3.move(0.0, -0.1, 0.0));
+        return var0.level.noCollision(var1, var3) && !var0.level.noCollision(var1, var3.move(0.0, -0.1, 0.0)) && !unsafeFloor(var2);
+    }
+
+    /**
+     * The feet here rest on a log of a kind being chopped with no solid, non-log ground within 6 blocks below: when the
+     * tree comes down (Treecapitator takes it all at once) you'd drop a long way or into the void.
+     */
+    static boolean unsafeFloor(Vec3 feet) {
+        if (Forager.level == null) {
+            return false;
+        }
+        boolean onLog = false;
+        for (double dx : new double[]{-0.29, 0.29}) {
+            for (double dz : new double[]{-0.29, 0.29}) {
+                BlockPos b = BlockPos.containing(feet.x + dx, feet.y - 0.05, feet.z + dz);
+                if (Forager.logs.contains(Forager.level.getBlockState(b).getBlock())) {
+                    onLog = true;
+                }
+            }
+        }
+        if (!onLog) {
+            return false;
+        }
+        BlockPos under = BlockPos.containing(feet.x, feet.y - 0.05, feet.z);
+        for (int i = 1; i <= 6; i++) {
+            BlockPos b = under.below(i);
+            net.minecraft.world.level.block.state.BlockState st = Forager.level.getBlockState(b);
+            if (!st.isAir() && !Forager.logs.contains(st.getBlock()) && !st.getCollisionShape(Forager.level, b).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 }
