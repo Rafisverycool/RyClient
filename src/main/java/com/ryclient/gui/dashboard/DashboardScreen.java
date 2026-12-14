@@ -858,7 +858,7 @@ public class DashboardScreen extends Screen {
                 boolean hov = this.over(x + 12, gy, tileW, 22);
                 GuiUtil.roundedRect(g, x + 12, gy, tileW, 22, 6, hov ? CHIP_HOVER : CHIP);
                 this.questionHead(g, x + 16, gy + 3, 16);
-                String label = q.isEmpty() ? "Custom: type a name" : "Custom \u201C" + q + "\u201D";
+                String label = q.isEmpty() ? "Custom: type the exact mob name" : "Custom \u201C" + q + "\u201D";
                 g.text(this.font, this.font.plainSubstrByWidth(label, tileW - 36), x + 37, gy + 7, hov ? TEXT : 0xFFC3CAD8, false);
                 Icons.draw(g, "plus", x + 12 + tileW - 13, gy + 6, 9, FAINT);
                 this.ui.hit(x + 12, gy, tileW, 22, () -> {

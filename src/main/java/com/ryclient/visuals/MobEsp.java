@@ -126,7 +126,7 @@ public final class MobEsp {
     /** Adds a custom target for mobs named like {@code text}; returns false for empty text. */
     public static boolean addCustom(String text) {
         MacroConfig.VisualsCfg v = cfg();
-        String t = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        String t = text == null ? "" : plainName(text);
         if (v == null || t.isEmpty()) {
             return false;
         }
@@ -195,15 +195,29 @@ public final class MobEsp {
         RyClient.config().save();
     }
 
-    /** The colour key of the first custom target whose text is in {@code name}, or null. */
-    private static String customMatch(List<String> customs, String name) {
-        String n = net.minecraft.ChatFormatting.stripFormatting(name);
+    private static final java.util.regex.Pattern LEVEL = java.util.regex.Pattern.compile("\\[\\s*Lv\\s*\\d+\\s*\\]", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern HEALTH = java.util.regex.Pattern.compile("\\s+[\\d.,]+[kKmMbB]?(\\s*/\\s*[\\d.,]+[kKmMbB]?)?\\s*\u2764.*$");
+
+    /** A mob's plain name from its name tag: no colours, no [Lv 90], no ✯ and no health, e.g. "Crypt Lurker". */
+    public static String plainName(String tag) {
+        String n = net.minecraft.ChatFormatting.stripFormatting(tag);
         if (n == null) {
+            return "";
+        }
+        n = LEVEL.matcher(n).replaceAll(" ");
+        n = HEALTH.matcher(n).replaceAll("");
+        n = n.replaceAll("[^\\p{L}\\p{N} '\\-]", " ").replaceAll("\\s+", " ").trim();
+        return n.toLowerCase(Locale.ROOT);
+    }
+
+    /** The key of the custom target whose name is exactly this mob's name, or null. Only named mobs can match. */
+    private static String customMatch(List<String> customs, String name) {
+        String n = plainName(name);
+        if (n.isEmpty()) {
             return null;
         }
-        n = n.toLowerCase(Locale.ROOT);
         for (String k : customs) {
-            if (n.contains(customText(k))) {
+            if (n.equals(customText(k))) {
                 return k;
             }
         }
@@ -252,6 +266,24 @@ public final class MobEsp {
         RyClient.config().save();
     }
 
+    /** Partial tick of the frame being drawn. */
+    private static float partial = 1.0F;
+
+    /** Draws Mob ESP and Dungeon ESP every frame (not every tick), so boxes and tracers move smoothly. */
+    public static void install() {
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.END_EXTRACTION.register(ctx -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null || mc.player == null) {
+                return;
+            }
+            partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+            try (Gizmos.TemporaryCollection c = mc.levelRenderer.collectPerFrameRenderThreadGizmos()) {
+                draw();
+                com.ryclient.dungeons.DungeonEsp.draw();
+            }
+        });
+    }
+
     public static void draw() {
         seen = 0;
         if (!enabled()) {
@@ -281,7 +313,8 @@ public final class MobEsp {
             }
             Integer rgbObj = picks.get(id(e.getType()));
             String nameLabel = null;
-            if (rgbObj == null && !customs.isEmpty() && e.distanceToSqr(eye) <= rangeSq) {
+            // custom targets match a mob's own name (its name tag), never its type: a "Crypt Lurker" is not a "Zombie"
+            if (rgbObj == null && !customs.isEmpty() && e.hasCustomName() && e.distanceToSqr(eye) <= rangeSq) {
                 String key = customMatch(customs, e.getName().getString());
                 if (key != null) {
                     rgbObj = picks.get(key);
@@ -322,7 +355,10 @@ public final class MobEsp {
         float width = Math.max(0.5F, lineWidth);
         int fillA = Math.max(0, Math.min(255, fillAlpha)) * alpha / 255;
         GizmoStyle style = fill && fillA > 0 ? GizmoStyle.strokeAndFill(border, width, fillA << 24 | rgb) : GizmoStyle.stroke(border, width);
-        AABB box = e.getBoundingBox().inflate(0.05);
+        // drawn every frame: slide the box from last tick's position to this tick's so it moves smoothly
+        Vec3 now = e.position();
+        Vec3 at = e.getPosition(partial);
+        AABB box = e.getBoundingBox().move(at.x - now.x, at.y - now.y, at.z - now.z).inflate(0.05);
         onTop(Gizmos.cuboid(box, style), throughWalls);
         if (tracers) {
             onTop(Gizmos.line(tracerStart, box.getCenter(), border, Math.max(0.5F, width * 0.75F)), throughWalls);
