@@ -292,11 +292,14 @@ public final class Rotator {
         }
     }
 
+    /** Extra turn speed for etherwarp/AOTV aims, set by the air flight while it's looking down at the target. */
+    public static float aimBoost = 1.0F;
+
     public static int multiplier(ModConfig.Rotation var0) {
         if (aim == Aim.ETHER) {
-            return var0.etherSpeed;
+            return Math.round(var0.etherSpeed * (com.ryclient.pathfinding.aotv.AirGo.running() ? aimBoost : 1.0F));
         } else if (aim == Aim.AOTV) {
-            return var0.aotvSpeed;
+            return Math.round(var0.aotvSpeed * (com.ryclient.pathfinding.aotv.AirGo.running() ? aimBoost : 1.0F));
         } else if (Hunter.running()) {
             return ModConfig.get().hunt.turnSpeed;
         } else if (Catcher.running()) {

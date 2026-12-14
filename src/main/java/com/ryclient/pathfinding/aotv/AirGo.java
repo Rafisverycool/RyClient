@@ -56,6 +56,7 @@ public final class AirGo {
     /** Where each click still on its way should land, oldest first (at most 2, so it never clicks blind). */
     /** The climb direction held while rising: {yaw, pitch}. */
     private static float[] riseAim;
+    private static Vec3 riseFrom;
     private static final java.util.ArrayDeque<Vec3[]> inFlight = new java.util.ArrayDeque<>(); // {from, expected}
     /** Etherwarp finish attempts this flight (each try after a fresh hop landing). */
     private static int etherTries;
@@ -152,6 +153,7 @@ public final class AirGo {
         targetBlock = to;
         lastHop = null;
         riseAim = null;
+        riseFrom = null;
         upPitch = -88.4F - java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 1.2F;
         target = Vec3.atBottomCenterOf(to);
         exitSpot = null;
@@ -201,6 +203,7 @@ public final class AirGo {
             return;
         }
         mc.options.keyUp.setDown(false);
+        Rotator.aimBoost = 1.0F;
         com.ryclient.pathfinding.training.TravelReport.stopped(why);
         if (phase == Phase.ETHER) {
             com.ryclient.hunting.HuntEther.end(mc);
@@ -321,7 +324,10 @@ public final class AirGo {
             return;
         }
         Walker.halt();
-        mc.options.keyUp.setDown(true); // players hold W the whole flight
+        // players hold W once they're flying, not while still standing there aiming up (that walked you off ledges)
+        mc.options.keyUp.setDown(!(phase == Phase.RISE && p.onGround()));
+        // coming down onto the target: turn to look down at it a bit quicker
+        Rotator.aimBoost = phase == Phase.DIVE || phase == Phase.DESCEND || phase == Phase.ETHER ? 1.5F : 1.0F;
         double range = AotvItem.range(p, slot);
         // plan from where you'll be once the clicks already sent have landed
         Vec3 pos = inFlight.isEmpty() ? p.position() : inFlight.peekLast()[1];
@@ -373,8 +379,10 @@ public final class AirGo {
                     return;
                 }
                 // pick the climb once per landing and hold it while clicks are on their way (no twitching about)
-                if (riseAim == null || inFlight.isEmpty() && !watch.waiting()) {
+                // only after you've actually moved (a hop landed): standing still it keeps the same aim
+                if (riseAim == null || riseFrom == null || inFlight.isEmpty() && !watch.waiting() && riseFrom.distanceTo(pos) > 2.0) {
                     riseAim = climbAim(mc, p, pos, range);
+                    riseFrom = pos;
                 }
                 if (riseAim == null) {
                     toWalk(mc, "Boxed in above: walking instead.");
