@@ -203,7 +203,6 @@ public final class AirGo {
             return;
         }
         mc.options.keyUp.setDown(false);
-        Rotator.aimBoost = 1.0F;
         com.ryclient.pathfinding.training.TravelReport.stopped(why);
         if (phase == Phase.ETHER) {
             com.ryclient.hunting.HuntEther.end(mc);
@@ -326,8 +325,6 @@ public final class AirGo {
         Walker.halt();
         // players hold W once they're flying, not while still standing there aiming up (that walked you off ledges)
         mc.options.keyUp.setDown(!(phase == Phase.RISE && p.onGround()));
-        // coming down onto the target: turn to look down at it a bit quicker
-        Rotator.aimBoost = phase == Phase.DIVE || phase == Phase.DESCEND || phase == Phase.ETHER ? 1.5F : 1.0F;
         double range = AotvItem.range(p, slot);
         // plan from where you'll be once the clicks already sent have landed
         Vec3 pos = inFlight.isEmpty() ? p.position() : inFlight.peekLast()[1];
@@ -351,7 +348,8 @@ public final class AirGo {
 
         // straight shot to the target once nothing is in the way
         if (phase != Phase.RISE) {
-            boolean clear = pos.distanceTo(target) < 80.0 && TeleportRay.lineClear(mc.level, p, pos, target);
+            // start looking down at the target as soon as there's a clear line to it (from 140 blocks out, not 80)
+            boolean clear = pos.distanceTo(target) < 140.0 && TeleportRay.lineClear(mc.level, p, pos, target);
             if (clear && phase != Phase.DIVE) {
                 Log.log("airgo", "clear line to target from %s: diving", Log.p(p.blockPosition()));
                 phase = Phase.DIVE;
