@@ -262,6 +262,7 @@ public class RyClient implements ClientModInitializer {
         StorageSearch.install();
         com.ryclient.misc.DiscordRpc.start();
         com.ryclient.gui.TextInputFix.install();
+        com.ryclient.dungeons.RelicSwap.install();
         macro = new AltarMacro(config);
         craft = new CraftMacro(macro);
         category = Category.register(Identifier.fromNamespaceAndPath("ryclient", "main"));

@@ -47,8 +47,8 @@ public abstract class DungeonsScreenBase extends BrowserScreen {
     int viewBottom;
     int scroll;
     int contentH;
-    static final String[] SECTIONS = new String[]{"Wardrobe Swapper", "Loadout Swapper", "Leap Menu", "Equipment Menu", "Pets Menu"};
-    static final String[] FEATURES = new String[]{"fWd", "fLd", "fLeap", "fEq", "fPet"};
+    static final String[] SECTIONS = new String[]{"Wardrobe Swapper", "Loadout Swapper", "Leap Menu", "Equipment Menu", "Pets Menu", "Dungeon ESP", "M7"};
+    static final String[] FEATURES = new String[]{"fWd", "fLd", "fLeap", "fEq", "fPet", "fDEsp", "fM7"};
     final int[] sectionY = new int[SECTIONS.length];
     int pmx;
     int pmy;

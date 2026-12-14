@@ -177,6 +177,7 @@ final class RyTicks {
                     ForagerRender.draw();
                     LushEsp.draw();
                     MobEsp.draw();
+                    com.ryclient.dungeons.DungeonEsp.draw();
                     HuntRender.draw();
                     Catcher.draw();
                     Fighter.draw();

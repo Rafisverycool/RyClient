@@ -169,7 +169,7 @@ public final class MobEsp {
     /** Whether tracers are being drawn right now (BobMixin keeps the world still for them). */
     public static boolean tracersOn() {
         MacroConfig.VisualsCfg v = cfg();
-        return v != null && v.mobEspTracers && enabled();
+        return v != null && v.mobEspTracers && enabled() || com.ryclient.dungeons.DungeonEsp.tracersOn();
     }
 
     public static int colorOf(String key) {
@@ -211,7 +211,7 @@ public final class MobEsp {
     }
 
     /** SkyBlock names most mobs with a floating armor stand above them: the mob is the closest living thing below it. */
-    private static LivingEntity mobUnder(Minecraft client, Entity stand, LocalPlayer player) {
+    public static LivingEntity mobUnder(Minecraft client, Entity stand, LocalPlayer player) {
         LivingEntity best = null;
         double bestD = Double.MAX_VALUE;
         AABB area = stand.getBoundingBox().inflate(1.0, 0.0, 1.0).expandTowards(0.0, -3.5, 0.0);
@@ -266,10 +266,8 @@ public final class MobEsp {
         Map<String, Integer> picks = v.mobEspMobs;
         double rangeSq = (double) v.mobEspRange * v.mobEspRange;
         Vec3 eye = player.getEyePosition();
-        // from the camera itself (smooth between ticks); view bobbing is held still while tracers are on, see BobMixin
-        net.minecraft.client.Camera cam = client.gameRenderer.mainCamera();
-        org.joml.Vector3fc fwd = cam.forwardVector();
-        Vec3 tracerStart = cam.position().add(fwd.x() * 0.5, fwd.y() * 0.5, fwd.z() * 0.5);
+        // view bobbing is held still while tracers are on, see BobMixin
+        Vec3 tracerStart = tracerStart(client);
 
         List<String> customs = customs();
         java.util.Set<Entity> done = new java.util.HashSet<>();
@@ -303,25 +301,39 @@ public final class MobEsp {
                 continue;
             }
             seen++;
-            int rgb = rgbObj & 0xFFFFFF;
-            int alpha = alphaOf(rgbObj);
-            int border = alpha << 24 | rgb;
-            float width = Math.max(0.5F, v.mobEspLineWidth);
-            int fillA = Math.max(0, Math.min(255, v.mobEspFillAlpha)) * alpha / 255;
-            GizmoStyle style = v.mobEspFill && fillA > 0 ? GizmoStyle.strokeAndFill(border, width, fillA << 24 | rgb) : GizmoStyle.stroke(border, width);
-            AABB box = e.getBoundingBox().inflate(0.05);
-            onTop(Gizmos.cuboid(box, style), v.mobEspThroughWalls);
-            if (v.mobEspTracers) {
-                onTop(Gizmos.line(tracerStart, box.getCenter(), border, Math.max(0.5F, width * 0.75F)), v.mobEspThroughWalls);
-            }
-            if (v.mobEspLabels) {
-                String shownName = nameLabel != null ? net.minecraft.ChatFormatting.stripFormatting(nameLabel) : e.getName().getString();
-                String label = String.format(Locale.ROOT, "%s %.0fm", shownName, Math.sqrt(e.distanceToSqr(eye)));
-                onTop(
-                    Gizmos.billboardText(label, new Vec3(box.getCenter().x, box.maxY + 0.4, box.getCenter().z), Style.forColorAndCentered(border).withScale(0.5F)),
-                    v.mobEspThroughWalls
-                );
-            }
+            drawEntity(e, alphaOf(rgbObj) << 24 | rgbObj & 0xFFFFFF, v.mobEspThroughWalls, v.mobEspTracers, v.mobEspLabels, v.mobEspFill,
+                v.mobEspFillAlpha, v.mobEspLineWidth, nameLabel, eye, tracerStart);
+        }
+    }
+
+    /** Where tracers start: the crosshair, from the camera itself (smooth between ticks). */
+    public static Vec3 tracerStart(Minecraft client) {
+        net.minecraft.client.Camera cam = client.gameRenderer.mainCamera();
+        org.joml.Vector3fc fwd = cam.forwardVector();
+        return cam.position().add(fwd.x() * 0.5, fwd.y() * 0.5, fwd.z() * 0.5);
+    }
+
+    /** One ESP box (plus optional tracer and name) around {@code e}; shared by Mob ESP and Dungeon ESP. */
+    public static void drawEntity(Entity e, int argb, boolean throughWalls, boolean tracers, boolean labels, boolean fill, int fillAlpha,
+        float lineWidth, String nameLabel, Vec3 eye, Vec3 tracerStart) {
+        int rgb = argb & 0xFFFFFF;
+        int alpha = argb >>> 24;
+        int border = alpha << 24 | rgb;
+        float width = Math.max(0.5F, lineWidth);
+        int fillA = Math.max(0, Math.min(255, fillAlpha)) * alpha / 255;
+        GizmoStyle style = fill && fillA > 0 ? GizmoStyle.strokeAndFill(border, width, fillA << 24 | rgb) : GizmoStyle.stroke(border, width);
+        AABB box = e.getBoundingBox().inflate(0.05);
+        onTop(Gizmos.cuboid(box, style), throughWalls);
+        if (tracers) {
+            onTop(Gizmos.line(tracerStart, box.getCenter(), border, Math.max(0.5F, width * 0.75F)), throughWalls);
+        }
+        if (labels) {
+            String shownName = nameLabel != null ? net.minecraft.ChatFormatting.stripFormatting(nameLabel) : e.getName().getString();
+            String label = String.format(Locale.ROOT, "%s %.0fm", shownName, Math.sqrt(e.distanceToSqr(eye)));
+            onTop(
+                Gizmos.billboardText(label, new Vec3(box.getCenter().x, box.maxY + 0.4, box.getCenter().z), Style.forColorAndCentered(border).withScale(0.5F)),
+                throughWalls
+            );
         }
     }
 

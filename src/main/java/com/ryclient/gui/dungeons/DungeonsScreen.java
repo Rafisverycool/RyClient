@@ -65,7 +65,7 @@ public class DungeonsScreen extends DungeonsScreenBase {
         var1.text(this.font, "Dungeons", 0, 0, -724230, false);
         var5.popMatrix();
         int var6 = this.left + 12 + Math.round(this.font.width("Dungeons") * 1.4F) + 8;
-        var1.text(this.font, "Wardrobe, leap, equipment & pets", var6 + 8, this.top + 11, -6382936, false);
+        var1.text(this.font, "Wardrobe, leap, menus, ESP & M7", var6 + 8, this.top + 11, -6382936, false);
         GuiUtil.roundedPanel(var1, this.left, this.top + 34, this.w, this.h - 34, 9, Theme.panel(), 553648127);
         var1.text(this.font, "Dungeons", this.left + 12, this.top + 46, -724230, false);
         int var7 = this.top + 60;
@@ -122,7 +122,7 @@ public class DungeonsScreen extends DungeonsScreenBase {
 
         this.clipTop = this.viewTop;
         this.clipBot = this.viewBottom;
-        boolean[] var23 = new boolean[]{var22.wardrobeOn, var22.ldOn, var22.leapOn, var22.eqOn, var22.petOn};
+        boolean[] var23 = new boolean[]{var22.wardrobeOn, var22.ldOn, var22.leapOn, var22.eqOn, var22.petOn, var22.starEsp || var22.felEsp, var22.relicSwap};
 
         for (int var24 = 0; var24 < SECTIONS.length; var24++) {
             this.sectionY[var24] = var21 + this.scroll;
@@ -133,7 +133,9 @@ public class DungeonsScreen extends DungeonsScreenBase {
                     case 1 -> LoadoutPage.loadoutBody(this, var1, var4x, var22);
                     case 2 -> LeapPage.leapBody(this, var1, var4x, var22);
                     case 3 -> PetsPage.eqBody(this, var1, var4x, var22);
-                    default -> PetsPage.petBody(this, var1, var4x, var22);
+                    case 4 -> PetsPage.petBody(this, var1, var4x, var22);
+                    case 5 -> DungeonExtrasPage.espBody(this, var1, var4x, var22);
+                    default -> DungeonExtrasPage.m7Body(this, var1, var4x, var22);
                 };
             }) + 6;
         }

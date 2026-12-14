@@ -377,6 +377,23 @@ public abstract class MacroConfigSections {
         public MacroConfig.MenuLook eqLook = MacroConfig.MenuLook.equipment();
         public MacroConfig.MenuLook petLook = MacroConfig.MenuLook.pets();
         public Set<String> customColors = new HashSet<>();
+        /** Dungeon ESP: star mobs (✯ in their name tag) and Fels, each with its own colour (ARGB, alpha = opacity). */
+        public boolean starEsp = false;
+        public int starColor = 0xFFFFAA00;
+        public boolean felEsp = false;
+        public int felColor = 0xFFFF55FF;
+        public boolean dEspWalls = true;
+        public boolean dEspTracers = false;
+        public boolean dEspNames = true;
+        public boolean dEspFill = true;
+        public int dEspFillAlpha = 64;
+        public int dEspLine = 2;
+        public int dEspRange = 64;
+        /** M7 relic swap: after a leap to a teammate, switch to this hotbar slot (1-9) after a short delay. */
+        public boolean relicSwap = false;
+        public int relicSlot = 9;
+        public int relicDelay = 150;
+        public boolean relicM7Only = true;
         public boolean leapOn = true;
         public boolean leapAutoClose = true;
         public boolean leapClassColors = true;
