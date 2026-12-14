@@ -33,14 +33,41 @@ import net.minecraft.network.chat.Component;
 public final class DiscordRpc {
     /** Lines shown under the title; the shown line changes every ROTATE_MS. */
     public static final List<String> DEFAULT_LINES = List.of(
-        "Touching grass (digitally)",
-        "Powered by a cat in a hat",
-        "Grinding so you don't have to",
-        "Mining at 20 blocks per second",
-        "Definitely not a macro",
-        "Hypixel SkyBlock, but comfy",
-        "Coins go brrr",
-        "One more vein, then bed"
+        "Petting cute cats",
+        "Pawing at you",
+        "Knocking things off tables",
+        "Asleep on the keyboard",
+        "Purring at 20 blocks per second",
+        "Chasing the red dot",
+        "Sitting in a box that's too small",
+        "Judging you from the shelf",
+        "Wearing a very festive hat",
+        "Making biscuits",
+        "Zoomies at 3 AM",
+        "Ignoring you, lovingly",
+        "Batting at the cursor",
+        "Demanding treats",
+        "Loafing",
+        "Stuck in a cardboard box",
+        "Hiding under the bed",
+        "Sniffing the cobblestone",
+        "Meowing at Mithril",
+        "Hissing at the vacuum",
+        "Nine lives, zero deaths so far",
+        "Napping in a sunbeam",
+        "Mlem",
+        "Blep",
+        "Sharpening claws on the bazaar",
+        "Purr-fectly legit",
+        "Bringing you a dead mouse",
+        "Plotting world domination",
+        "Licking a paw",
+        "Fur on your keyboard"
+    );
+    /** The first set of lines. Configs saved with exactly these get the cat lines instead. */
+    private static final List<String> OLD_LINES = List.of(
+        "Touching grass (digitally)", "Powered by a cat in a hat", "Grinding so you don't have to", "Mining at 20 blocks per second",
+        "Definitely not a macro", "Hypixel SkyBlock, but comfy", "Coins go brrr", "One more vein, then bed"
     );
     private static final long UPDATE_MS = 15_000;
     private static final long ROTATE_MS = 30_000;
@@ -94,7 +121,7 @@ public final class DiscordRpc {
             pipe.send(0, "{\"v\":1,\"client_id\":\"" + esc(id) + "\"}");
             pipe.read(); // READY, or an error frame for a bad id
         }
-        List<String> lines = c.discordLines == null || c.discordLines.isEmpty() ? DEFAULT_LINES : c.discordLines;
+        List<String> lines = c.discordLines == null || c.discordLines.isEmpty() || c.discordLines.equals(OLD_LINES) ? DEFAULT_LINES : c.discordLines;
         long now = System.currentTimeMillis();
         if (now - lastRotate >= ROTATE_MS) {
             lastRotate = now;
