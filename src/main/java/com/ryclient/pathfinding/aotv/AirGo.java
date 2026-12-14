@@ -24,7 +24,7 @@ public final class AirGo {
     static final double TERRAIN_GAP = 5.0;
 
     /** Etherwarp the last stretch once the target is this close (and in etherwarp range and sight). */
-    static final double ETHER_FINISH = 42.0; // start the finishing etherwarp from about 30-40 blocks out
+    static final double ETHER_FINISH = 56.0; // start the finishing etherwarp as soon as it's in etherwarp range
 
     private static BlockPos targetBlock;
     private static Vec3 target;
@@ -61,6 +61,7 @@ public final class AirGo {
     /** Etherwarp finish attempts this flight (each try after a fresh hop landing). */
     private static int etherTries;
     private static double etherStartY;
+    private static double etherLastY;
 
     private AirGo() {
     }
@@ -1030,7 +1031,9 @@ public final class AirGo {
         // spam right-click like a player: the server only takes one teleport every few ticks, the extra clicks just
         // make sure there's never a gap. Only the first click of each teleport gets a predicted landing (the next hop
         // is planned from there); the spam ones go wherever the camera points, which is that next hop already.
-        for (int i = 0; i < 2 && pacer.ready() && (i == 0 || Rotator.aimed(4.0F)); i++) {
+        // the last hops down onto the target: one click each, an extra one would carry you past it
+        boolean last = (phase == Phase.DIVE || phase == Phase.DESCEND) && from.distanceTo(target) < range * 2.0;
+        for (int i = 0; i < (last ? 1 : 2) && pacer.ready() && (i == 0 || Rotator.aimed(4.0F)); i++) {
             if (!AotvItem.use(mc, p)) {
                 break;
             }
@@ -1097,6 +1100,7 @@ public final class AirGo {
         etherTried = true;
         etherTries++;
         etherStartY = p.getY();
+        etherLastY = p.getY();
         com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, "etherwarp finish try %d from %s onto %s (%.0f blocks)", etherTries, fmt(p.position()), Log.p(land), dist));
         return true;
     }
@@ -1107,6 +1111,11 @@ public final class AirGo {
         if (r == com.ryclient.hunting.HuntEther.Result.GOING) {
             // falling while lining up spoils the aim, and a multi-hop re-plan from mid-air just burns mana:
             // give up quickly, AOTV on and try again from the next landing
+            // a teleport still landing from before the etherwarp started isn't falling: measure from after it
+            if (Math.abs(p.getY() - etherLastY) > 3.0) {
+                etherStartY = p.getY();
+            }
+            etherLastY = p.getY();
             boolean fell = etherStartY - p.getY() > 8.0; // a little falling is fine: the aim follows you
             boolean detour = com.ryclient.hunting.HuntEther.hopsLeft() > 1;
             if (++etherT < 30 && !fell && !detour) {
@@ -1142,7 +1151,7 @@ public final class AirGo {
             return;
         }
         // landed on (or right next to) the target block: stop there, no walking the last bit
-        boolean onIt = StraightStretch.flat(p.position(), target) < 2.0 && Math.abs(p.getY() - target.y) < 1.5;
+        boolean onIt = StraightStretch.flat(p.position(), target) < 3.5 && Math.abs(p.getY() - target.y) < 2.0;
         Walker.Status s = onIt ? Walker.Status.ARRIVED : Walker.walkTo(mc, p, target, 0.6, null);
         if (s == Walker.Status.ARRIVED) {
             mc.options.keyUp.setDown(false);
