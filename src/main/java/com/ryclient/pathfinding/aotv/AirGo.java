@@ -937,9 +937,9 @@ public final class AirGo {
         if (!AotvItem.hold(p, slot)) {
             return;
         }
-        // a big turn (e.g. from cruising to looking down at the target): turn a bit quicker while it lasts
+        // turn quicker than other macros during air flight, quickest on big turns (cruise to looking down)
         float gap = Math.abs(Rotator.wrap(yaw - p.getYRot())) + Math.abs(pitch - p.getXRot());
-        Rotator.aimBoost = gap > 20.0F ? 1.35F : 1.0F;
+        Rotator.aimBoost = gap > 20.0F ? 1.8F : 1.3F;
         Rotator.lookAt(Rotator.Aim.AOTV, yaw, pitch);
         if (cool > 0 || !pacer.ready()) {
             return;
@@ -1049,11 +1049,15 @@ public final class AirGo {
 
     private static void walk(Minecraft mc, LocalPlayer p) {
         if (!p.onGround() && !p.isInWater()) {
+            mc.options.keyUp.setDown(false); // let go of W from the flight so you don't drift past
             Walker.halt(); // still falling
             return;
         }
-        Walker.Status s = Walker.walkTo(mc, p, target, 0.6, null);
+        // landed on (or right next to) the target block: stop there, no walking the last bit
+        boolean onIt = StraightStretch.flat(p.position(), target) < 2.0 && Math.abs(p.getY() - target.y) < 1.5;
+        Walker.Status s = onIt ? Walker.Status.ARRIVED : Walker.walkTo(mc, p, target, 0.6, null);
         if (s == Walker.Status.ARRIVED) {
+            mc.options.keyUp.setDown(false);
             double secs = (System.currentTimeMillis() - startedAt) / 1000.0;
             target = null;
             Walker.stop();
