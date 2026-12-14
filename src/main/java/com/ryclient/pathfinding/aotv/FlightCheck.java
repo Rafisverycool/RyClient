@@ -39,19 +39,11 @@ public final class FlightCheck {
     private static Plan planImpl(Level level, Vec3 from, Vec3 to, double startY, double extra) {
         double top = level.getMaxY() - 3.0;
         String why = "no clear way up";
-        if (!climb(level, from, to, from.y + 0.1, Math.min(top, startY + 2.0))) {
-            // can't go straight up here: the in-flight code will try an angle, but a route that starts under a roof
-            // isn't one to commit to
-            return new Plan(false, startY, 0.0, 0, "roof over the start");
-        }
+        // no roof-over-the-start check: the climb tilts away from things overhead and roofs are dealt with mid-flight
         // highest block under each step of the corridor's footprint, worked out once for every height tried
         int[] tops = new int[(int) Math.hypot(to.x - from.x, to.z - from.z) + 2];
         java.util.Arrays.fill(tops, Integer.MIN_VALUE);
         for (double y = startY + extra; y <= Math.min(top, startY + extra + 45.0); y += 3.0) {
-            if (!climb(level, from, to, from.y + 0.1, y + 0.5)) {
-                why = "roof over the start below y " + (int) y;
-                break;
-            }
             int[] unknown = new int[1];
             double divestart = corridor(level, from, to, y, unknown, tops);
             if (Double.isNaN(divestart)) {

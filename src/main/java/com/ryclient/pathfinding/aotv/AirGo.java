@@ -102,14 +102,10 @@ public final class AirGo {
         int s = AotvItem.slot(p);
         double r = AotvItem.range(p, s);
         float toward = Rotator.anglesTo(pos, goal)[0];
-        if (underRoof(mc.level, pos, r)) {
-            // a roof over you isn't a dead end: hop out from under its edge, or walk out to open sky, and fly from there
-            Vec3 out = wayOut(mc, p, pos, goal, r);
-            if (out == null) {
-                lastChoice = "roof over you and no way out within 16 blocks";
-                return false;
-            }
-            pos = out;
+        // no roof check here: the climb tilts away from anything close overhead, and roofs are handled mid-flight
+        if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(0.0F, -90.0F), r) < 2.0 && tiltAway(mc, p, pos, goal, r) == null) {
+            lastChoice = "boxed in: no way up from here";
+            return false;
         }
         double lane = AirPlan.openLane(mc.level, pos, goal);
         if (Double.isNaN(lane)) {
@@ -159,16 +155,6 @@ public final class AirGo {
         exitT = 0;
         Vec3 from = p.position();
         double r0 = AotvItem.range(p, AotvItem.slot(p));
-        if (underRoof(mc.level, from, r0)) {
-            Vec3 out = wayOut(mc, p, from, target, r0);
-            if (out != null) {
-                // a slanted hop out is taken by the climb itself; a walk-out spot is walked to first
-                if (escapeHop(mc, p, from, target, r0, r0) == null) {
-                    exitSpot = out;
-                }
-                from = out;
-            }
-        }
         double lane = AirPlan.openLane(mc.level, from, target);
         double extra = com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(from, target);
         final Vec3 planFrom = from;
@@ -397,22 +383,25 @@ public final class AirGo {
                         }
                     }
                 }
-                if (pitch < -85.0F && underRoof(mc.level, pos, climbLeft(pos, range)) || TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
-                    // a roof between you and cruising height: go round its edge (a slanted hop that comes out under
-                    // open sky) instead of teleporting into it again and again
+                if (pitch < -85.0F && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < range - 0.5) {
+                    // something close right above you: tilt the hop slightly away from it instead of walking off
+                    float[] tilt = tiltAway(mc, p, pos, target, range);
+                    if (tilt != null) {
+                        yaw = tilt[0];
+                        pitch = tilt[1];
+                    }
+                }
+                // mid-flight only (never at takeoff): a roof between you and cruising height, go round its edge
+                if (!p.onGround() && pitch < -85.0F && underRoof(mc.level, pos, climbLeft(pos, range))) {
                     float[] out = escapeHop(mc, p, pos, target, range, climbLeft(pos, range));
                     if (out != null) {
                         yaw = out[0];
                         pitch = out[1];
-                    } else if (inFlight.isEmpty() && p.onGround() && (exitSpot = openSkyNear(mc.level, pos, target, 16, climbLeft(pos, range))) != null) {
-                        exitT = 0;
-                        phase = Phase.EXIT;
-                        Log.log("airgo", "roof above %s: walking out to open sky at %s", Log.p(p.blockPosition()), fmt(exitSpot));
-                        return;
-                    } else if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
-                        toWalk(mc, "Roof above and no open sky nearby: walking instead.");
-                        return;
                     }
+                }
+                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                    toWalk(mc, "Boxed in above: walking instead.");
+                    return;
                 }
             }
             case CRUISE -> {
@@ -758,6 +747,53 @@ public final class AirGo {
         } else {
             AirRoute.clear();
         }
+    }
+
+    /**
+     * Something close above you: the smallest tilt off straight up that clears a full hop, leaning away from what's
+     * overhead (and toward the target when either way works). Null if no tilt up to 30 degrees gets a full hop.
+     */
+    static float[] tiltAway(Minecraft mc, LocalPlayer p, Vec3 pos, Vec3 goal, double range) {
+        // which way the stuff overhead is: average of blocked spots in the few blocks above, around your head
+        double ox = 0.0;
+        double oz = 0.0;
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        int bx = (int) Math.floor(pos.x);
+        int bz = (int) Math.floor(pos.z);
+        int by = (int) Math.floor(pos.y) + 2;
+        for (int y = by; y <= by + 6; y++) {
+            for (int x = bx - 2; x <= bx + 2; x++) {
+                for (int z = bz - 2; z <= bz + 2; z++) {
+                    m.set(x, y, z);
+                    if (!mc.level.getBlockState(m).getCollisionShape(mc.level, m).isEmpty()) {
+                        ox += x + 0.5 - pos.x;
+                        oz += z + 0.5 - pos.z;
+                    }
+                }
+            }
+        }
+        float away = ox * ox + oz * oz < 1.0E-4 ? Rotator.anglesTo(pos, goal)[0]
+            : (float) Math.toDegrees(Math.atan2(ox, -oz)); // yaw pointing from the overhead stuff to you (MC: x=-sin, z=cos)
+        float toGoal = Rotator.anglesTo(pos, goal)[0];
+        for (float pitch : new float[]{-84.0F, -80.0F, -75.0F, -70.0F, -65.0F, -60.0F}) {
+            float[] best = null;
+            double bestCost = Double.MAX_VALUE;
+            for (int i = 0; i < 16; i++) {
+                float yaw = away + i * 22.5F;
+                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < range - 0.5) {
+                    continue;
+                }
+                double cost = Math.abs(Rotator.wrap(yaw - away)) + Math.abs(Rotator.wrap(yaw - toGoal)) * 0.3;
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    best = new float[]{Rotator.wrap(yaw), pitch};
+                }
+            }
+            if (best != null) {
+                return best;
+            }
+        }
+        return null;
     }
 
     /** Hypixel puts you in the middle of the block you teleport into. */
