@@ -276,10 +276,24 @@ public final class Fighter {
 
                     chase++;
                     double var11 = reachTo(var3, target);
+                    int mode = cfg().mode;
+                    double reachUse = mode == 0 ? cfg().reach : cfg().abilityRange;
                     String var8 = Catcher.nameOf(var0, target);
                     var8 = var8.isEmpty() ? target.getName().getString() : var8;
                     boolean seen = canHit(var0, var3, target);
-                    if (var11 <= cfg().reach && !seen) {
+                    if (mode == 2 && var11 <= reachUse) {
+                        // AOE ability: stand still, look straight down and right click
+                        blocked = 0;
+                        Walker.halt();
+                        status = "AOE ability on " + var8;
+                        Rotator.lookAt(var3.getYRot(), 90.0F);
+                        if (var3.getXRot() > 80.0F) {
+                            ability(var0, var3);
+                        }
+                        if (chase > 800) {
+                            leave(target);
+                        }
+                    } else if (var11 <= reachUse && !seen) {
                         // close enough but a wall/block is in the way: walk right up to it (round the wall) instead
                         // of standing there swinging at a block
                         blocked++;
@@ -290,12 +304,19 @@ public final class Fighter {
                             blocked = 0;
                             leave(target);
                         }
-                    } else if (!(var11 > cfg().reach)) {
+                    } else if (!(var11 > reachUse)) {
                         blocked = 0;
                         Walker.halt();
                         Rotator.track(target);
-                        status = "Fighting " + var8;
-                        hit(var0, target);
+                        if (mode == 1) {
+                            status = "Ability on " + var8;
+                            if (lookingAt(var3, target, 6.0)) {
+                                ability(var0, var3);
+                            }
+                        } else {
+                            status = "Fighting " + var8;
+                            hit(var0, target);
+                        }
                         if (chase > 800) {
                             leave(target);
                         }
@@ -305,12 +326,12 @@ public final class Fighter {
                         status = "Etherwarping to " + var8 + " (" + Math.round(var11) + " blocks)";
                     } else {
                         status = "Going to " + var8 + " (" + Math.round(var11) + " blocks)";
-                        Walker.Status var9 = Walker.walkTo(var0, var3, target.position(), Math.max(1.0, cfg().reach - 0.8), target);
+                        Walker.Status var9 = Walker.walkTo(var0, var3, target.position(), Math.max(1.0, reachUse - 0.8), target);
                         if (var9 == Walker.Status.FAILED || chase > 500) {
                             leave(target);
                         }
 
-                        if (var11 < cfg().reach + 2.5 && seen) {
+                        if (mode == 0 && var11 < cfg().reach + 2.5 && seen) {
                             hit(var0, target);
                         }
                     }
@@ -355,6 +376,23 @@ public final class Fighter {
             PlayerActions.attack(var0);
             cool = Math.max(1, 20 / Math.max(1, cfg().cps));
         }
+    }
+
+    private static long lastAbility;
+
+    /** A real right click (the use key), no faster than the ability gap. */
+    private static void ability(Minecraft mc, LocalPlayer p) {
+        long now = System.currentTimeMillis();
+        if (now - lastAbility >= Math.max(50, cfg().abilityGapMs)) {
+            lastAbility = now;
+            PlayerActions.useHeldItem(mc, p);
+        }
+    }
+
+    /** True when the crosshair points within {@code deg} degrees of the mob's middle. */
+    private static boolean lookingAt(LocalPlayer p, LivingEntity e, double deg) {
+        Vec3 to = e.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
+        return to.dot(p.getLookAngle()) >= Math.cos(Math.toRadians(deg));
     }
 
     private static void leave(LivingEntity var0) {

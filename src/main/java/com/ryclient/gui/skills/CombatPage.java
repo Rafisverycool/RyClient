@@ -236,6 +236,20 @@ public final class CombatPage {
     }
 
     static int fightHow(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig.Fighting var3) {
+        var2 = s.dropdown(
+            var1, "kMode", UiText.title("kMode"), UiText.desc("kMode"), var2,
+            new String[]{"Melee (left click)", "Ability: look at mob", "AOE ability: look down"}, var3.mode, i -> var3.mode = i
+        );
+        if (var3.mode != 0) {
+            var2 = s.slider(
+                var1, "kAbRange", UiText.title("kAbRange"), UiText.desc("kAbRange"), var2,
+                () -> var3.abilityRange, v -> var3.abilityRange = v, 2.0, 30.0, 0.5, SkillsScreen.BL1
+            );
+            var2 = s.slider(
+                var1, "kAbGap", UiText.title("kAbGap"), UiText.desc("kAbGap"), var2,
+                () -> var3.abilityGapMs, v -> var3.abilityGapMs = (int) v, 50.0, 3000.0, 50.0, SkillsScreen.WHOLE
+            );
+        }
         var2 = s.toggleRow(
             var1, "kWalk", UiText.title("kWalk"), UiText.desc("kWalk"), var2, var3.walk, () -> var3.walk = !var3.walk
         );

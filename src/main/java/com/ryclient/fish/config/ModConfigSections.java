@@ -235,6 +235,12 @@ public abstract class ModConfigSections {
         public int key = -1;
         public int turnSpeed = 100;
         public boolean blatant = false;
+        /** How it kills: 0 melee (left click), 1 ability while looking at the mob, 2 AOE ability looking straight down. */
+        public int mode = 0;
+        /** Ability modes: right click once a mob is this close (blocks). */
+        public double abilityRange = 8.0;
+        /** Ability modes: time between right clicks (ms), to match the ability's cooldown. */
+        public int abilityGapMs = 500;
     }
 
     public static final class Foraging {

@@ -186,3 +186,6 @@ wJump,"Sprint-jump","Off: only jumps where it has to (a block up, a gap, out of 
 wSprint,"Sprint","Runs on clear stretches when walking somewhere (melee chasing, recording start block, /h lookAt)."
 weaponName,"Weapon name","Part of the weapon's name. Leave empty to use the slot."
 weaponSlot,"Weapon slot","Used when no weapon name is set."
+kMode,"Kill mode","Melee hits with left click. Ability right clicks your held item while looking at the mob. AOE ability looks straight down and right clicks."
+kAbRange,"Ability range","Right click once a mob is this close (blocks)."
+kAbGap,"Time between clicks","Milliseconds between right clicks. Match your ability cooldown."
