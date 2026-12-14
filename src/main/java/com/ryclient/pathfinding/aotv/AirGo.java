@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
  * is in the way, then walks the last few blocks.
  */
 public final class AirGo {
-    enum Phase { RISE, CRUISE, DESCEND, DIVE, ETHER, WALK }
+    enum Phase { EXIT, RISE, CRUISE, DESCEND, DIVE, ETHER, WALK }
 
     /** Blocks of air kept between you and the terrain while flying, everywhere except the last two hops. */
     static final double TERRAIN_GAP = 5.0;
@@ -41,6 +41,9 @@ public final class AirGo {
     private static final ClickPacer pacer = new ClickPacer();
     /** Last cruise hop worked out, reused for a couple of ticks: the search is the costly part of flying. */
     private static float[] cachedHop;
+    /** Open-sky spot to walk to first when you start under a roof (null when you don't need one). */
+    private static Vec3 exitSpot;
+    private static int exitT;
     /** Direction of the hop before this one: new hops stay close to it, so the flight holds a line instead of zigzagging. */
     private static float[] lastHop;
     /** This flight's "straight up": a hand never lands on exactly -90, and keeps roughly the same slight lean all flight. */
@@ -99,12 +102,14 @@ public final class AirGo {
         int s = AotvItem.slot(p);
         double r = AotvItem.range(p, s);
         float toward = Rotator.anglesTo(pos, goal)[0];
-        if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(p.getYRot(), -90.0F), r) < 4.0
-            && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(toward, -45.0F), r) < 4.0
-            && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(toward, -60.0F), r) < 4.0
-            && TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(toward, -75.0F), r) < 4.0) {
-            lastChoice = "roof right above you";
-            return false;
+        if (underRoof(mc.level, pos, r)) {
+            // a roof over you isn't a dead end: hop out from under its edge, or walk out to open sky, and fly from there
+            Vec3 out = wayOut(mc, p, pos, goal, r);
+            if (out == null) {
+                lastChoice = "roof over you and no way out within 16 blocks";
+                return false;
+            }
+            pos = out;
         }
         double lane = AirPlan.openLane(mc.level, pos, goal);
         if (Double.isNaN(lane)) {
@@ -145,10 +150,25 @@ public final class AirGo {
         lastHop = null;
         upPitch = -88.4F - java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 1.2F;
         target = Vec3.atBottomCenterOf(to);
-        double lane = AirPlan.openLane(mc.level, p.position(), target);
-        double extra = com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(p.position(), target);
+        exitSpot = null;
+        exitT = 0;
+        Vec3 from = p.position();
+        double r0 = AotvItem.range(p, AotvItem.slot(p));
+        if (underRoof(mc.level, from, r0)) {
+            Vec3 out = wayOut(mc, p, from, target, r0);
+            if (out != null) {
+                // a slanted hop out is taken by the climb itself; a walk-out spot is walked to first
+                if (escapeHop(mc, p, from, target, r0, r0) == null) {
+                    exitSpot = out;
+                }
+                from = out;
+            }
+        }
+        double lane = AirPlan.openLane(mc.level, from, target);
+        double extra = com.ryclient.pathfinding.training.GotoMemory.airExtraHeight(from, target);
+        final Vec3 planFrom = from;
         FlightCheck.Plan plan = to.equals(lastPlanFor) && lastPlan != null ? lastPlan
-            : FlightCheck.plan(mc.level, p.position(), target, Double.isNaN(lane) ? AirPlan.cruiseHeight(mc.level, p.position(), target) : lane + TERRAIN_GAP, extra);
+            : FlightCheck.plan(mc.level, planFrom, target, Double.isNaN(lane) ? AirPlan.cruiseHeight(mc.level, planFrom, target) : lane + TERRAIN_GAP, extra);
         lastPlan = null;
         lastPlanFor = null;
         com.ryclient.pathfinding.training.GotoRunLog.note("flight check: " + plan.describe());
@@ -160,7 +180,7 @@ public final class AirGo {
             AltarMacro.say(mc, ChatFormatting.GRAY, "Heads up: " + plan.describe() + ". Flying anyway since you asked.");
         }
         cruiseY = Math.min(cruiseY, mc.level.getMaxY() - 3.0);
-        phase = Phase.RISE;
+        phase = exitSpot != null ? Phase.EXIT : Phase.RISE;
         startedAt = System.currentTimeMillis();
         ticks = 0;
         cool = 0;
@@ -276,6 +296,20 @@ public final class AirGo {
             return;
         }
 
+        if (phase == Phase.EXIT) {
+            // under a roof: walk out to the open-sky spot, then take off from there
+            if (exitSpot == null || StraightStretch.flat(p.position(), exitSpot) < 1.2
+                || p.onGround() && !underRoof(mc.level, p.position(), climbLeft(p.position(), AotvItem.range(p, AotvItem.slot(p))))) {
+                Walker.halt();
+                exitSpot = null;
+                phase = Phase.RISE;
+                Log.log("airgo", "out from under the roof at %s: taking off", Log.p(p.blockPosition()));
+            } else if (++exitT > 400 || Walker.walkTo(mc, p, exitSpot, 0.8, null) == Walker.Status.FAILED) {
+                toWalk(mc, "Couldn't get out from under the roof: walking instead.");
+            }
+            return;
+        }
+
         int slot = AotvItem.slot(p);
         if (slot < 0) {
             stop(mc, "Stopped: no Aspect of the Void/End in the hotbar.");
@@ -352,12 +386,20 @@ public final class AirGo {
                         }
                     }
                 }
-                if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
-                    // roof right above: try going up at an angle toward the target
-                    yaw = Rotator.anglesTo(pos, target)[0];
-                    pitch = -45.0F;
-                    if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
-                        toWalk(mc, "Roof above, can't go up from here: walking instead.");
+                if (pitch < -85.0F && underRoof(mc.level, pos, climbLeft(pos, range)) || TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                    // a roof between you and cruising height: go round its edge (a slanted hop that comes out under
+                    // open sky) instead of teleporting into it again and again
+                    float[] out = escapeHop(mc, p, pos, target, range, climbLeft(pos, range));
+                    if (out != null) {
+                        yaw = out[0];
+                        pitch = out[1];
+                    } else if (inFlight.isEmpty() && p.onGround() && (exitSpot = openSkyNear(mc.level, pos, target, 16, climbLeft(pos, range))) != null) {
+                        exitT = 0;
+                        phase = Phase.EXIT;
+                        Log.log("airgo", "roof above %s: walking out to open sky at %s", Log.p(p.blockPosition()), fmt(exitSpot));
+                        return;
+                    } else if (TeleportRay.reach(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                        toWalk(mc, "Roof above and no open sky nearby: walking instead.");
                         return;
                     }
                 }
@@ -516,6 +558,109 @@ public final class AirGo {
         float pitch = Math.max(-60.0F, Math.min(55.0F, hop[1] + (float) Math.max(-1.0, Math.min(1.0, r.nextGaussian() * 0.4))));
         Vec3 end = TeleportRay.end(mc.level, p, pos, TeleportRay.dir(yaw, pitch), range);
         return end != null && end.distanceTo(pos) >= range - 0.5 ? new float[]{yaw, pitch} : hop;
+    }
+
+    /**
+     * Something solid in the {@code height} blocks over your head (straight up from where you stand). Only what's in
+     * the way of the climb counts, so a high cavern ceiling (Dwarven Mines) isn't a roof.
+     */
+    static boolean underRoof(net.minecraft.world.level.Level level, Vec3 feet, double height) {
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        int x = (int) Math.floor(feet.x);
+        int z = (int) Math.floor(feet.z);
+        int y0 = (int) Math.floor(feet.y) + 2;
+        int y1 = (int) Math.floor(feet.y + Math.max(2.0, height) + 1.8);
+        for (int y = y0; y <= y1; y++) {
+            m.set(x, y, z);
+            if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** How much climb still counts for the roof check: up to cruising height, at most one teleport. */
+    private static double climbLeft(Vec3 feet, double range) {
+        return Math.max(2.0, Math.min(range, cruiseY - feet.y));
+    }
+
+    /**
+     * A hop that takes you out from under a roof: slanted up toward the target first, then further round, keeping
+     * the one that is clear for at least 3 blocks and lands with nothing over it for {@code clear} blocks. Null when there isn't one.
+     */
+    private static float[] escapeHop(Minecraft mc, LocalPlayer p, Vec3 pos, Vec3 goal, double range, double clear) {
+        float toward = Rotator.anglesTo(pos, goal)[0];
+        for (float dy : new float[]{0.0F, -30.0F, 30.0F, -60.0F, 60.0F, -90.0F, 90.0F, -120.0F, 120.0F, 180.0F}) {
+            for (float pitch : new float[]{-55.0F, -40.0F, -70.0F, -25.0F}) {
+                float yaw = toward + dy;
+                Vec3 dir = TeleportRay.dir(yaw, pitch);
+                double reach = TeleportRay.reach(mc.level, p, pos, dir, range);
+                if (reach < 3.0) {
+                    continue;
+                }
+                Vec3 land = pos.add(dir.scale(reach));
+                if (!underRoof(mc.level, land, clear)) {
+                    return new float[]{yaw, pitch};
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Where you'd be once out from under a roof: the slanted hop's landing, else a walk-out spot. Null: no way out. */
+    private static Vec3 wayOut(Minecraft mc, LocalPlayer p, Vec3 pos, Vec3 goal, double range) {
+        float[] hop = escapeHop(mc, p, pos, goal, range, range);
+        if (hop != null) {
+            Vec3 dir = TeleportRay.dir(hop[0], hop[1]);
+            return pos.add(dir.scale(TeleportRay.reach(mc.level, p, pos, dir, range)));
+        }
+        return openSkyNear(mc.level, pos, goal, 16, range);
+    }
+
+    /**
+     * Nearest spot within {@code radius} blocks you can stand on with nothing over it for {@code clear} blocks, nearer the target breaking ties.
+     * Rings outward, so the first ring with a spot holds the closest ones.
+     */
+    static Vec3 openSkyNear(net.minecraft.world.level.Level level, Vec3 from, Vec3 toward, int radius, double clear) {
+        BlockPos base = BlockPos.containing(from);
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int r = 1; r <= radius; r++) {
+            Vec3 best = null;
+            double bestD = Double.MAX_VALUE;
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) {
+                        continue; // ring only
+                    }
+                    for (int dyy = -2; dyy <= 2; dyy++) {
+                        int x = base.getX() + dx;
+                        int y = base.getY() + dyy;
+                        int z = base.getZ() + dz;
+                        if (!level.hasChunk(x >> 4, z >> 4)) {
+                            continue;
+                        }
+                        m.set(x, y - 1, z);
+                        boolean floor = !level.getBlockState(m).getCollisionShape(level, m).isEmpty();
+                        m.set(x, y, z);
+                        boolean feet = level.getBlockState(m).getCollisionShape(level, m).isEmpty();
+                        m.set(x, y + 1, z);
+                        boolean head = level.getBlockState(m).getCollisionShape(level, m).isEmpty();
+                        if (floor && feet && head && !underRoof(level, new Vec3(x + 0.5, y, z + 0.5), clear)) {
+                            Vec3 c = new Vec3(x + 0.5, y, z + 0.5);
+                            double d = c.distanceTo(toward);
+                            if (d < bestD) {
+                                bestD = d;
+                                best = c;
+                            }
+                        }
+                    }
+                }
+            }
+            if (best != null) {
+                return best;
+            }
+        }
+        return null;
     }
 
     /** Hypixel puts you in the middle of the block you teleport into. */
