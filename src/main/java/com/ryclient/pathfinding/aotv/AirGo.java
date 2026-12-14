@@ -54,6 +54,8 @@ public final class AirGo {
     private static FlightCheck.Plan lastPlan;
     private static BlockPos lastPlanFor;
     /** Where each click still on its way should land, oldest first (at most 2, so it never clicks blind). */
+    /** The climb direction held while rising: {yaw, pitch}. */
+    private static float[] riseAim;
     private static final java.util.ArrayDeque<Vec3[]> inFlight = new java.util.ArrayDeque<>(); // {from, expected}
     /** Etherwarp finish attempts this flight (each try after a fresh hop landing). */
     private static int etherTries;
@@ -149,6 +151,7 @@ public final class AirGo {
         }
         targetBlock = to;
         lastHop = null;
+        riseAim = null;
         upPitch = -88.4F - java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 1.2F;
         target = Vec3.atBottomCenterOf(to);
         exitSpot = null;
@@ -366,43 +369,19 @@ public final class AirGo {
             case RISE -> {
                 if (pos.y >= cruiseY - 0.5) {
                     phase = Phase.CRUISE;
+                    riseAim = null;
                     return;
                 }
-                yaw = p.getYRot();
-                pitch = upPitch;
-                // climb at an angle toward the target when there's room (gets you going while you go up), shallowest
-                // first; straight up only when nothing angled is clear for this hop and the one after
-                float toward = Rotator.anglesTo(pos, target)[0];
-                if (StraightStretch.flat(pos, target) > range * 2.0) {
-                    for (float a : new float[]{-50.0F, -60.0F, -70.0F, -80.0F}) {
-                        Vec3 dir = TeleportRay.dir(toward, a);
-                        if (TeleportRay.reach(mc.level, p, pos, dir, range) >= range - 0.5 && freeAhead(mc, p, pos, dir, range * 2.0) >= range * 2.0 - 1.0) {
-                            yaw = toward;
-                            pitch = a;
-                            break;
-                        }
-                    }
+                // pick the climb once per landing and hold it while clicks are on their way (no twitching about)
+                if (riseAim == null || inFlight.isEmpty() && !watch.waiting()) {
+                    riseAim = climbAim(mc, p, pos, range);
                 }
-                if (pitch < -85.0F && TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(yaw, pitch), range) < range - 0.5) {
-                    // something close right above you: tilt the hop slightly away from it instead of walking off
-                    float[] tilt = tiltAway(mc, p, pos, target, range);
-                    if (tilt != null) {
-                        yaw = tilt[0];
-                        pitch = tilt[1];
-                    }
-                }
-                // mid-flight only (never at takeoff): a roof between you and cruising height, go round its edge
-                if (!p.onGround() && pitch < -85.0F && underRoof(mc.level, pos, climbLeft(pos, range))) {
-                    float[] out = escapeHop(mc, p, pos, target, range, climbLeft(pos, range));
-                    if (out != null) {
-                        yaw = out[0];
-                        pitch = out[1];
-                    }
-                }
-                if (TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(yaw, pitch), range) < 2.0) {
+                if (riseAim == null) {
                     toWalk(mc, "Boxed in above: walking instead.");
                     return;
                 }
+                yaw = riseAim[0];
+                pitch = riseAim[1];
             }
             case CRUISE -> {
                 float[] hop;
@@ -750,6 +729,61 @@ public final class AirGo {
     }
 
     /**
+     * Which way to climb from here, like a player: far from the target with open air ahead, slant up toward it;
+     * otherwise straight up, leaning just a little away from anything overhead so you don't hit your head on it.
+     * Null only if no way up gets even a block.
+     */
+    private static float[] climbAim(Minecraft mc, LocalPlayer p, Vec3 pos, double range) {
+        float toward = Rotator.anglesTo(pos, target)[0];
+        if (StraightStretch.flat(pos, target) > range * 2.0 && !overhead(mc, pos, range)) {
+            for (float a : new float[]{-50.0F, -60.0F, -70.0F, -80.0F}) {
+                Vec3 dir = TeleportRay.dir(toward, a);
+                if (TeleportRay.reachLoose(mc.level, pos, dir, range) >= range - 0.5 && freeAhead(mc, p, pos, dir, range * 2.0) >= range * 2.0 - 1.0) {
+                    note("climb: slant %.0f toward the target", a);
+                    return new float[]{toward, a};
+                }
+            }
+        }
+        if (!overhead(mc, pos, range) && TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(toward, upPitch), range) >= range - 0.5) {
+            note("climb: straight up");
+            return new float[]{toward, upPitch};
+        }
+        float[] tilt = tiltAway(mc, p, pos, target, range);
+        if (tilt != null) {
+            note("climb: something overhead, leaning away: yaw %.0f pitch %.0f (%.1f blocks)", tilt[0], tilt[1],
+                TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(tilt[0], tilt[1]), range));
+            return tilt;
+        }
+        double up = TeleportRay.reachLoose(mc.level, pos, TeleportRay.dir(toward, upPitch), range);
+        note("climb: nothing better than straight up (%.1f blocks)", up);
+        return up >= 1.0 ? new float[]{toward, upPitch} : null;
+    }
+
+    /** Any block in the 3x3 columns over your head, up to one teleport high. */
+    private static boolean overhead(Minecraft mc, Vec3 pos, double range) {
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        int bx = (int) Math.floor(pos.x);
+        int bz = (int) Math.floor(pos.z);
+        int y0 = (int) Math.floor(pos.y) + 2;
+        for (int x = bx - 1; x <= bx + 1; x++) {
+            for (int z = bz - 1; z <= bz + 1; z++) {
+                int top = Math.min(y0 + (int) range, FlightCheck.top(mc.level, x, z) - 1);
+                for (int y = y0; y <= top; y++) {
+                    m.set(x, y, z);
+                    if (!mc.level.getBlockState(m).getCollisionShape(mc.level, m).isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void note(String fmt, Object... args) {
+        com.ryclient.pathfinding.training.GotoRunLog.note(String.format(Locale.US, fmt, args));
+    }
+
+    /**
      * Something close above you: the smallest tilt off straight up that clears a full hop, leaning away from what's
      * overhead (and toward the target when either way works). Null if no tilt up to 30 degrees gets a full hop.
      */
@@ -779,7 +813,7 @@ public final class AirGo {
         // tried away from what's overhead first; if none does, the lean that gets you furthest up out from under it
         float[] longest = null;
         double longestUp = 3.0;
-        for (float pitch : new float[]{-84.0F, -80.0F, -77.0F, -74.0F, -70.0F, -65.0F, -60.0F, -55.0F}) {
+        for (float pitch : new float[]{-86.0F, -83.0F, -80.0F, -77.0F, -74.0F, -70.0F, -65.0F, -60.0F, -55.0F}) {
             float[] best = null;
             double bestCost = Double.MAX_VALUE;
             for (int i = 0; i < 24; i++) {
@@ -910,8 +944,10 @@ public final class AirGo {
             }
         }
         // check again with where the camera really points now, from where you'll really be
-        Vec3 end = TeleportRay.end(mc.level, p, from, TeleportRay.dir(p.getYRot(), p.getXRot()), range);
-        double need = phase == Phase.CRUISE ? range - 0.5 : phase == Phase.RISE ? 2.0 : 1.0;
+        Vec3 look = TeleportRay.dir(p.getYRot(), p.getXRot());
+        Vec3 end = phase == Phase.RISE ? from.add(look.scale(TeleportRay.reachLoose(mc.level, from, look, range)))
+            : TeleportRay.end(mc.level, p, from, look, range);
+        double need = phase == Phase.CRUISE ? range - 0.5 : 1.0;
         if (end == null || end.distanceTo(from) < need) {
             return;
         }
