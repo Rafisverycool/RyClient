@@ -93,6 +93,10 @@ public abstract class MacroConfigSections {
         public boolean mobEspLabels = true;
         public boolean mobEspFill = true;
         public boolean mobEspHideInvisible = true;
+        /** Fill opacity of the boxes, 0-255 (scaled by each mob's own opacity). */
+        public int mobEspFillAlpha = 64;
+        /** Outline and tracer width. */
+        public float mobEspLineWidth = 2.0F;
         /** Show each picked mob's face in the menu. */
         public boolean mobEspHeads = true;
         /** UI font: "auto", "Minecraft", or a font name from config/ryclient/fonts or the computer. */

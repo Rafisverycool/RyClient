@@ -66,6 +66,11 @@ public class DashboardScreen extends Screen {
     private int focus;
     private boolean adding;
     private boolean espOpen = true;
+    /** The "Select mobs" popup, and the colour picker opened from a picked mob's colour dot. */
+    private boolean selectOpen;
+    private int popScroll;
+    private int popMax;
+    private com.ryclient.gui.ColorPicker picker;
     private int scroll;
     private int maxScroll;
     private int mx;
@@ -151,7 +156,11 @@ public class DashboardScreen extends Screen {
             new Cat("Visuals", "eye", "How the game looks", visuals),
             new Cat("Bazaar", "coin", "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
-            new Cat("Misc", "spark", "Small extras", List.of(discord(), page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
+            new Cat("Misc", "spark", "Small extras", List.of(discord(),
+                feature("Storage Search", "Search box on ender chest and backpack menus; matches light up (Ctrl+F).", "search",
+                    () -> RyClient.config().misc.storageSearch, () -> RyClient.config().misc.storageSearch = !RyClient.config().misc.storageSearch,
+                    () -> Tabs.open(Tabs.Tab.MISC, RyClient.macro()), "storage search ender chest backpack find ctrl f"),
+                page(Tabs.Tab.MISC), page(Tabs.Tab.RIFT))),
             new Cat("Settings", "gear", "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
         );
         List<Entry> running = new ArrayList<>();
@@ -265,6 +274,12 @@ public class DashboardScreen extends Screen {
     }
 
     private void drawAll(GuiGraphicsExtractor g) {
+        this.realMx = this.mx;
+        this.realMy = this.my;
+        if (this.selectOpen) {
+            this.mx = -10000;
+            this.my = -10000;
+        }
         g.fill(0, 0, this.width, this.height, DIM);
         List<Cat> cats = this.cats();
         selected = Math.max(0, Math.min(selected, cats.size() - 1));
@@ -372,9 +387,6 @@ public class DashboardScreen extends Screen {
         this.ui.clip(top, bottom);
         int y = top - this.scroll;
         y = this.drawCards(g, entries, contentX, y, contentW, top, bottom, searching);
-        if (!searching && "Visuals".equals(cat.name())) {
-            y = this.drawTargets(g, contentX, y + 2, contentW);
-        }
         this.ui.unclip();
         g.disableScissor();
         int contentH = y + this.scroll - top;
@@ -386,6 +398,71 @@ public class DashboardScreen extends Screen {
             int barY = top + (trackH - barH) * this.scroll / this.maxScroll;
             GuiUtil.roundedRect(g, contentX + contentW + 4, barY, 3, barH, 1, 0xFF323A50);
         }
+        if (this.selectOpen) {
+            this.mx = this.realMx;
+            this.my = this.realMy;
+            g.nextStratum();
+            this.drawPopup(g);
+        }
+        if (this.picker != null) {
+            g.nextStratum();
+            this.picker.draw(g, this.font);
+        }
+    }
+
+    private int realMx;
+    private int realMy;
+
+    private void closePopup() {
+        this.selectOpen = false;
+        this.adding = false;
+        this.picker = null;
+        this.mobQuery.setLength(0);
+        this.focus = 0;
+    }
+
+    private void openPicker(String key, int x, int y) {
+        int px = Math.max(8, Math.min(x, this.width - com.ryclient.gui.ColorPicker.W - 8));
+        int py = Math.max(8, Math.min(y + 18, this.height - com.ryclient.gui.ColorPicker.H - 8));
+        this.picker = new com.ryclient.gui.ColorPicker("Box colour + opacity", px, py, () -> MobEsp.argbOf(key), c -> MobEsp.setArgb(key, c));
+    }
+
+    /** "Select mobs": the ESP target list in a window over the menu. Clicking outside closes it. */
+    private void drawPopup(GuiGraphicsExtractor g) {
+        g.fill(0, 0, this.width, this.height, 0x99000000);
+        this.ui.hit(0, 0, this.width, this.height, this::closePopup);
+        int pw = Math.min(600, this.width - 60);
+        int px = (this.width - pw) / 2;
+        int top = 30;
+        int ph = this.height - 60;
+        GuiUtil.roundedRect(g, px - 1, top - 1, pw + 2, ph + 2, 13, 0xFF2A3142);
+        GuiUtil.roundedRect(g, px, top, pw, ph, 12, FRAME);
+        this.ui.hit(px, top, pw, ph, () -> {
+        });
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(px + 16, top + 14);
+        pose.scale(1.3F, 1.3F);
+        g.text(this.font, "Select mobs", 0, 0, TEXT, false);
+        pose.popMatrix();
+        g.text(this.font, "Pick what Mob ESP boxes. Click a colour dot to change its colour and opacity.", px + 16, top + 30, MUTED, false);
+        int cx = px + pw - 26;
+        boolean overClose = this.over(cx - 5, top + 10, 22, 20);
+        if (overClose) {
+            GuiUtil.roundedRect(g, cx - 5, top + 10, 22, 20, 6, CHIP_HOVER);
+        }
+        Icons.draw(g, "close", cx, top + 14, 12, overClose ? TEXT : MUTED);
+        this.ui.hit(cx - 5, top + 10, 22, 20, this::closePopup);
+        int viewTop = top + 46;
+        int viewBottom = top + ph - 10;
+        g.enableScissor(px + 4, viewTop, px + pw - 4, viewBottom);
+        this.ui.clip(viewTop, viewBottom);
+        this.adding = true;
+        int end = this.drawTargets(g, px + 10, viewTop - this.popScroll, pw - 20);
+        this.ui.unclip();
+        g.disableScissor();
+        this.popMax = Math.max(0, end + this.popScroll - viewTop - (viewBottom - viewTop));
+        this.popScroll = Math.max(0, Math.min(this.popScroll, this.popMax));
     }
 
     // ------------------------------------------------------------------ module cards
@@ -473,13 +550,17 @@ public class DashboardScreen extends Screen {
 
     private List<String[]> options() {
         MacroConfig.VisualsCfg v = vis();
+        int n = vis().mobEspMobs.size();
         return List.of(
+            new String[]{"Select mobs" + (n > 0 ? " (" + n + ")" : ""), "select"},
             new String[]{"Through walls", v.mobEspThroughWalls ? "1" : "0"},
             new String[]{"Tracers", v.mobEspTracers ? "1" : "0"},
             new String[]{"Names", v.mobEspLabels ? "1" : "0"},
             new String[]{"Fill", v.mobEspFill ? "1" : "0"},
             new String[]{"Skip invisible", v.mobEspHideInvisible ? "1" : "0"},
-            new String[]{"Range " + v.mobEspRange + "m", "2"}
+            new String[]{"Range " + v.mobEspRange + "m", "range"},
+            new String[]{"Fill " + Math.round(v.mobEspFillAlpha * 100 / 255.0F) + "%", "fillA"},
+            new String[]{"Line " + (v.mobEspLineWidth == (int) v.mobEspLineWidth ? String.valueOf((int) v.mobEspLineWidth) : String.valueOf(v.mobEspLineWidth)) + "px", "line"}
         );
     }
 
@@ -491,7 +572,31 @@ public class DashboardScreen extends Screen {
             case "Names" -> v.mobEspLabels = !v.mobEspLabels;
             case "Fill" -> v.mobEspFill = !v.mobEspFill;
             case "Skip invisible" -> v.mobEspHideInvisible = !v.mobEspHideInvisible;
-            default -> {
+            case "select" -> {
+                this.selectOpen = true;
+                this.adding = true;
+                this.popScroll = 0;
+                this.mobQuery.setLength(0);
+                this.focus = 2;
+                return;
+            }
+            case "fillA" -> {
+                int[] steps = {0, 26, 51, 64, 102, 153, 204};
+                int i = 0;
+                while (i < steps.length && steps[i] <= v.mobEspFillAlpha) {
+                    i++;
+                }
+                v.mobEspFillAlpha = steps[i % steps.length];
+            }
+            case "line" -> {
+                float[] steps = {1.0F, 1.5F, 2.0F, 3.0F, 4.0F};
+                int i = 0;
+                while (i < steps.length && steps[i] <= v.mobEspLineWidth) {
+                    i++;
+                }
+                v.mobEspLineWidth = steps[i % steps.length];
+            }
+            case "range" -> {
                 int i = 0;
                 while (i < RANGES.length && RANGES[i] != v.mobEspRange) {
                     i++;
@@ -527,11 +632,13 @@ public class DashboardScreen extends Screen {
             }
             int bx = x + ox;
             int by = y + oy;
+            boolean button = "select".equals(o[1]);
             boolean active = "1".equals(o[1]);
             boolean hov = this.over(bx, by, bw, 16);
-            GuiUtil.roundedRect(g, bx, by, bw, 16, 5, active ? Theme.accent() : (hov ? CHIP_HOVER : CHIP));
-            g.text(this.font, o[0], bx + 7, by + 4, active ? Theme.onAccent() : 0xFFC3CAD8, false);
-            String key = o[1].equals("2") ? "range" : o[0];
+            int bg = button ? (hov ? 0xFF3ECF8E : 0xFF35B67C) : active ? Theme.accent() : (hov ? CHIP_HOVER : CHIP);
+            GuiUtil.roundedRect(g, bx, by, bw, 16, 5, bg);
+            g.text(this.font, o[0], bx + 7, by + 4, button ? 0xFF0E1117 : active ? Theme.onAccent() : 0xFFC3CAD8, false);
+            String key = "0".equals(o[1]) || "1".equals(o[1]) ? o[0] : o[1];
             this.ui.hit(bx, by, bw, 16, () -> this.flipOption(key));
             ox += bw + 4;
         }
@@ -631,6 +738,10 @@ public class DashboardScreen extends Screen {
         GuiUtil.roundedRect(g, ax, hy, aw, 16, 5, this.adding ? (this.over(ax, hy, aw, 16) ? CHIP_HOVER : CHIP) : Theme.accent());
         g.text(this.font, addLabel, ax + 8, hy + 4, this.adding ? 0xFFC3CAD8 : Theme.onAccent(), false);
         this.ui.hit(ax, hy, aw, 16, () -> {
+            if (this.selectOpen) {
+                this.closePopup();
+                return;
+            }
             this.adding = !this.adding;
             this.mobQuery.setLength(0);
             this.focus = this.adding ? 2 : 0;
@@ -669,7 +780,9 @@ public class DashboardScreen extends Screen {
             g.text(this.font, label, ix, cy + 6, TEXT, false);
             int dx = ix + this.font.width(label) + 6;
             GuiUtil.roundedRect(g, dx + 4, cy + 6, 8, 8, 4, 0xFF000000 | MobEsp.colorOf(k));
-            this.ui.hit(dx, cy, 16, 20, () -> MobEsp.nextColorOf(k));
+            int pdx = dx;
+            int pcy = cy;
+            this.ui.hit(dx, cy, 16, 20, () -> this.openPicker(k, pdx, pcy));
             int xx = dx + 18;
             Icons.draw(g, "close", xx - 1, cy + 6, 8, this.over(xx - 3, cy, 12, 20) ? TEXT : FAINT);
             this.ui.hit(xx - 3, cy, 12, 20, () -> MobEsp.removeKey(k));
@@ -692,7 +805,9 @@ public class DashboardScreen extends Screen {
             int dx = ix + this.font.width(MobEsp.name(t)) + 6;
             int color = 0xFF000000 | MobEsp.color(t);
             GuiUtil.roundedRect(g, dx + 4, cy + 6, 8, 8, 4, color);
-            this.ui.hit(dx, cy, 16, 20, () -> MobEsp.nextColor(t));
+            int pdx = dx;
+            int pcy = cy;
+            this.ui.hit(dx, cy, 16, 20, () -> this.openPicker(MobEsp.id(t), pdx, pcy));
             int xx = dx + 18;
             Icons.draw(g, "close", xx - 1, cy + 6, 8, this.over(xx - 3, cy, 12, 20) ? TEXT : FAINT);
             this.ui.hit(xx - 3, cy, 12, 20, () -> MobEsp.toggle(t));
@@ -742,18 +857,46 @@ public class DashboardScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        if (this.selectOpen) {
+            this.popScroll = Math.max(0, Math.min(this.popMax, this.popScroll - (int) Math.signum(sy) * 26));
+            return true;
+        }
         this.scroll = Math.max(0, Math.min(this.maxScroll, this.scroll - (int) Math.signum(sy) * 26));
         return true;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
+        if (this.picker != null) {
+            if (!this.picker.press(e.x(), e.y())) {
+                this.picker = null;
+            }
+            return true;
+        }
         int before = this.focus;
         this.focus = 0;
         if (this.ui.click(e.x(), e.y())) {
             return true;
         }
         return before != 0 || super.mouseClicked(e, dbl);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
+        if (this.picker != null && this.picker.dragging()) {
+            this.picker.dragTo(e.x(), e.y());
+            return true;
+        }
+        return super.mouseDragged(e, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent e) {
+        if (this.picker != null && this.picker.dragging()) {
+            this.picker.release();
+            return true;
+        }
+        return super.mouseReleased(e);
     }
 
     private StringBuilder typing() {
@@ -774,14 +917,24 @@ public class DashboardScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent e) {
         StringBuilder t = this.typing();
+        if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+            if (this.picker != null) {
+                this.picker = null;
+                return true;
+            }
+            if (this.selectOpen && (t == null || t.isEmpty())) {
+                this.closePopup();
+                return true;
+            }
+        }
         if (t != null) {
-            if (e.key() == 259) {
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE) {
                 if (!t.isEmpty()) {
                     t.setLength(t.length() - 1);
                 }
                 return true;
             }
-            if (e.key() == 256) {
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
                 if (!t.isEmpty()) {
                     t.setLength(0);
                 } else {
@@ -789,7 +942,7 @@ public class DashboardScreen extends Screen {
                 }
                 return true;
             }
-            if (e.key() == 257) {
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN) {
                 // Enter in the mob search adds what is typed as a custom (by name) target
                 if (this.focus == 2 && MobEsp.addCustom(t.toString())) {
                     t.setLength(0);
@@ -798,7 +951,7 @@ public class DashboardScreen extends Screen {
                 this.focus = 0;
                 return true;
             }
-        } else if (e.key() == 256 && this.adding) {
+        } else if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE && this.adding) {
             this.adding = false;
             return true;
         }

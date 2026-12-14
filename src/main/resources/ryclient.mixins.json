@@ -23,7 +23,8 @@
     "HeadSkinMixin",
     "LightmapMixin",
     "GuiTextMixin",
-    "StringSplitterMixin"
+    "StringSplitterMixin",
+    "BobMixin"
   ],
   "injectors": {
     "defaultRequire": 1

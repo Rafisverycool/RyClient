@@ -142,6 +142,36 @@ public final class MobEsp {
         }
     }
 
+    /** Stored colours from before opacity existed have no alpha: treat them as fully opaque. */
+    public static int alphaOf(int stored) {
+        int a = stored >>> 24;
+        return a == 0 ? 255 : a;
+    }
+
+    /** Colour with opacity (ARGB) of a target key (a mob id or a custom "name:" key). */
+    public static int argbOf(String key) {
+        MacroConfig.VisualsCfg v = cfg();
+        Integer c = v == null ? null : v.mobEspMobs.get(key);
+        int stored = c == null ? COLORS[0] : c;
+        return alphaOf(stored) << 24 | stored & 0xFFFFFF;
+    }
+
+    public static void setArgb(String key, int argb) {
+        MacroConfig.VisualsCfg v = cfg();
+        if (v != null && v.mobEspMobs.containsKey(key)) {
+            // alpha 0 means "opaque" for old configs, so store the lowest visible value instead
+            int a = Math.max(1, argb >>> 24);
+            v.mobEspMobs.put(key, a << 24 | argb & 0xFFFFFF);
+            RyClient.config().save();
+        }
+    }
+
+    /** Whether tracers are being drawn right now (BobMixin keeps the world still for them). */
+    public static boolean tracersOn() {
+        MacroConfig.VisualsCfg v = cfg();
+        return v != null && v.mobEspTracers && enabled();
+    }
+
     public static int colorOf(String key) {
         MacroConfig.VisualsCfg v = cfg();
         Integer c = v == null ? null : v.mobEspMobs.get(key);
@@ -236,7 +266,10 @@ public final class MobEsp {
         Map<String, Integer> picks = v.mobEspMobs;
         double rangeSq = (double) v.mobEspRange * v.mobEspRange;
         Vec3 eye = player.getEyePosition();
-        Vec3 tracerStart = eye.add(player.getViewVector(1.0F).scale(0.5));
+        // from the camera itself (smooth between ticks); view bobbing is held still while tracers are on, see BobMixin
+        net.minecraft.client.Camera cam = client.gameRenderer.mainCamera();
+        org.joml.Vector3fc fwd = cam.forwardVector();
+        Vec3 tracerStart = cam.position().add(fwd.x() * 0.5, fwd.y() * 0.5, fwd.z() * 0.5);
 
         List<String> customs = customs();
         java.util.Set<Entity> done = new java.util.HashSet<>();
@@ -271,12 +304,15 @@ public final class MobEsp {
             }
             seen++;
             int rgb = rgbObj & 0xFFFFFF;
-            int border = 0xFF000000 | rgb;
-            GizmoStyle style = v.mobEspFill ? GizmoStyle.strokeAndFill(border, 2.0F, 0x40000000 | rgb) : GizmoStyle.stroke(border, 2.0F);
+            int alpha = alphaOf(rgbObj);
+            int border = alpha << 24 | rgb;
+            float width = Math.max(0.5F, v.mobEspLineWidth);
+            int fillA = Math.max(0, Math.min(255, v.mobEspFillAlpha)) * alpha / 255;
+            GizmoStyle style = v.mobEspFill && fillA > 0 ? GizmoStyle.strokeAndFill(border, width, fillA << 24 | rgb) : GizmoStyle.stroke(border, width);
             AABB box = e.getBoundingBox().inflate(0.05);
             onTop(Gizmos.cuboid(box, style), v.mobEspThroughWalls);
             if (v.mobEspTracers) {
-                onTop(Gizmos.line(tracerStart, box.getCenter(), border, 1.5F), v.mobEspThroughWalls);
+                onTop(Gizmos.line(tracerStart, box.getCenter(), border, Math.max(0.5F, width * 0.75F)), v.mobEspThroughWalls);
             }
             if (v.mobEspLabels) {
                 String shownName = nameLabel != null ? net.minecraft.ChatFormatting.stripFormatting(nameLabel) : e.getName().getString();

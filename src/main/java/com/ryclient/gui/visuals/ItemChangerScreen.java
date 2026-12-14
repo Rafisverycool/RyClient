@@ -258,15 +258,15 @@ public class ItemChangerScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent e) {
         if (this.typing) {
-            if (e.key() == 259 && !this.search.isEmpty()) {
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE && !this.search.isEmpty()) {
                 this.search.setLength(this.search.length() - 1);
                 return true;
             }
-            if (e.key() == 256) {
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
                 this.typing = false;
                 return true;
             }
-            if (e.key() == 257) {
+            if (e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN) {
                 List<Item> hit = find(this.search.toString(), 1);
                 if (!hit.isEmpty() && ItemChanger.swap(held(), BuiltInRegistries.ITEM.getKey(hit.get(0)).toString())) {
                     this.search.setLength(0);
