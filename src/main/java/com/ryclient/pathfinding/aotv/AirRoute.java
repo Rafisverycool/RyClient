@@ -28,6 +28,9 @@ final class AirRoute {
     private static final int MAX_CELLS = 180;
 
     private static Future<List<Vec3>> job;
+    /** What the current (or running) plan is for, so a takeoff right after the fly-or-walk check reuses it. */
+    private static Vec3 planned;
+    private static Vec3 plannedFrom;
     private static List<Vec3> route;
     /** Where on the curve you were last time: you only ever move along it, so the next look starts here. */
     private static int hint;
@@ -38,10 +41,27 @@ final class AirRoute {
     /** Starts planning from {@code from} to {@code to}, flying {@code gap} blocks over the ground, never above maxY. */
     static void begin(Level level, Vec3 from, Vec3 to, double gap, double maxY) {
         clear();
-        job = EXEC.submit(() -> compute(level, from, to, gap, maxY));
+        job = EXEC.submit(() -> {
+            long t = AirPerf.start();
+            try {
+                return compute(level, from, to, gap, maxY);
+            } finally {
+                AirPerf.end(AirPerf.ROUTE, t);
+            }
+        });
+        planned = to;
+        plannedFrom = from;
+    }
+
+    /** Already planned (or planning) a flight to {@code to} from within a few blocks of {@code from}. */
+    static boolean has(Vec3 from, Vec3 to) {
+        return (job != null || route != null) && planned != null && planned.distanceTo(to) < 1.0
+            && plannedFrom != null && plannedFrom.distanceTo(from) < 6.0;
     }
 
     static void clear() {
+        planned = null;
+        plannedFrom = null;
         if (job != null) {
             job.cancel(true);
         }

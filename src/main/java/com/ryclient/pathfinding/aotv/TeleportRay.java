@@ -25,6 +25,15 @@ public final class TeleportRay {
      * eyes has to be clear too, and chunks that aren't loaded count as solid.
      */
     public static Vec3 end(Level level, LocalPlayer p, Vec3 from, Vec3 dir, double range) {
+        long t = AirPerf.start();
+        try {
+            return endImpl(level, p, from, dir, range);
+        } finally {
+            AirPerf.end(AirPerf.RAY, t);
+        }
+    }
+
+    private static Vec3 endImpl(Level level, LocalPlayer p, Vec3 from, Vec3 dir, double range) {
         AABB b = p.getBoundingBox().move(from.subtract(p.position()));
         AABB box = new AABB(b.minX - 0.15, b.minY + 0.05, b.minZ - 0.15, b.maxX + 0.15, b.maxY + 0.15, b.maxZ + 0.15);
         double limit = range;

@@ -130,7 +130,12 @@ public final class AirGo {
         lastChoice = String.format(Locale.US, "%s; flying %.0f blocks vs walking %s", plan.describe(), fly,
             Double.isInfinite(walk) ? "(no route)" : String.format(Locale.US, "%.0f blocks", walk));
         Log.log("goto", "air or ground: %s", lastChoice);
-        return fly <= walk * 2.5;
+        boolean yes = fly <= walk * 2.5;
+        if (yes) {
+            // flying it is: start planning the smooth curve now, before takeoff, so it's ready when you need it
+            planCurve(mc.level, pos, goal);
+        }
+        return yes;
     }
 
     /** Why the last {@link #worthFlying} call decided what it did, for the chat message. */
@@ -183,11 +188,8 @@ public final class AirGo {
         phase = exitSpot != null ? Phase.EXIT : Phase.RISE;
         // outdoors at both ends (nothing over either): plan the cruise as one smooth curve while you climb. Under a
         // ceiling (Dwarven Mines) the map's column heights are the ceiling, so it flies hop by hop there instead.
-        if (FlightCheck.top(mc.level, (int) Math.floor(planFrom.x), (int) Math.floor(planFrom.z)) <= Math.floor(planFrom.y) + 1
-            && FlightCheck.top(mc.level, to.getX(), to.getZ()) <= to.getY() + 1) {
-            AirRoute.begin(mc.level, planFrom, target, TERRAIN_GAP, mc.level.getMaxY() - 3.0);
-        } else {
-            AirRoute.clear();
+        if (!AirRoute.has(planFrom, target)) {
+            planCurve(mc.level, planFrom, target);
         }
         startedAt = System.currentTimeMillis();
         ticks = 0;
@@ -418,7 +420,9 @@ public final class AirGo {
                 if (cachedHop != null && ticks - cachedHopAt < 3 && cachedHopFrom != null && cachedHopFrom.distanceTo(pos) < 1.0) {
                     hop = cachedHop;
                 } else {
+                    long t0 = AirPerf.start();
                     hop = humanize(mc, p, pos, cruiseHop(mc, p, pos, range), range);
+                    AirPerf.end(AirPerf.HOP, t0);
                     cachedHop = hop;
                     if (hop != null) {
                         lastHop = hop;
@@ -497,74 +501,132 @@ public final class AirGo {
         float base = near ? Rotator.anglesTo(pos, target.add(0.0, 1.0, 0.0))[1]
             : (float) Math.max(-40.0, Math.min(45.0, -Math.toDegrees(Math.atan2(climb, range))));
         base = Math.max(-40.0F, Math.min(50.0F, base));
-        float[] pitchTry = {0.0F, -6.0F, 8.0F, -12.0F, 16.0F, -20.0F, 25.0F, -30.0F, -40.0F, -50.0F};
-        float[] yawTry = {0.0F, -12.0F, 12.0F, -25.0F, 25.0F, -40.0F, 40.0F, -55.0F, 55.0F, -70.0F, 70.0F};
-        float[] best = null;
-        double bestScore = Double.NEGATIVE_INFINITY;
-        double bestPenalty = 0.0;
         // every hop but the last two keeps TERRAIN_GAP blocks of air around you; if no hop manages that, the
         // closest-to-the-ground one is still better than hanging in the air
         boolean keepGap = flatLeft > range * 2.0;
-        float[] tight = null;
-        double tightScore = Double.NEGATIVE_INFINITY;
         // look this far ahead along each direction: a wall 30 blocks out already bends the line, so it curves
         // around things wide and early instead of flying at them and swerving at the last second
         double look = Math.min(range * 3.0, flatLeft);
         Vec3 headFor = aimAt != null ? aimAt : target;
         Vec3 flatTo = new Vec3(headFor.x - pos.x, 0.0, headFor.z - pos.z).normalize();
-        for (float dy : yawTry) {
-            for (float dp : pitchTry) {
-                float yaw = toward + dy;
-                float pitch = Math.max(-60.0F, Math.min(55.0F, base + dp));
-                // best this hop could score (a full range of progress): if that can't beat the best so far, don't
-                // even cast its ray
-                double steadyUb = lastHop == null ? 0.0
-                    : Math.abs(Rotator.wrap(yaw - lastHop[0])) * 0.02 + Math.abs(pitch - lastHop[1]) * 0.015;
-                if (range - Math.abs(dy) * 0.04 - Math.abs(dp) * (near ? 0.02 : 0.03) - steadyUb <= bestScore) {
-                    continue;
-                }
-                Vec3 dir = TeleportRay.dir(yaw, pitch);
-                Vec3 end = TeleportRay.end(mc.level, p, pos, dir, range);
-                if (end == null || end.distanceTo(pos) < range - 0.5) {
-                    continue; // something within one teleport
-                }
-                double progress = end.subtract(pos).multiply(1.0, 0.0, 1.0).dot(flatTo);
-                boolean useful = near ? pos.distanceTo(target) - end.distanceTo(target) > 2.0 : progress > range * 0.25;
-                if (!useful) {
-                    continue;
-                }
-                // stay near the last hop's line (a person holds a direction and corrects gently, they don't zigzag)
-                double steady = lastHop == null ? 0.0
-                    : Math.abs(Rotator.wrap(yaw - lastHop[0])) * 0.02 + Math.abs(pitch - lastHop[1]) * 0.015;
-                double raw = (near
-                    // close: how much nearer the target (in 3D) the hop gets you
-                    ? pos.distanceTo(target) - end.distanceTo(target) - Math.abs(dy) * 0.04 - Math.abs(dp) * 0.02
-                    : progress - Math.abs(dy) * 0.04 - Math.abs(dp) * 0.03 - Math.abs(wantY - end.y) * 0.2) - steady;
-                // the look-ahead only ever lowers the score: skip the costly rays for a hop that can't win anyway
-                if (raw <= bestScore) {
-                    continue;
-                }
-                double ahead = freeAhead(mc, p, pos, dir, look);
-                double penalty = Math.max(0.0, look - 1.0 - ahead) * 0.7;
-                double score = raw - penalty;
-                if (keepGap && score > bestScore && freeAhead(mc, p, pos, dir, range, TERRAIN_GAP) < range - 0.5) {
-                    if (score > tightScore) {
-                        tightScore = score;
-                        tight = new float[]{yaw, pitch};
-                    }
-                    continue; // this hop passes within 5 blocks of the terrain
-                }
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestPenalty = penalty;
-                    best = new float[]{yaw, pitch};
-                }
-            }
-            if (best != null && dy == 0.0F && bestPenalty == 0.0) {
-                break; // straight ahead is clear a long way out: don't go sideways for nothing
+        HopSearch hs = new HopSearch(mc, p, pos, range, toward, base, near, keepGap, look, wantY, flatTo);
+
+        // coarse first: a rough spread of directions...
+        hs.tryHop(0.0F, 0.0F);
+        if (hs.best != null && hs.bestPenalty == 0.0) {
+            return hs.best; // straight ahead is clear a long way out: don't go sideways for nothing
+        }
+        for (float dy : new float[]{0.0F, -30.0F, 30.0F, -60.0F, 60.0F}) {
+            for (float dp : new float[]{0.0F, -15.0F, 16.0F, -35.0F, -50.0F}) {
+                hs.tryHop(dy, dp);
             }
         }
-        return best != null ? best : tight;
+        // ...then fine, only around the best rough one
+        float[] rough = hs.best != null ? hs.bestOffsets : hs.tight != null ? hs.tightOffsets : null;
+        if (rough != null) {
+            for (float ddy : new float[]{-12.0F, -6.0F, 0.0F, 6.0F, 12.0F}) {
+                for (float ddp : new float[]{-8.0F, -4.0F, 0.0F, 4.0F, 8.0F}) {
+                    hs.tryHop(Math.max(-70.0F, Math.min(70.0F, rough[0] + ddy)), Math.max(-50.0F, Math.min(25.0F, rough[1] + ddp)));
+                }
+            }
+        } else {
+            // nothing in the rough spread got anywhere: the full fine grid, as careful as before
+            for (float dy : new float[]{0.0F, -12.0F, 12.0F, -25.0F, 25.0F, -40.0F, 40.0F, -55.0F, 55.0F, -70.0F, 70.0F}) {
+                for (float dp : new float[]{0.0F, -6.0F, 8.0F, -12.0F, 16.0F, -20.0F, 25.0F, -30.0F, -40.0F, -50.0F}) {
+                    hs.tryHop(dy, dp);
+                }
+            }
+        }
+        return hs.best != null ? hs.best : hs.tight;
+    }
+
+    /** One hop search: scores each direction tried and keeps the best clear one (and the best too-close one). */
+    private static final class HopSearch {
+        final Minecraft mc;
+        final LocalPlayer p;
+        final Vec3 pos;
+        final double range;
+        final float toward;
+        final float base;
+        final boolean near;
+        final boolean keepGap;
+        final double look;
+        final double wantY;
+        final Vec3 flatTo;
+        float[] best;
+        float[] bestOffsets;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        double bestPenalty;
+        float[] tight;
+        float[] tightOffsets;
+        double tightScore = Double.NEGATIVE_INFINITY;
+        private final java.util.Set<Long> tried = new java.util.HashSet<>();
+
+        HopSearch(Minecraft mc, LocalPlayer p, Vec3 pos, double range, float toward, float base, boolean near, boolean keepGap,
+            double look, double wantY, Vec3 flatTo) {
+            this.mc = mc;
+            this.p = p;
+            this.pos = pos;
+            this.range = range;
+            this.toward = toward;
+            this.base = base;
+            this.near = near;
+            this.keepGap = keepGap;
+            this.look = look;
+            this.wantY = wantY;
+            this.flatTo = flatTo;
+        }
+
+        void tryHop(float dy, float dp) {
+            if (!this.tried.add((long) Math.round(dy * 10.0F) << 32 ^ Math.round(dp * 10.0F) & 0xFFFFFFFFL)) {
+                return; // the fine pass overlaps the rough one
+            }
+            float yaw = this.toward + dy;
+            float pitch = Math.max(-60.0F, Math.min(55.0F, this.base + dp));
+            // best this hop could score (a full range of progress): if that can't beat the best so far, don't
+            // even cast its ray
+            double steady = lastHop == null ? 0.0
+                : Math.abs(Rotator.wrap(yaw - lastHop[0])) * 0.02 + Math.abs(pitch - lastHop[1]) * 0.015;
+            if (this.range - Math.abs(dy) * 0.04 - Math.abs(dp) * (this.near ? 0.02 : 0.03) - steady <= this.bestScore) {
+                return;
+            }
+            Vec3 dir = TeleportRay.dir(yaw, pitch);
+            Vec3 end = TeleportRay.end(this.mc.level, this.p, this.pos, dir, this.range);
+            if (end == null || end.distanceTo(this.pos) < this.range - 0.5) {
+                return; // something within one teleport
+            }
+            double progress = end.subtract(this.pos).multiply(1.0, 0.0, 1.0).dot(this.flatTo);
+            boolean useful = this.near ? this.pos.distanceTo(target) - end.distanceTo(target) > 2.0 : progress > this.range * 0.25;
+            if (!useful) {
+                return;
+            }
+            // stay near the last hop's line (a person holds a direction and corrects gently, they don't zigzag)
+            double raw = (this.near
+                // close: how much nearer the target (in 3D) the hop gets you
+                ? this.pos.distanceTo(target) - end.distanceTo(target) - Math.abs(dy) * 0.04 - Math.abs(dp) * 0.02
+                : progress - Math.abs(dy) * 0.04 - Math.abs(dp) * 0.03 - Math.abs(this.wantY - end.y) * 0.2) - steady;
+            // the look-ahead only ever lowers the score: skip the costly rays for a hop that can't win anyway
+            if (raw <= this.bestScore) {
+                return;
+            }
+            double ahead = freeAhead(this.mc, this.p, this.pos, dir, this.look);
+            double penalty = Math.max(0.0, this.look - 1.0 - ahead) * 0.7;
+            double score = raw - penalty;
+            if (this.keepGap && score > this.bestScore && freeAhead(this.mc, this.p, this.pos, dir, this.range, TERRAIN_GAP) < this.range - 0.5) {
+                if (score > this.tightScore) {
+                    this.tightScore = score;
+                    this.tight = new float[]{yaw, pitch};
+                    this.tightOffsets = new float[]{dy, dp};
+                }
+                return; // this hop passes within 5 blocks of the terrain
+            }
+            if (score > this.bestScore) {
+                this.bestScore = score;
+                this.bestPenalty = penalty;
+                this.best = new float[]{yaw, pitch};
+                this.bestOffsets = new float[]{dy, dp};
+            }
+        }
     }
 
     /**
@@ -685,6 +747,19 @@ public final class AirGo {
         return null;
     }
 
+    /**
+     * Plans the cruise curve in the background if both ends are outdoors (nothing over them). Under a ceiling
+     * (Dwarven Mines) the map's column heights are the ceiling, so there it flies hop by hop instead.
+     */
+    private static void planCurve(net.minecraft.world.level.Level level, Vec3 from, Vec3 to) {
+        if (FlightCheck.top(level, (int) Math.floor(from.x), (int) Math.floor(from.z)) <= Math.floor(from.y) + 1
+            && FlightCheck.top(level, (int) Math.floor(to.x), (int) Math.floor(to.z)) <= Math.floor(to.y) + 1) {
+            AirRoute.begin(level, from, to, TERRAIN_GAP, level.getMaxY() - 3.0);
+        } else {
+            AirRoute.clear();
+        }
+    }
+
     /** Hypixel puts you in the middle of the block you teleport into. */
     private static Vec3 snap(Vec3 v) {
         return new Vec3(Math.floor(v.x) + 0.5, v.y, Math.floor(v.z) + 0.5);
@@ -700,6 +775,51 @@ public final class AirGo {
 
     /** {@link #freeAhead} with {@code room} blocks of space kept on each side, below and above your body. */
     private static double freeAhead(Minecraft mc, LocalPlayer p, Vec3 from, Vec3 dir, double max, double room) {
+        long t = AirPerf.start();
+        try {
+            return freeAheadImpl(mc, p, from, dir, max, room);
+        } finally {
+            AirPerf.end(AirPerf.AHEAD, t);
+        }
+    }
+
+    /**
+     * Every column a ray passes over (walked cell by cell, none skipped) has its highest block under the ray's lowest
+     * point, so the ray can't hit anything: no need to trace it through the blocks.
+     */
+    private static boolean overGround(net.minecraft.world.level.Level level, Vec3 a, Vec3 b) {
+        int floorY = (int) Math.floor(Math.min(a.y, b.y));
+        int x = (int) Math.floor(a.x);
+        int z = (int) Math.floor(a.z);
+        int ex = (int) Math.floor(b.x);
+        int ez = (int) Math.floor(b.z);
+        double dx = b.x - a.x;
+        double dz = b.z - a.z;
+        int stepX = dx > 0 ? 1 : -1;
+        int stepZ = dz > 0 ? 1 : -1;
+        double tdx = dx == 0 ? Double.MAX_VALUE : Math.abs(1.0 / dx);
+        double tdz = dz == 0 ? Double.MAX_VALUE : Math.abs(1.0 / dz);
+        double tx = dx == 0 ? Double.MAX_VALUE : (dx > 0 ? (x + 1 - a.x) : (a.x - x)) * tdx;
+        double tz = dz == 0 ? Double.MAX_VALUE : (dz > 0 ? (z + 1 - a.z) : (a.z - z)) * tdz;
+        for (int guard = 0; guard < 512; guard++) {
+            if (!level.hasChunk(x >> 4, z >> 4) || FlightCheck.top(level, x, z) > floorY) {
+                return false;
+            }
+            if (x == ex && z == ez) {
+                return true;
+            }
+            if (tx < tz) {
+                tx += tdx;
+                x += stepX;
+            } else {
+                tz += tdz;
+                z += stepZ;
+            }
+        }
+        return false;
+    }
+
+    private static double freeAheadImpl(Minecraft mc, LocalPlayer p, Vec3 from, Vec3 dir, double max, double room) {
         Vec3 side = new Vec3(-dir.z, 0.0, dir.x);
         if (side.lengthSqr() < 1.0E-4) {
             side = new Vec3(1.0, 0.0, 0.0);
@@ -709,6 +829,9 @@ public final class AirGo {
         for (double h : room > 1.0 ? new double[]{0.1 - room, 1.0, 1.8 + room} : new double[]{0.1, 1.0, 2.8}) {
             for (int s = -1; s <= 1; s++) {
                 Vec3 a = from.add(side.scale(s)).add(0.0, h, 0.0);
+                if (overGround(mc.level, a, a.add(dir.scale(best)))) {
+                    continue; // over open ground the whole way: nothing to trace
+                }
                 net.minecraft.world.phys.HitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(a, a.add(dir.scale(best)),
                     net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
                 if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {

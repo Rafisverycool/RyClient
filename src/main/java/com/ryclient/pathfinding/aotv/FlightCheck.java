@@ -28,6 +28,15 @@ public final class FlightCheck {
     }
 
     public static Plan plan(Level level, Vec3 from, Vec3 to, double startY, double extra) {
+        long t = AirPerf.start();
+        try {
+            return planImpl(level, from, to, startY, extra);
+        } finally {
+            AirPerf.end(AirPerf.CHECK, t);
+        }
+    }
+
+    private static Plan planImpl(Level level, Vec3 from, Vec3 to, double startY, double extra) {
         double top = level.getMaxY() - 3.0;
         String why = "no clear way up";
         if (!climb(level, from, to, from.y + 0.1, Math.min(top, startY + 2.0))) {

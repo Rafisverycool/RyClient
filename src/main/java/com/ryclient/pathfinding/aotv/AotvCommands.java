@@ -25,7 +25,13 @@ public final class AotvCommands {
     }
 
     public static LiteralArgumentBuilder<FabricClientCommandSource> air(String name) {
-        return build(name, AirGo::start, () -> AirGo.stop(Minecraft.getInstance(), "Stopped."));
+        return build(name, AirGo::start, () -> AirGo.stop(Minecraft.getInstance(), "Stopped."))
+            .then(ClientCommands.literal("perf").executes(c -> {
+                // timings since the last /h airgo perf, then start counting afresh
+                AltarMacro.say(Minecraft.getInstance(), ChatFormatting.GRAY, AirPerf.report());
+                AirPerf.reset();
+                return 1;
+            }));
     }
 
     private static LiteralArgumentBuilder<FabricClientCommandSource> build(String name, BiConsumer<Minecraft, BlockPos> go, Runnable stop) {
