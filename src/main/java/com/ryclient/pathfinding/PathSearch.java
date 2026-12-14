@@ -61,7 +61,7 @@ public final class PathSearch {
         return var1.extra;
     }
 
-    static List<BlockPos> find(BlockGetter var0, Vec3 var1, Vec3 var2, double var3) {
+    public static List<BlockPos> find(BlockGetter var0, Vec3 var1, Vec3 var2, double var3) {
         BlockPos var5 = BlockPos.containing(var1.x, var1.y + 0.01, var1.z);
         PriorityQueue<Walker.Node> var6 = new PriorityQueue<>((var0x, var1x) -> Double.compare(var0x.f(), var1x.f()));
         Long2ObjectOpenHashMap var7 = new Long2ObjectOpenHashMap(4096);

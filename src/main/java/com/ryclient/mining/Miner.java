@@ -631,9 +631,9 @@ public final class Miner {
             }
 
             int var5 = targetKind + (msbActive() ? 5 : 0);
-            // stuck mid-break: held well past how long this kind of block usually takes and it's still there. Leave it
+            // stuck mid-break: held just past how long this kind of block usually takes and it's still there. Leave it
             // for a few seconds and mine another one instead of waiting on it
-            if (tookN[var5] >= 2 && heldTicks > Math.max(took[var5] * 1.6, took[var5] + 10.0)) {
+            if (tookN[var5] >= 2 && heldTicks > took[var5] * 1.15 + 4.0) {
                 skip.put(target, var2 + 5000L);
                 attack(var0, false);
                 com.ryclient.core.Log.log("miner", "block at %s stuck mid-break after %d ticks (usually %.0f): switching", com.ryclient.core.Log.p(target), heldTicks, took[var5]);

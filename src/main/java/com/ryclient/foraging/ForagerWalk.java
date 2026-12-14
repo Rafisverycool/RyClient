@@ -94,7 +94,52 @@ public final class ForagerWalk {
         }
     }
 
+    /** The stand spot whose walkability was last checked (so the check runs once per spot). */
+    private static BlockPos checkedSpot;
+
+    /**
+     * Before heading for a stand spot (and looking up at the tree on the way), make sure you can actually walk there.
+     * If you can't (it's up on the tree, across a gap), etherwarp onto it or next to it instead. True while a warp
+     * there is going.
+     */
+    private static boolean warpIfNoPath(Minecraft mc, LocalPlayer p) {
+        if (com.ryclient.pathfinding.WarpTo.running()) {
+            Chopper.attack(mc, false);
+            return true; // a warp up to the tree is on its way
+        }
+        if (Forager.spot == null || Forager.spot.equals(checkedSpot)) {
+            return false;
+        }
+        checkedSpot = Forager.spot;
+        Vec3 to = Vec3.atBottomCenterOf(Forager.spot);
+        if (p.position().distanceTo(to) < 3.0
+            || !com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER)
+            || com.ryclient.hunting.HuntWarps.etherSlot(p) < 0 || com.ryclient.pathfinding.LobbySwap.lowMana()) {
+            return false;
+        }
+        if (com.ryclient.pathfinding.PathSearch.find(mc.level, p.position(), to, 0.35) != null) {
+            return false; // walkable: walk it
+        }
+        BlockPos land = Forager.spot.below();
+        if (!com.ryclient.hunting.HuntEther.landing(mc, land)) {
+            land = com.ryclient.hunting.HuntEther.ground(mc, land, 3);
+        }
+        if (land == null) {
+            return false;
+        }
+        Log.log("forager", "no walking path to stand spot %s: etherwarping onto %s", Log.p(Forager.spot), Log.p(land));
+        Forager.status = "No path there, etherwarping up";
+        Walker.stop();
+        Chopper.attack(mc, false);
+        com.ryclient.pathfinding.WarpTo.start(mc, land, null);
+        return com.ryclient.pathfinding.WarpTo.running();
+    }
+
     static void walk(Minecraft var0, LocalPlayer var1) {
+        if (warpIfNoPath(var0, var1)) {
+            Forager.ticks = 0; // the warp is the walk: don't count it as stuck
+            return;
+        }
         Vec3 var2 = null;
         if (Forager.cfg().chopMoving) {
             if (Forager.onWay != null && !TreeScanner.isLog(Forager.onWay.pos())) {
