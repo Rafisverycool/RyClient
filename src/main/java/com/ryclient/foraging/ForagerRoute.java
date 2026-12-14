@@ -85,7 +85,7 @@ public final class ForagerRoute {
         Routes.Travel.end(var0);
         Walker.stop();
         Rotator.release();
-        Rotator.plain(true);
+        Rotator.plain(!Forager.cfg().humanTurn);
         Forager.tree.clear();
         Forager.set(Forager.Phase.PICK);
     }

@@ -256,6 +256,15 @@ public final class ForagingPage {
             10.0,
             SkillsScreen.PCT
         );
+        var2 = s.toggleRow(
+            var1,
+            "foHuman",
+            "Humanized turning",
+            "Turn like the other modules (curves, wobble, overshoot; see Humanize intensity on the Rotations page). Off: the old plain, even turning.",
+            var2,
+            var3.humanTurn,
+            () -> var3.humanTurn = !var3.humanTurn
+        );
         var2 = s.checkRow(
             var1,
             "foBranch",

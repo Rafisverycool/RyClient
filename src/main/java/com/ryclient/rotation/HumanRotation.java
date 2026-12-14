@@ -89,7 +89,7 @@ final class HumanRotation {
             Rotator.moveStart = Rotator.moveStart + (long)Math.clamp(135.0 + var4.nextGaussian() * 30.0, 80.0, 220.0);
         }
 
-        double var11 = (var6 != null ? var6.curve * 1.25 : 0.06) * var3.curve / 100.0;
+        double var11 = (var6 != null ? var6.curve * 1.25 : 0.06) * var3.curve / 100.0 * var3.humanity / 100.0;
         // AOTV aims: you click while the camera is still moving, so a wide bow in the turn sends hops off course
         float var13 = (float)(var4.nextGaussian() * var11 * 1.33) * (Rotator.aim == Rotator.Aim.AOTV ? 0.35F : 1.0F);
         Rotator.c1 = var13 * (float)(0.6 + var4.nextDouble() * 0.8);
@@ -97,7 +97,7 @@ final class HumanRotation {
         Rotator.u1 = (float)Math.clamp(0.38 + var4.nextGaussian() * 0.06, 0.2, 0.55);
         Rotator.u2 = (float)Math.clamp(0.8 + var4.nextGaussian() * 0.05, 0.62, 0.95);
         Rotator.drifting = false;
-        double var14 = var6 != null ? var6.overshootRate : var3.overshootChance / 100.0;
+        double var14 = (var6 != null ? var6.overshootRate : var3.overshootChance / 100.0) * var3.humanity / 100.0;
         double var16 = var6 != null ? var6.overshootSize : 0.045;
         var14 = Math.min(var14, 0.15) * (Rotator.steering ? 0.5 : 1.0) * (Rotator.sweep ? 0.4 : 1.0);
         var16 = Math.min(var16, 0.05) * 0.6;
@@ -207,7 +207,7 @@ final class HumanRotation {
             float var15 = Rotator.fromPitch + var28 * var29 + var27 * var30;
             Rotator.noisePhase += var4 / 1000.0 * 7.0;
             float var16 = 30.0F * var26 * var26 * (1.0F - var26) * (1.0F - var26) / 1.875F;
-            float var17 = (float)(var24.jitter / 100.0 * 0.25 * (0.3 + 0.9 * var16) * Math.min(1.0, Math.hypot(var27, var28) / 20.0 + 0.3));
+            float var17 = (float)(var24.jitter / 100.0 * var24.humanity / 100.0 * 0.25 * (0.3 + 0.9 * var16) * Math.min(1.0, Math.hypot(var27, var28) / 20.0 + 0.3));
             float var18 = var17 * (float)(Math.sin(Rotator.noisePhase * 1.7) + Math.sin(Rotator.noisePhase * 3.1 + 1.3) * 0.5);
             float var19 = var17 * (float)(Math.sin(Rotator.noisePhase * 2.3 + 0.7) + Math.sin(Rotator.noisePhase * 4.3) * 0.4) * 0.6F;
             if (var7 < 1.0F) {

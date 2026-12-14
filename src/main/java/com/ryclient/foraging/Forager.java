@@ -321,7 +321,7 @@ public final class Forager {
                     unreachable.clear();
                     tried.clear();
                     Rotator.release();
-                    Rotator.plain(true);
+                    Rotator.plain(!Forager.cfg().humanTurn);
                     status = "Looking for a tree";
                     onFoot = false;
                     goingBack = false;

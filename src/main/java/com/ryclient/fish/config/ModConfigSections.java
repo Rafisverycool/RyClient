@@ -270,6 +270,8 @@ public abstract class ModConfigSections {
         public boolean branchWarp = true;
         /** Warp onto branches for {small, medium, large} trees (by height). */
         public boolean[] branchSizes = {false, true, true};
+        /** Turn with the humanized rotations like every other module (off: the old plain capped-speed follow). */
+        public boolean humanTurn = true;
         public int preferOpen = 100;
         public int maxHeight = 0;
         public int giveUpSec = 20;
@@ -512,6 +514,8 @@ public abstract class ModConfigSections {
         public int curve = 100;
         public int jitter = 100;
         public int overshootChance = 25;
+        /** How human every module's turning looks, in percent: scales curve, wobble and overshoot together. */
+        public int humanity = 100;
         public boolean reaction = true;
         public int smoothing = 100;
         public boolean walkSprint = true;

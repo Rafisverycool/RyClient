@@ -401,6 +401,19 @@ public final class RotationsPage {
         );
         var2 = s.slider(
             var1,
+            "rHuman",
+            "Humanize intensity",
+            "How human the turning looks in every module: curves, wobble and overshoot all scale with this. 0% turns straight and clean.",
+            var2,
+            () -> var4.humanity,
+            var1x -> var4.humanity = (int)var1x,
+            0.0,
+            200.0,
+            10.0,
+            SkillsScreen.PCT
+        );
+        var2 = s.slider(
+            var1,
             "rJitter",
             UiText.title("rJitter"),
             UiText.desc("rJitter"),
