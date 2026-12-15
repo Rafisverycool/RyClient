@@ -342,22 +342,22 @@ public final class ForagingPage {
         int var25 = s.labelCard(
             var1,
             "Small, medium, large",
-            "By how tall the tree is, lowest to highest log (/h forage tree size tells you for the tree you look at). Honey trees (honeycomb or bee nests on them) are protected and never chopped, whatever you pick: cutting one only gets you fined.",
+            "Only for Fig and Mangrove, by how many logs the tree has; other trees are chopped whatever their size (/h forage tree size tells you for the tree you look at). Honey trees (honeycomb or bee nests on them) are protected and never chopped, whatever you pick: cutting one only gets you fined.",
             var2,
             10
         );
         var2 += var25 + 4;
-        var2 = s.toggleRow(var1, "foSzS", "Small trees", "About 10 blocks tall.", var2, var3.chopSmall, () -> var3.chopSmall = !var3.chopSmall);
+        var2 = s.toggleRow(var1, "foSzS", "Small trees", "Up to 150 logs, about 10 blocks tall.", var2, var3.chopSmall, () -> var3.chopSmall = !var3.chopSmall);
         var2 = s.toggleRow(
             var1,
             "foSzM",
             "Medium trees",
-            "About 15 blocks tall.",
+            "151 to 225 logs, about 15 blocks tall.",
             var2,
             var3.chopMedium,
             () -> var3.chopMedium = !var3.chopMedium
         );
-        var2 = s.toggleRow(var1, "foSzL", "Large trees", "About 20 blocks tall and up.", var2, var3.chopLarge, () -> var3.chopLarge = !var3.chopLarge);
+        var2 = s.toggleRow(var1, "foSzL", "Large trees", "More than 225 logs, about 18 blocks tall and up.", var2, var3.chopLarge, () -> var3.chopLarge = !var3.chopLarge);
         var2 = s.slider(
             var1,
             "foHigh",

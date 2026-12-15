@@ -30,6 +30,53 @@ public final class PathSearch {
     private PathSearch() {
     }
 
+    // What a jump costs, in blocks of walking: the time it keeps you in the air. With a high jump (5 blocks up for a
+    // 1 block step) that's seconds, so going round a few blocks on the flat is quicker and looks smoother.
+    private static double jumpSpeed = 0.42;
+    private static double gravity = 0.08;
+    /** Blocks a tick while sprinting. */
+    private static double pace = 0.28;
+    private static final double[] jumps = new double[21];
+
+    /** The player's jump and speed now, for what jumps cost. */
+    static void pace(double jump, double grav, double blocksPerTick) {
+        if (Math.abs(jump - jumpSpeed) + Math.abs(grav - gravity) + Math.abs(blocksPerTick - pace) < 1.0E-4 && jumps[0] > 0.0) {
+            return;
+        }
+        jumpSpeed = jump;
+        gravity = grav;
+        pace = blocksPerTick;
+        for (int i = 0; i < jumps.length; i++) {
+            jumps[i] = Math.clamp(airTicks(jump, grav, i * 0.5) * blocksPerTick - 1.0, 2.5, 16.0);
+        }
+    }
+
+    /** Ticks from jumping until landing on something this much higher. */
+    static int airTicks(double v, double grav, double rise) {
+        double y = 0.0;
+        for (int t = 1; t < 200; t++) {
+            y += v;
+            v = (v - grav) * 0.98;
+            if (v <= 0.0 && y <= rise) {
+                return t;
+            }
+        }
+        return 200;
+    }
+
+    /** Cost of a jump up this many blocks, on top of the block it moves you. */
+    public static double jumpCost(double rise) {
+        return jumps[0] <= 0.0 ? 2.5 : jumps[(int)Math.clamp(Math.round(rise * 2.0), 0L, jumps.length - 1L)];
+    }
+
+    /** Turning: a little for a bend, more for a sharp corner, so the straighter way wins when it's close. */
+    private static double turnCost(int dx, int dz, int nx, int nz) {
+        if (dx == 0 && dz == 0 || dx == nx && dz == nz) {
+            return 0.0;
+        }
+        return dx * nx + dz * nz > 0 ? 0.35 : 0.9;
+    }
+
     static double flat(Vec3 var0, Vec3 var1) {
         double var2 = var0.x - var1.x;
         double var4 = var0.z - var1.z;
@@ -47,6 +94,25 @@ public final class PathSearch {
         return var7;
     }
 
+    /** Standing here is standing on slime: a launch pad. */
+    static boolean onPad(BlockGetter level, BlockPos feet) {
+        return level.getBlockState(feet.below()).is(Blocks.SLIME_BLOCK);
+    }
+
+    /** On a launch pad or right next to one. */
+    public static boolean byPad(BlockGetter level, BlockPos feet) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = -2; dy <= 0; dy++) {
+                    if (level.getBlockState(feet.offset(dx, dy, dz)).is(Blocks.SLIME_BLOCK)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     static double extra(BlockGetter var0, Walker.Cell var1) {
         if (Double.isNaN(var1.extra)) {
             var1.extra = wallCost(var0, var1.pos, var1.floor)
@@ -55,6 +121,7 @@ public final class PathSearch {
                 + (water(var0, var1.pos.above()) ? 4.0 : 0.0)
                 + (!lava(var0, var1.pos) && !lava(var0, var1.pos.above()) ? 0 : 60)
                 + surface(var0, var1.pos, var1.floor)
+                + (byPad(var0, var1.pos) ? 8.0 : 0.0)
                 - 1.0;
         }
 
@@ -115,11 +182,11 @@ public final class PathSearch {
                                                 + extra(var0, var27)
                                                 + (
                                                     var30
-                                                        ? 2.5
+                                                        ? jumpCost(var28)
                                                         : (var28 > 0.0 ? 0.1 : -var28 * 0.25 + (var28 < -3.05 ? (-var28 - 3.0) * (-var28 - 3.0) * 0.5 : 0.0))
                                                 )
                                                 + (Walker.avoid.contains(var27.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var27.pos)
-                                                + (var18.dx == 0 && var18.dz == 0 || var18.dx == var24 && var18.dz == var25 ? 0.0 : 0.35),
+                                                + turnCost(var18.dx, var18.dz, var24, var25),
                                             var2,
                                             var3
                                         );
@@ -141,7 +208,7 @@ public final class PathSearch {
                                 var39,
                                 var37[0],
                                 var37[1],
-                                1.0 + extra(var0, var39) + 2.5 + (var39.floor - var18.floor) * 0.5 + (Walker.avoid.contains(var39.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var39.pos),
+                                1.0 + extra(var0, var39) + Math.max(2.5 + (var39.floor - var18.floor) * 0.5, jumpCost(var39.floor - var18.floor)) + (Walker.avoid.contains(var39.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var39.pos),
                                 var2,
                                 var3
                             );
@@ -155,7 +222,7 @@ public final class PathSearch {
                             Walker.Cell var29 = AotvTravel.gapJump(var0, var18, var38[0], var38[1], var40, var7);
                             if (var29 != null && Math.abs(var29.pos.getX() - var5.getX()) <= 160 && Math.abs(var29.pos.getZ() - var5.getZ()) <= 160) {
                                 if (!var29.done) {
-                                    offer(var6, var18, var29, var38[0], var38[1], var40 + 1 + 4 + var40 + (Walker.avoid.contains(var29.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var29.pos), var2, var3);
+                                    offer(var6, var18, var29, var38[0], var38[1], var40 + 1 + Math.max(4 + var40, jumpCost(0.0)) + (Walker.avoid.contains(var29.pos) ? 12 : 0) + com.ryclient.pathfinding.training.GotoMemory.penalty(var29.pos), var2, var3);
                                 }
                                 break;
                             }
@@ -186,6 +253,7 @@ public final class PathSearch {
                         && var10 <= Walker.maxUp
                         && !water(var0, var9.pos)
                         && !lava(var0, var9.pos)
+                        && !onPad(var0, var9.pos)
                         && clear(var0, var1.pos.getX(), var1.pos.getZ(), var1.floor, var9.floor + 1.8)
                     ? var9
                     : null;
@@ -230,8 +298,8 @@ public final class PathSearch {
     }
 
     static boolean canStep(BlockGetter var0, BlockPos var1, double var2, BlockPos var4, double var5, int var7, int var8) {
-        if (Double.isNaN(var2)) {
-            return false;
+        if (Double.isNaN(var2) || onPad(var0, var4) && !onPad(var0, var1)) {
+            return false; // never onto a launch pad (off one is fine)
         } else {
             double var9 = var5 - var2;
             if ((!(var9 > Math.max(Math.min(Walker.maxUp, 1.25), Walker.STEP) + 1.0E-6) || stairUp(var0, var4, var7, var8)) && !(var9 > 1.25) && !(var9 < -Walker.maxDrop)) {
@@ -397,6 +465,10 @@ public final class PathSearch {
                             var4 += var6 != 0 && var7 != 0 ? 0.5 : 1.0;
                         } else if (AotvTravel.deep(var0, var1.getX() + var6 + 0.5, var1.getZ() + var7 + 0.5, var2)) {
                             var4 += var6 != 0 && var7 != 0 ? 0.3 : 0.6;
+                            // nothing at all down there (the void): keep well away from that edge
+                            if (bottomless(var0, var1.getX() + var6, var1.getZ() + var7, var2)) {
+                                var4 += var6 != 0 && var7 != 0 ? 3.0 : 5.0;
+                            }
                         }
                     }
                 }
@@ -404,6 +476,19 @@ public final class PathSearch {
 
             return var4;
         }
+    }
+
+    /** No solid block in the 40 blocks under this column (below the floor height): a drop into the void. */
+    static boolean bottomless(BlockGetter var0, int x, int z, double floor) {
+        net.minecraft.core.BlockPos.MutableBlockPos m = new net.minecraft.core.BlockPos.MutableBlockPos();
+        int top = (int) Math.floor(floor) - 1;
+        for (int y = top; y > top - 40; y--) {
+            m.set(x, y, z);
+            if (!var0.getBlockState(m).getCollisionShape(var0, m).isEmpty() || var0.getFluidState(m).is(FluidTags.WATER)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean lava(BlockGetter var0, BlockPos var1) {

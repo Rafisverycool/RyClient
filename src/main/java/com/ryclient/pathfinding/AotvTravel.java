@@ -370,19 +370,8 @@ public final class AotvTravel {
     static void airborne(Minecraft var0, LocalPlayer var1, Entity var2, Vec3 var3) {
         if (var2 != null) {
             Rotator.track(var2);
-        } else if (var3 != null && Walker.farWatch) {
-            float[] var6 = Rotator.anglesTo(var1.getEyePosition(), var3);
-            Rotator.lookAt(var6[0], var6[1]);
-            Walker.watching = true;
-        } else if (!Float.isNaN(Walker.lookYaw)
-            && PathSearch.flat(var1.position(), Walker.airTo) > 0.8
-            && (!ModConfig.get().rotation.lookAround || System.currentTimeMillis() - UserInput.lastTurn() >= 1500L)) {
-            float var4 = Rotator.wrap(Rotator.anglesTo(var1.position(), Walker.airTo)[0] - Walker.lookYaw);
-            if (Math.abs(var4) < 90.0F) {
-                Walker.lookYaw = Walker.lookYaw + Math.clamp(var4 * 0.25F, -12.0F, 12.0F);
-            }
-
-            Rotator.steer(Walker.lookYaw, Walker.lookPitch);
+        } else if (!ModConfig.get().rotation.lookAround || System.currentTimeMillis() - UserInput.lastTurn() >= 1500L) {
+            Walker.camera(var1, var3); // the same as on the ground: the keys do the steering
         }
 
         Vec3 var7 = var1.getDeltaMovement();
@@ -474,7 +463,7 @@ public final class AotvTravel {
                 BlockPos var22 = var21.pos;
                 double var16 = var21.floor;
                 if (!Double.isNaN(var16)) {
-                    if (!PathSearch.water(var0, var22) && !PathSearch.lava(var0, var22)) {
+                    if (!PathSearch.water(var0, var22) && !PathSearch.lava(var0, var22) && !PathSearch.onPad(var0, var22)) {
                         if (!(var16 > var7 + 0.05) && !(var16 < var7 - 1.5)) {
                             if (!PathSearch.clear(var0, var18, var19, var16, var9)) {
                                 return null;

@@ -48,7 +48,7 @@ public final class Walker {
     static boolean right;
     static boolean jump;
     static boolean sprint;
-    static boolean partial;
+    public static boolean partial;
     static double lastSearchMs;
     static int lastSearchNodes;
     static int searches;
@@ -130,6 +130,9 @@ public final class Walker {
 
     static void tune(LocalPlayer var0) {
         tune(Jump.height(var0), var0.maxUpStep());
+        // (the speed attribute has the 30% for sprinting in it while sprinting)
+        double speed = var0.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) / (var0.isSprinting() ? 1.3 : 1.0);
+        PathSearch.pace(Jump.speed(var0), Jump.gravity(var0), Math.clamp(speed * 1.3 * 2.16, 0.1, 1.5));
         maxDrop = Math.max(maxDrop, Math.clamp((long)ModConfig.get().rotation.fallHeight, 3, 20) + 0.05);
     }
 
@@ -189,6 +192,198 @@ public final class Walker {
         levelTo = var0;
     }
 
+    /**
+     * Letting go of the keys now, would the player's slide end on the spot? Ground slide keeps about 0.546 of the
+     * speed each tick, so it carries on for about speed / 0.454 blocks along the way it's moving.
+     */
+    static boolean coastsInto(LocalPlayer p, Vec3 goal, double range) {
+        Vec3 v = p.getDeltaMovement();
+        double sp = Math.hypot(v.x, v.z);
+        if (sp < 0.05) {
+            return false;
+        }
+        double slide = sp / 0.454;
+        double gx = goal.x - p.getX();
+        double gz = goal.z - p.getZ();
+        double along = (gx * v.x + gz * v.z) / sp;
+        double side = Math.abs(gx * v.z - gz * v.x) / sp;
+        // heading at it (off to the side by no more than the range) and the slide reaches it: let go now
+        return along > 0.0 && side <= range + 0.2 && slide >= along - range;
+    }
+
+    // --- standing still while there's a path to walk -------------------------------------------------------------
+    /** Where it has been standing, and for how many ticks (whatever the reason, keys held or not). */
+    private static Vec3 stillFrom;
+    private static int still;
+    private static long stillAt;
+    /** A step aside to get off whatever it's caught on: where to, and for how many more ticks. */
+    private static Vec3 asideTo;
+    private static int asideTicks;
+    private static int asideTurn;
+
+    /** Counts the ticks spent on one spot. Half a block away, or up or down, starts over. */
+    private static void countStill(LocalPlayer p) {
+        long now = System.currentTimeMillis();
+        Vec3 at = p.position();
+        boolean moved = stillFrom != null && (PathSearch.flat(at, stillFrom) > 0.5 || Math.abs(at.y - stillFrom.y) > 0.5);
+        if (stillFrom == null || moved || now - stillAt > 500L) {
+            if (moved && still >= 12) {
+                com.ryclient.core.Log.log("walker", "unstuck after %d ticks", still);
+            }
+            stillFrom = at;
+            still = 0;
+        } else if ((p.onGround() || p.isInWater()) && aotvBack < 0) {
+            still++;
+        }
+        stillAt = now;
+    }
+
+    private static void forgetStill() {
+        stillFrom = null;
+        still = 0;
+        asideTo = null;
+        asideTicks = 0;
+    }
+
+    /** A free spot to step to next to the player with ground under it, rather sideways than back. Null: none. */
+    private static Vec3 aside(ClientLevel level, LocalPlayer p, float ahead) {
+        double y = p.getY();
+        int first = ++asideTurn % 2 == 0 ? 1 : -1; // the other side first next time
+        for (int turn : new int[]{60, -60, 100, -100, 140, -140, 180}) {
+            double a = Math.toRadians(ahead + turn * first);
+            Vec3 to = new Vec3(p.getX() - Math.sin(a) * 1.1, y, p.getZ() + Math.cos(a) * 1.1);
+            double floor = PathSmoother.floorNear(level, to.x, to.z, y);
+            if (!Double.isNaN(floor) && Math.abs(floor - y) <= 0.6 && !AotvTravel.deep(level, to.x, to.z, y) && PathSmoother.segClear(level, p.position(), y, to)) {
+                return to;
+            }
+        }
+        return null;
+    }
+
+    /** Plans the path again from here, round the spot it's caught on. */
+    private static void replan() {
+        if (path != null && idx < path.size()) {
+            avoid.add(path.get(idx));
+        }
+        stuck = 0;
+        wallTicks = 0;
+        progTicks = 0;
+        progIdx = -1;
+        path = null;
+        retries++;
+    }
+
+    // --- camera while walking -------------------------------------------------------------------------------------
+    // It looks at the target the whole way and the keys do the steering, whichever way that is. Only with a wall in
+    // between (or the path leading well away from the target) it looks at a spot further along the path instead.
+    private static int strafeTicks;
+    private static float camYaw;
+    private static float camPitch;
+    private static long camAt;
+    /** Looking along the path instead of at the target, and for how many ticks the other one would have been right. */
+    private static boolean alongPath;
+    private static int otherWay;
+    private static Vec3 ahead;
+    private static int aheadTicks;
+
+    /** Set while a gap to jump over comes up: look that way, whatever the target. */
+    private static Vec3 facing;
+
+    static void camera(LocalPlayer p, Vec3 look) {
+        long now = System.currentTimeMillis();
+        boolean fresh = now - camAt > 300L || Float.isNaN(lookYaw);
+        if (fresh) {
+            lookYaw = p.getYRot();
+            lookPitch = p.getXRot();
+            camYaw = 0.0F;
+            camPitch = 0.0F;
+            ahead = null;
+        }
+        camAt = now;
+        Vec3 eye = p.getEyePosition();
+        Vec3 target = look != null ? look : goal == null ? null : goal.add(0.0, 1.3, 0.0);
+        if (target != null) {
+            boolean hidden = wallBetween(p, eye, target) || leadsAway(p.position(), target);
+            if (fresh) {
+                alongPath = hidden;
+                otherWay = 0;
+            } else if (hidden == alongPath) {
+                otherWay = 0;
+            } else if (++otherWay >= 15) { // for real, not just a post or a branch going past
+                alongPath = hidden;
+                otherWay = 0;
+                ahead = null;
+            }
+        }
+        watching = look != null && !alongPath && facing == null;
+        float wantYaw = lookYaw;
+        float wantPitch = lookPitch;
+        if (facing != null) {
+            if (PathSearch.flat(eye, facing) > 0.6) {
+                wantYaw = Rotator.anglesTo(eye, facing)[0];
+            }
+            wantPitch = 12.0F;
+        } else if (alongPath && route != null && route.size() >= 2) {
+            if (ahead == null || PathSearch.flat(p.position(), ahead) < 3.0 || ++aheadTicks > 60) {
+                ahead = spotAhead(p, eye);
+                aheadTicks = 0;
+            }
+            if (PathSearch.flat(eye, ahead) > 1.5) {
+                wantYaw = Rotator.anglesTo(eye, ahead)[0];
+            }
+            wantPitch = 8.0F;
+        } else if (target != null && PathSearch.flat(eye, target) > 1.5) {
+            float[] to = Rotator.anglesTo(eye, target);
+            wantYaw = to[0];
+            wantPitch = look != null ? Math.clamp(to[1], -60.0F, 60.0F) : Math.clamp(to[1], -20.0F, 22.0F);
+        }
+        levelTo = Float.NaN;
+        camYaw = glide(camYaw, Rotator.wrap(wantYaw - lookYaw), 12.0F);
+        camPitch = glide(camPitch, wantPitch - lookPitch, 6.0F);
+        lookYaw += camYaw;
+        lookPitch = Math.clamp(lookPitch + camPitch, -90.0F, 90.0F);
+        Rotator.steer(lookYaw, lookPitch);
+    }
+
+    /** Next camera speed (degrees a tick) to cover what's left: picks up and slows down gently, never swings past. */
+    static float glide(float speed, float left, float max) {
+        if (Math.abs(left) < 1.5F && Math.abs(speed) < 0.4F) {
+            return 0.0F;
+        }
+        return 0.6F * speed + 0.4F * Math.clamp(left * 0.127F, -max, max);
+    }
+
+    /** A wall between the eyes and the target (leaves don't count, nor what's right at the target). */
+    private static boolean wallBetween(LocalPlayer p, Vec3 eye, Vec3 target) {
+        net.minecraft.world.phys.BlockHitResult hit = p.level().clip(new net.minecraft.world.level.ClipContext(eye, target,
+            net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && hit.getLocation().distanceTo(target) > 2.5
+            && !(p.level().getBlockState(hit.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.LeavesBlock);
+    }
+
+    /** The next 6 blocks of the path go more than 100 degrees away from where the target is. */
+    private static boolean leadsAway(Vec3 at, Vec3 target) {
+        if (route == null || route.size() < 2 || PathSearch.flat(at, target) < 3.0) {
+            return false;
+        }
+        Vec3 next = PathSmoother.pointAt(Math.min(cum[cum.length - 1], routeS + 6.0));
+        return PathSearch.flat(at, next) > 2.0
+            && Math.abs(Rotator.wrap(Rotator.anglesTo(at, next)[0] - Rotator.anglesTo(at, target)[0])) > 100.0F;
+    }
+
+    /** The furthest spot along the path, up to 14 blocks, that can be seen from here. */
+    private static Vec3 spotAhead(LocalPlayer p, Vec3 eye) {
+        double end = cum[cum.length - 1];
+        Vec3 spot = null;
+        for (double d : new double[]{14.0, 10.0, 7.0, 4.0}) {
+            spot = PathSmoother.pointAt(Math.min(end, routeS + d)).add(0.0, 1.3, 0.0);
+            if (!wallBetween(p, eye, spot)) {
+                break;
+            }
+        }
+        return spot;
+    }
+
     static double levelTol(double var0) {
         return var0 < 1.0 ? 1.01 : 2.5;
     }
@@ -202,6 +397,11 @@ public final class Walker {
             if (PathSearch.flat(var1.position(), var2) <= var3 && Math.abs(var1.getY() - var2.y) < levelTol(var3)) {
                 halt();
                 return Walker.Status.ARRIVED;
+            } else if (var1.onGround() && var3 < 1.0 && Math.abs(var1.getY() - var2.y) < levelTol(var3) && coastsInto(var1, var2, var3)) {
+                // close and already heading there fast enough to slide in: let go of the keys and coast to a stop on
+                // the spot. Holding them until inside it carried us past (overshoot) and back
+                halt();
+                return Walker.Status.WALKING;
             } else if (path == null
                 && failGoal != null
                 && failGoal.distanceTo(var2) < 1.0
@@ -210,6 +410,44 @@ public final class Walker {
                 halt();
                 return Walker.Status.FAILED;
             } else {
+                int before = still;
+                countStill(var1);
+                boolean tick = still > before; // each step below once, not again every tick while in the air
+                if (asideTicks > 0 && asideTo != null) {
+                    asideTicks--;
+                    float turn = Rotator.wrap(Rotator.anglesTo(var1.position(), asideTo)[0] - var1.getYRot());
+                    boolean there = PathSearch.flat(var1.position(), asideTo) < 0.25;
+                    sprintKey(var0, false);
+                    press(var0, !there && Math.abs(turn) < 67.5F, !there && Math.abs(turn) > 112.5F, !there && turn < -22.5F && turn > -157.5F, !there && turn > 22.5F && turn < 157.5F,
+                        !there && var1.horizontalCollision && var1.onGround() && PathSmoother.headroom(var0.level, var1));
+                    if (there || asideTicks == 0) {
+                        asideTicks = 0;
+                        asideTo = null;
+                        replan();
+                    }
+                    return Walker.Status.WALKING;
+                }
+                if (tick && path != null && (still == 12 || still == 34)) {
+                    com.ryclient.core.Log.log("walker", "not moving at %s (keys %s%s%s%s%s, touching a wall %s): planning again", com.ryclient.core.Log.p(var1.blockPosition()),
+                        fwd ? "W" : "", left ? "A" : "", back ? "S" : "", right ? "D" : "", jump ? " jump" : "", var1.horizontalCollision);
+                    replan();
+                    return Walker.Status.WALKING;
+                }
+                if (tick && (still == 20 || still == 42)) {
+                    Vec3 next = path != null && idx < path.size() ? Vec3.atBottomCenterOf(path.get(idx)) : var2;
+                    asideTo = aside(var0.level, var1, Rotator.anglesTo(var1.position(), next)[0]);
+                    if (asideTo != null) {
+                        com.ryclient.core.Log.log("walker", "still not moving: stepping aside");
+                        asideTicks = 8;
+                        still++;
+                        return Walker.Status.WALKING;
+                    }
+                }
+                if (still > 70) {
+                    forgetStill();
+                    halt();
+                    return Walker.Status.FAILED;
+                }
                 sinceRepath++;
                 boolean var7 = goal == null || goal.distanceTo(var2) > Math.clamp(PathSearch.flat(var1.position(), var2) * 0.15, 1.5, 5.0);
                 if (path == null || var7 || idx >= path.size() && sinceRepath > (partial ? 1 : 20)) {
@@ -327,11 +565,14 @@ public final class Walker {
                         } else {
                             routeS = Math.max(routeS, var13);
                             double var65 = cum[var10];
-                            double var66 = var1.isSprinting() ? 3.5 : 2.6;
+                            // look further along the path the faster it goes: at high speed a point 3 blocks ahead is
+                            // passed in a few ticks and the steering went left and right after it
+                            double pace = Math.hypot(var1.getDeltaMovement().x, var1.getDeltaMovement().z);
+                            double var66 = Math.clamp(1.0 + pace * 9.0, var1.isSprinting() ? 3.5 : 2.6, 8.0);
                             Vec3 var20 = PathSmoother.pointAt(Math.min(var65, routeS + var66));
                             double var67 = var66;
 
-                            for (double var26 : new double[]{var66, 2.0, 1.6, 1.3, 1.0, 0.7, 0.3}) {
+                            for (double var26 : new double[]{var66, Math.max(2.0, var66 * 0.7), Math.max(2.0, var66 * 0.5), 2.0, 1.6, 1.3, 1.0, 0.7, 0.3}) {
                                 Vec3 var28 = PathSmoother.pointAt(Math.min(var65, routeS + var26));
                                 var67 = var26;
                                 if (PathSmoother.segClear(var64, var9, groundY, var28, 0.42) || var26 <= 1.3 && PathSmoother.segClear(var64, var9, groundY, var28)) {
@@ -436,57 +677,21 @@ public final class Walker {
                                     AotvTravel.deep(var64, var9.x + var86.x * 1.5, var9.z + var86.z * 1.5, groundY)
                                         || AotvTravel.deep(var64, var9.x + var86.x * 3.0, var9.z + var86.z * 3.0, groundY)
                                 );
-                            steep = var6 != null && PathSearch.flat(var9, var6) < (steep ? 2.0 : 1.4);
-                            boolean var90 = var6 != null
-                                && PathSearch.flat(var9, var6) > 8.0
-                                && Math.abs(Rotator.wrap(Rotator.anglesTo(var9, var6)[0] - var77)) > (farWatch ? 55 : 35);
-                            watching = var6 != null && !steep && !var90 && !var73 && !tight && !var88;
-                            farWatch = watching;
                             boolean var91 = ModConfig.get().rotation.lookAround
                                 && var5 == null
-                                && !watching
                                 && !var73
                                 && System.currentTimeMillis() - UserInput.lastTurn() < 1500L;
                             if (var5 != null) {
                                 Rotator.track(var5);
-                            } else if (watching) {
-                                float[] var92 = Rotator.anglesTo(var1.getEyePosition(), var6);
-                                // follow the path smoothly: a fresh (curved, overshooting) turn every tick snapped left and right
-                                Rotator.steer(var92[0], var92[1]);
-                                lookYaw = var1.getYRot();
-                                lookPitch = var1.getXRot();
                             } else if (var91) {
                                 Rotator.release();
                                 lookYaw = var1.getYRot();
                                 lookPitch = var1.getXRot();
                             } else {
-                                Vec3 var93 = PathSmoother.pointAt(Math.min(var65, routeS + var66 + 2.5));
-                                float var95 = var77;
-                                if (PathSearch.flat(var9, var93) > 1.5) {
-                                    var95 = var77 + 0.35F * Rotator.wrap(Rotator.anglesTo(var9, var93)[0] - var77);
-                                }
-
-                                if (var78 < 0.6 && !Float.isNaN(lookYaw)) {
-                                    var95 = lookYaw;
-                                }
-
-                                if (Float.isNaN(lookYaw)) {
-                                    lookYaw = var95;
-                                    lookPitch = var1.getXRot();
-                                } else {
-                                    float var48 = Rotator.wrap(var95 - lookYaw) * 0.25F;
-                                    float var49 = Math.abs(Rotator.wrap(var95 - lookYaw)) > 45.0F ? 24.0F : 12.0F;
-                                    lookYaw = lookYaw + Math.clamp(var48, -var49, var49);
-                                }
-
-                                if (!Float.isNaN(levelTo)) {
-                                    lookPitch = var1.getXRot() + Math.clamp((levelTo - var1.getXRot()) * 0.5F, -20.0F, 20.0F);
-                                    if (Math.abs(levelTo - var1.getXRot()) < 2.0F) {
-                                        levelTo = Float.NaN;
-                                    }
-                                }
-
-                                Rotator.steer(lookYaw, lookPitch);
+                                // (a gap to jump is the one thing it has to face)
+                                facing = var73 ? var20 : null;
+                                camera(var1, var6);
+                                facing = null;
                             }
 
                             float var94 = Rotator.wrap(var77 - var1.getYRot());
@@ -494,11 +699,20 @@ public final class Walker {
                             boolean var97 = Math.abs(var94) > 112.5F;
                             boolean var98 = var94 < (left ? -18.0F : -32.0F) && var94 > -157.5F;
                             boolean var50 = var94 > (right ? 18.0F : 32.0F) && var94 < 157.5F;
-                            if (var5 == null && !watching && !var91 && Math.abs(var94) > (var78 < 0.6 ? 135.0F : 50.0F)) {
+                            if (var74 && var5 == null && var1.onGround() && Math.abs(var94) > 30.0F) {
+                                // at the edge of a gap and not facing it yet: turn first, then jump
                                 var50 = false;
                                 var98 = false;
                                 var97 = false;
                                 var96 = false;
+                                var74 = false;
+                            }
+
+                            // hold a side key a few ticks once pressed, instead of tapping it
+                            strafeTicks = left || right ? strafeTicks + 1 : 0;
+                            if (strafeTicks > 0 && strafeTicks < 4 && !var98 && !var50 && var96 && !tight && !var73 && !var88 && Math.abs(var94) > 8.0F) {
+                                var98 = left && var94 < 0.0F;
+                                var50 = right && var94 > 0.0F;
                             }
 
                             boolean var51 = false;
@@ -515,24 +729,30 @@ public final class Walker {
 
                             boolean var99 = (var1.isInWater() || var1.isInLava())
                                 && (idx < path.size() ? path.get(idx).getY() >= Math.floor(var1.getY()) : goal != null && goal.y > var1.getY() - 0.3);
-                            boolean var55 = stuck > 8 && stuck < 12 && var1.onGround() && var1.horizontalCollision;
+                            boolean var55 = (stuck > 8 && stuck < 12 || still > 13 && still < 18) && var1.onGround() && var1.horizontalCollision;
                             ModConfig.Rotation var100 = ModConfig.get().rotation;
                             int var101 = PathSmoother.straightAhead(var1);
-                            boolean var58 = var81 > 45.0 && var39 < 0.6 + var80 * 8.0 || var81 > 100.0 && var39 < 1.0 + var80 * 10.0 || var53;
-                            boolean var59 = var81 > 80.0 && var39 < var80 * 2.5 + 0.2 || var79 < var80 * 1.6;
+                            // corners: slow down only when at this speed it would swing wide (about 1.2 x speed
+                            // sideways), and as late as still works. At normal speed it runs through them
+                            double wide = var80 * 1.2 * Math.sin(Math.toRadians(Math.min(90.0, var81)));
+                            boolean var58 = wide > 0.35 && var39 < 0.5 + var80 * 3.5 || var81 > 120.0 && var39 < 0.5 + var80 * 3.0 || var53;
+                            boolean var59 = wide > 0.35 && var81 > 60.0 && var39 < var80 * 2.5 + 0.2 || var79 < var80 * 2.0;
                             boolean var60 = var100.walkSprint
                                 && var96
                                 && !var97
-                                && Math.abs(var94) < 40.0F
+                                && Math.abs(var94) < 67.0F
                                 && !var1.isInWater()
                                 && !var58
-                                && (var79 >= 3.5 || var5 != null);
+                                && !(tight && var80 > 0.45) // squeezing through something at high speed: no sprint
+                                && (var79 >= Math.max(3.5, var80 * 6.0) || var5 != null);
                             if (var73) {
                                 var60 = var96 && !var1.isInWater() && Math.abs(var94) < 30.0F && (var100.walkSprint || var75 > 2.6) && !high();
                             }
 
                             boolean var61 = var60
                                 && var100.sprintJump
+                                && !high() // a high jump just hangs in the air
+                                && var80 < 0.45 // and when fast, running is faster than hopping
                                 && var5 == null
                                 && var1.onGround()
                                 && Math.abs(var94) < 25.0F
@@ -545,11 +765,11 @@ public final class Walker {
                                 var61 = true;
                             }
 
-                            if (var59 && !var73 && var1.onGround() && var5 == null) {
+                            if (var59 && !var73 && var1.onGround() && var5 == null && still < 6) {
                                 var96 = false;
                             }
 
-                            if ((var58 && !var73 || var73 && high()) && var1.isSprinting() && var1.onGround()) {
+                            if ((var58 && !var73 || var73 && high()) && var1.isSprinting() && var1.onGround() && still < 6) {
                                 var96 = false;
                             }
 
@@ -611,7 +831,7 @@ public final class Walker {
     }
 
     static void sprintKey(Minecraft var0, boolean var1) {
-        if (var1 != sprint) {
+        if (var1 != sprint || var1 && !var0.options.keySprint.isDown()) {
             var0.options.keySprint.setDown(var1);
         }
 
@@ -634,7 +854,7 @@ public final class Walker {
         partial = false;
         bank = null;
         bankTicks = 0;
-        lookYaw = Float.NaN;
+        forgetStill();
         mvYaw = Float.NaN;
         corners = null;
         route = null;
@@ -663,7 +883,8 @@ public final class Walker {
     }
 
     static void set(KeyMapping var0, boolean var1, boolean var2) {
-        if (var1 != var2) {
+        // (also when something else let go of a key it still needs: it stood there thinking it was walking)
+        if (var1 != var2 || var1 && !var0.isDown()) {
             var0.setDown(var1);
         }
     }

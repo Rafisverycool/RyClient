@@ -1,13 +1,17 @@
 package com.ryclient.npc;
 
 import com.ryclient.RyClient;
+import com.ryclient.core.Log;
 import com.ryclient.core.MacroConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 
 /**
  * Auto accept NPC dialogue: when an NPC line ("[NPC] ...") or a "Select an option:" line in chat carries clickable
@@ -18,9 +22,9 @@ public final class NpcDialogue {
     private NpcDialogue() {
     }
 
-    private static String pending;
+    private static ClickEvent pending;
     private static int wait;
-    private static String lastCmd;
+    private static ClickEvent lastClick;
     private static long lastAt;
     private static int clicked;
 
@@ -45,34 +49,46 @@ public final class NpcDialogue {
         if (!on() && !NpcQuest.running()) {
             return;
         }
-        List<String> cmds = new ArrayList<>();
-        collect(msg, cmds);
-        if (cmds.isEmpty()) {
+        boolean options = text.startsWith("Select an option");
+        List<ClickEvent> clicks = new ArrayList<>();
+        // every piece of the line with the click it really has (its own or its parent's, translated parts included)
+        msg.visit((style, part) -> {
+            ClickEvent e = style.getClickEvent();
+            if (!part.isBlank() && usable(e, options) && !clicks.contains(e)) {
+                clicks.add(e);
+            }
+            return Optional.empty();
+        }, Style.EMPTY);
+        if (clicks.isEmpty()) {
+            if (options) {
+                String raw = msg.toString();
+                Log.log("npc", "options line with nothing clickable: %s", raw.length() > 1500 ? raw.substring(0, 1500) : raw);
+            }
             return;
         }
         MacroConfig c = RyClient.config();
-        if (cmds.size() > 1 && c != null && !c.npcAcceptFirst) {
+        if (clicks.size() > 1 && c != null && !c.npcAcceptFirst) {
+            Log.log("npc", "%d options, left to you (pick the first option is off)", clicks.size());
             return;
         }
-        String cmd = cmds.get(0);
+        ClickEvent click = clicks.get(0);
         long now = System.currentTimeMillis();
-        if (cmd.equals(lastCmd) && now - lastAt < 4000L) {
+        if (click.equals(lastClick) && now - lastAt < 4000L) {
             return;
         }
-        pending = cmd;
+        pending = click;
         wait = 4 + ThreadLocalRandom.current().nextInt(6); // 200-450 ms, like a person reading
     }
 
-    private static void collect(Component c, List<String> out) {
-        if (c.getStyle().getClickEvent() instanceof ClickEvent.RunCommand(String command)) {
-            String s = command == null ? "" : command.trim();
-            if (!s.isEmpty() && !out.contains(s)) {
-                out.add(s);
-            }
-        }
-        for (Component sib : c.getSiblings()) {
-            collect(sib, out);
-        }
+    /** A click that picks an option: runs a command, or sends the server a custom click. */
+    private static boolean usable(ClickEvent e, boolean options) {
+        return switch (e) {
+            case null -> false;
+            case ClickEvent.RunCommand r -> !r.command().isBlank();
+            case ClickEvent.Custom custom -> options;
+            case ClickEvent.SuggestCommand s -> options && s.command().startsWith("/");
+            default -> false;
+        };
     }
 
     public static void tick(Minecraft mc) {
@@ -86,14 +102,26 @@ public final class NpcDialogue {
         if (--wait > 0) {
             return;
         }
-        String cmd = pending;
+        ClickEvent click = pending;
         pending = null;
         if (!on() && !NpcQuest.running()) {
             return;
         }
-        lastCmd = cmd;
+        lastClick = click;
         lastAt = System.currentTimeMillis();
         clicked++;
-        mc.getConnection().sendCommand(cmd.startsWith("/") ? cmd.substring(1) : cmd);
+        Log.log("npc", "picking option: %s", click);
+        switch (click) {
+            case ClickEvent.RunCommand r -> command(mc, r.command());
+            case ClickEvent.SuggestCommand s -> command(mc, s.command());
+            case ClickEvent.Custom custom -> mc.getConnection().send(new ServerboundCustomClickActionPacket(custom.id(), custom.payload()));
+            default -> {
+            }
+        }
+    }
+
+    private static void command(Minecraft mc, String cmd) {
+        String c = cmd.trim();
+        mc.getConnection().sendCommand(c.startsWith("/") ? c.substring(1) : c);
     }
 }

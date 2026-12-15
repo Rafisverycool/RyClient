@@ -309,7 +309,7 @@ public abstract class ModConfigSections {
                 this.blocks = new ArrayList<>();
             }
 
-            this.trees = Math.clamp((long)this.trees, 0, 3);
+            this.trees = Math.clamp((long)this.trees, 0, com.ryclient.foraging.TreeKinds.MODES.length - 1);
             this.order = Math.clamp((long)this.order, 0, 2);
             this.range = Math.clamp((long)this.range, 8, 96);
             if (this.branchSizes == null || this.branchSizes.length != 3) {

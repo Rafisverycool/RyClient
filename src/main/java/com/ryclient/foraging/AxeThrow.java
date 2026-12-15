@@ -177,22 +177,48 @@ public final class AxeThrow {
         Forager.status = "Throwing the axe";
     }
 
+    /** Logs of the tree standing when the axe was thrown (to tell a hit on any of them from a miss). */
+    private static int standingAtThrow;
+
+    private static int standing() {
+        int n = 0;
+        for (BlockPos b : Forager.tree) {
+            if (TreeScanner.isLog(b)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     static void throwAxe(Minecraft var0, LocalPlayer var1, long var2) {
-        if (!TreeScanner.isLog(Forager.shot.pos())) {
+        boolean hitOther = Forager.thrownAt > 0L && standing() < standingAtThrow;
+        if (!TreeScanner.isLog(Forager.shot.pos()) || hitOther) {
             if (Forager.thrownAt > 0L) {
+                // a hit: the log aimed at, or any other log of the tree the axe took on its way
+                com.ryclient.core.Log.log("forager", "axe throw at %s hit (%d logs down)", com.ryclient.core.Log.p(Forager.shot.pos()), standingAtThrow - standing());
+                Forager.misses.remove(Forager.shot.pos());
                 Chopper.broke(var1);
             }
 
             TreePicker.pick(var0, var1, var2);
         } else {
             Chopper.look(var1.getEyePosition(), Forager.shot.aim());
+            if (Forager.thrownAt == 0L && var0.hitResult instanceof BlockHitResult bh && bh.getType() == Type.BLOCK
+                && Forager.tree.contains(bh.getBlockPos()) && TreeScanner.isLog(bh.getBlockPos())) {
+                // a log of this tree is in reach right in front of the throw: chop that one instead of waiting
+                TreePicker.pick(var0, var1, var2);
+                return;
+            }
             if (Forager.thrownAt > 0L ? var2 - Forager.thrownAt <= 1200L : Forager.ticks <= 60 + Forager.cfg().throwCooldownMs / 50) {
                 if (Forager.thrownAt == 0L && var2 >= Forager.throwReady && Rotator.aimed(1.5F) && var0.hitResult != null && var0.hitResult.getType() == Type.MISS) {
                     PlayerActions.useHeldItem(var0, var1);
+                    standingAtThrow = standing();
                     Forager.thrownAt = var2;
                     Forager.throwReady = var2 + Forager.cfg().throwCooldownMs;
                 }
             } else {
+                com.ryclient.core.Log.log("forager", "axe throw at %s: %s", com.ryclient.core.Log.p(Forager.shot.pos()),
+                    Forager.thrownAt > 0L ? "missed" : "never thrown (crosshair " + (var0.hitResult == null ? "none" : var0.hitResult.getType()) + ", aimed " + Rotator.aimed(1.5F) + ")");
                 Forager.misses.merge(Forager.shot.pos(), 1, Integer::sum);
                 TreePicker.pick(var0, var1, var2);
             }

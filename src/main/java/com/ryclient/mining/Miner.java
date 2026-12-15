@@ -630,9 +630,55 @@ public final class Miner {
         }
     }
 
+    /** The block it starts turning to just before the current one breaks, for which block, and for how many ticks. */
+    private static Miner.Target early;
+    private static BlockPos earlyFor;
+    private static int earlyTicks;
+
+    /**
+     * The last 2 ticks before a block usually breaks: start turning to the next one. A turn starts slowly, so the
+     * crosshair is still on this block when it goes. True while it does (the camera is taken care of then).
+     */
+    private static boolean aimEarly(Minecraft mc, LocalPlayer p, int slot) {
+        if (tookN[slot] < 2 || took[slot] < 4.0 || heldTicks < Math.round(took[slot]) - 2 || !MinerTargets.onTarget(mc)) {
+            return false;
+        }
+        if (!target.equals(earlyFor)) {
+            earlyFor = target.immutable();
+            earlyTicks = 0;
+            Long was = skip.put(earlyFor, Long.MAX_VALUE);
+            try {
+                early = MinerTargets.bestInReach(mc, p);
+            } finally {
+                if (was == null) {
+                    skip.remove(earlyFor);
+                } else {
+                    skip.put(earlyFor, was);
+                }
+            }
+        }
+        if (early == null) {
+            return false;
+        }
+        if (++earlyTicks > 2) {
+            // it takes a bit longer than usual: stay where it looks now, still on the block
+            if (earlyTicks == 3) {
+                aim = mc.hitResult.getLocation();
+            }
+            return false;
+        }
+        turn(early.kind, early.yaw, early.pitch);
+        return true;
+    }
+
     static void mine(Minecraft var0, LocalPlayer var1, long var2) {
         BlockState var4 = var0.level.getBlockState(target);
         if (MinerTargets.kind(var4) != targetKind || var4.getBlock() != targetBlock) {
+            if (early != null && target.equals(earlyFor) && again == null) {
+                again = early.pos; // the one it's already turning to
+            }
+            early = null;
+            earlyFor = null;
             pending.put(target.immutable(), new Miner.Pending(targetKind, targetBlock, heldTicks, msbActive(), var2 + Math.max(2500L, TickGlide.pingMs() * 4L + 500L)));
             pick(var0, var1);
         } else if (again != null && !again.equals(target) && heldTicks <= 2) {
@@ -715,7 +761,9 @@ public final class Miner {
                     }
 
                     float[] var14 = Rotator.anglesTo(var1.getEyePosition(), aim);
-                    turn(targetKind, var14[0], var14[1]);
+                    if (!aimEarly(var0, var1, var5)) {
+                        turn(targetKind, var14[0], var14[1]);
+                    }
                     boolean var10 = MinerTargets.onTarget(var0);
                     // insta-minable: left click stays down through the sweep (only ever over ore), like a real player
                     attack(var0, var10 || (TickGlide.insta(targetKind) || InstaSnake.is(var4)) && overOre(var0));
@@ -740,7 +788,7 @@ public final class Miner {
 
     static Vec3 lookNear(LocalPlayer var0) {
         Vec3 var1 = Vec3.atCenterOf(walkTarget);
-        return var1.distanceTo(var0.getEyePosition()) < 5.0 ? var1 : null;
+        return var1.distanceTo(var0.getEyePosition()) < 8.0 ? var1 : null;
     }
 
     static void walk(Minecraft var0, LocalPlayer var1) {
@@ -837,7 +885,7 @@ public final class Miner {
         if ((TickGlide.insta(kind) || InstaSnake.is(Minecraft.getInstance(), target)) && !precisionAim) {
             Rotator.sweepTo(yaw, pitch);
         } else {
-            Rotator.lookAt(yaw, pitch, MinerLearning.turnSpeed());
+            Rotator.lookAt(yaw, pitch, MinerLearning.turnSpeed() * 1.2F);
         }
     }
 

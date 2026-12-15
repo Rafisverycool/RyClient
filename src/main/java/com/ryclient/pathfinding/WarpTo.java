@@ -130,7 +130,19 @@ public final class WarpTo {
         }
     }
 
+    /** For a macro that walks the last bit itself: lands near the spot instead of teleporting again to be exactly on it. */
+    public static void startNear(Minecraft mc, BlockPos spot) {
+        start(mc, spot, null);
+        if (running()) {
+            near = true;
+            HuntEther.walksRest();
+        }
+    }
+
+    private static boolean near;
+
     public static void start(Minecraft var0, BlockPos var1, Entity var2) {
+        near = false;
         LocalPlayer var3 = var0.player;
         if (var3 != null && var0.level != null) {
             if (HuntWarps.etherSlot(var3) < 0) {
@@ -221,6 +233,9 @@ public final class WarpTo {
                     if (swapped) {
                         swapped = false;
                         HuntEther.begin(goal);
+                        if (near) {
+                            HuntEther.walksRest();
+                        }
                     }
 
                     ticks++;

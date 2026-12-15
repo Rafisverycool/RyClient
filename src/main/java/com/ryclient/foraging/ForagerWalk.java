@@ -86,6 +86,12 @@ public final class ForagerWalk {
             Forager.status = "Found a tree further away";
             Forager.progressAt = System.currentTimeMillis();
             Forager.set(Forager.Phase.PICK);
+        } else if (Forager.ticks > 127 && TreeScanner.growing > 0 && System.currentTimeMillis() - Forager.progressAt < 300000L) {
+            // there are trees, they're just all growing back: stand and wait for the first one (5 minutes at most)
+            Forager.status = "Waiting for " + TreeScanner.growing + (TreeScanner.growing == 1 ? " tree" : " trees") + " to grow back";
+            if (Forager.ticks > 127 + 40) {
+                Forager.ticks = 120; // 121 looks for trees again
+            }
         } else if (Forager.ticks > 127) {
             Forager.noTrees = true;
             Forager.stop(var0, "no trees left around here." + TreeWhitelist.listHint());
@@ -102,20 +108,185 @@ public final class ForagerWalk {
      * If you can't (it's up on the tree, across a gap), etherwarp onto it or next to it instead. True while a warp
      * there is going.
      */
+    private static long approachRetry;
+
+    /** Real ground to land on: not part of a tree (log or leaves), with solid non-tree blocks under it (no void). */
+    static boolean solidGround(Minecraft mc, BlockPos g) {
+        for (int i = 0; i <= 3; i++) {
+            BlockPos b = g.below(i);
+            net.minecraft.world.level.block.state.BlockState st = mc.level.getBlockState(b);
+            if (st.isAir() || Forager.logs.contains(st.getBlock()) || st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock
+                || st.getCollisionShape(mc.level, b).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Ground to etherwarp onto 2-5 blocks from the stand spot (not on the tree), in plain view from the eyes. The one
+     * nearest the player: the near side of the tree.
+     */
+    static BlockPos approachLand(Minecraft mc, LocalPlayer p, BlockPos spot) {
+        Vec3 eye = p.getEyePosition();
+        ArrayList<Forager.Spot> cands = new ArrayList<>();
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                double h = Math.hypot(dx, dz);
+                if (h > 5.0) {
+                    continue;
+                }
+                for (int dy = -3; dy <= 3; dy++) {
+                    BlockPos g = spot.offset(dx, dy - 1, dz);
+                    if (!Forager.tree.contains(g) && !TreeScanner.isLog(g)) {
+                        cands.add(new Forager.Spot(g, Vec3.atCenterOf(g).distanceTo(eye) + h * 0.5 + Math.abs(dy) * 0.5));
+                    }
+                }
+            }
+        }
+        cands.sort(Comparator.comparingDouble(Forager.Spot::score));
+        int checked = 0;
+        for (Forager.Spot c : cands) {
+            BlockPos g = c.feet();
+            if (!com.ryclient.hunting.HuntEther.landing(mc, g) || !ForagerWalk.standable(mc, p, Vec3.atBottomCenterOf(g.above()))
+                || !solidGround(mc, g)) {
+                continue;
+            }
+            if (++checked > 60) {
+                break;
+            }
+            Vec3 top = new Vec3(g.getX() + 0.5, g.getY() + 1.0, g.getZ() + 0.5);
+            net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, top,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(g)) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    private static long closeWarpAt;
+    /** When its last warp was still going: it walks for a bit after one instead of warping again to readjust. */
+    private static long warpedAt;
+
+    /** Close to the stand spot but with something in the way: etherwarps past it if walking round takes much longer. */
+    private static boolean closeWarp(Minecraft mc, LocalPlayer p, Vec3 to) {
+        Vec3 at = p.position();
+        double d = at.distanceTo(to);
+        long now = System.currentTimeMillis();
+        if (d < 6.0 || now - closeWarpAt < 5000L || now - warpedAt < 8000L || !Safety.mayWarpClose()
+            || !com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER)
+            || com.ryclient.hunting.HuntWarps.etherSlot(p) < 0 || com.ryclient.pathfinding.LobbySwap.lowMana()
+            || com.ryclient.pathfinding.route.NoAbilityZones.blocked(at)
+            || com.ryclient.pathfinding.PathSmoother.straight(mc.level, at, to)) {
+            return false;
+        }
+        java.util.List<BlockPos> path = com.ryclient.pathfinding.PathSearch.find(mc.level, at, to, 0.35);
+        boolean gets = path != null && !Walker.partialPath();
+        String why = "no way to walk there";
+        if (gets) {
+            double len = 0.0;
+            int ups = 0;
+            Vec3 last = at;
+            for (BlockPos b : path) {
+                Vec3 v = Vec3.atBottomCenterOf(b);
+                len += Math.hypot(v.x - last.x, v.z - last.z);
+                ups += v.y - last.y > 0.9 ? 1 : 0;
+                last = v;
+            }
+            double straight = Math.hypot(to.x - at.x, to.z - at.z);
+            if (len + ups * com.ryclient.pathfinding.PathSearch.jumpCost(1.0) < straight + 4.0) {
+                return false; // hardly longer than straight there: walking is quicker than a warp
+            }
+            why = String.format(java.util.Locale.ROOT, "%.0f blocks to walk, %d jumps", len, ups);
+        }
+        BlockPos land = closeLand(mc, p, to);
+        if (land == null) {
+            return false;
+        }
+        closeWarpAt = now;
+        Log.log("forager", "something in the way to %s (%.0f blocks, %s): etherwarping to %s", Log.p(Forager.spot), d, why, Log.p(land));
+        Forager.status = "Etherwarping past what's in the way";
+        Walker.stop();
+        Chopper.release(mc, true);
+        com.ryclient.pathfinding.WarpTo.startNear(mc, land);
+        if (com.ryclient.pathfinding.WarpTo.running()) {
+            Safety.warped();
+            return true;
+        }
+        return false;
+    }
+
+    /** Real ground at most 3 blocks from the stand spot with a clear walk to it, rather one in plain view (one hop). */
+    private static BlockPos closeLand(Minecraft mc, LocalPlayer p, Vec3 to) {
+        Vec3 eye = p.getEyePosition();
+        BlockPos best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                for (int dy = -3; dy <= 1; dy++) {
+                    BlockPos g = BlockPos.containing(to.x + dx, to.y + 0.01 + dy, to.z + dz);
+                    Vec3 feet = new Vec3(g.getX() + 0.5, g.getY() + 1.0, g.getZ() + 0.5);
+                    double off = feet.distanceTo(to);
+                    if (off >= bestScore || off > 3.2 || feet.distanceTo(p.position()) < 4.0 || Forager.tree.contains(g)
+                        || !com.ryclient.hunting.HuntEther.landing(mc, g) || !solidGround(mc, g) || !standable(mc, p, feet)
+                        || !com.ryclient.pathfinding.PathSmoother.straight(mc.level, feet, to)) {
+                        continue;
+                    }
+                    net.minecraft.world.phys.BlockHitResult hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, feet,
+                        net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                    boolean seen = hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(g);
+                    double score = off + (seen ? 0.0 : 4.0);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = g;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
     private static boolean warpIfNoPath(Minecraft mc, LocalPlayer p) {
         if (com.ryclient.pathfinding.WarpTo.running()) {
-            Chopper.attack(mc, false);
+            Chopper.release(mc, true);
+            // the travel code drops a warp nobody asks for any more: without this it cancelled its own warp halfway
+            com.ryclient.pathfinding.travel.Travel.stillWanted(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING);
+            warpedAt = System.currentTimeMillis();
             return true; // a warp up to the tree is on its way
         }
         if (Forager.spot == null || Forager.spot.equals(checkedSpot)) {
             return false;
         }
+        if (!p.onGround()) {
+            return false; // look at it once it has landed
+        }
         checkedSpot = Forager.spot;
         Vec3 to = Vec3.atBottomCenterOf(Forager.spot);
-        if (p.position().distanceTo(to) < 3.0
+        // within 15 blocks it walks, unless something is in the way and walking round it takes a good while longer
+        if (p.position().distanceTo(to) <= 15.0) {
+            return closeWarp(mc, p, to);
+        }
+        if (Forager.perched
             || !com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER)
             || com.ryclient.hunting.HuntWarps.etherSlot(p) < 0 || com.ryclient.pathfinding.LobbySwap.lowMana()) {
             return false;
+        }
+        // far from the tree: etherwarp onto the ground a few blocks from it, then walk the last bit
+        if (System.currentTimeMillis() > approachRetry && System.currentTimeMillis() - warpedAt > 3000L && p.onGround() && Safety.mayWarp()) {
+            BlockPos near = approachLand(mc, p, Forager.spot);
+            if (near != null) {
+                Log.log("forager", "etherwarping near the tree: %s (stand spot %s, %.0f blocks away)", Log.p(near), Log.p(Forager.spot), p.position().distanceTo(to));
+                Forager.status = "Etherwarping to the tree";
+                Walker.stop();
+                Chopper.release(mc, true);
+                com.ryclient.pathfinding.WarpTo.startNear(mc, near);
+                if (com.ryclient.pathfinding.WarpTo.running()) {
+                    Safety.warped();
+                    return true;
+                }
+                approachRetry = System.currentTimeMillis() + 10000L; // couldn't: just walk, try again later
+            }
         }
         if (com.ryclient.pathfinding.PathSearch.find(mc.level, p.position(), to, 0.35) != null) {
             return false; // walkable: walk it
@@ -124,20 +295,46 @@ public final class ForagerWalk {
         if (!com.ryclient.hunting.HuntEther.landing(mc, land)) {
             land = com.ryclient.hunting.HuntEther.ground(mc, land, 3);
         }
-        if (land == null) {
-            return false;
+        if (land == null || !p.onGround() || !solidGround(mc, land) || !Safety.mayWarp()) {
+            return false; // never onto the tree itself (it gets felled under you) or from mid-air
         }
         Log.log("forager", "no walking path to stand spot %s: etherwarping onto %s", Log.p(Forager.spot), Log.p(land));
         Forager.status = "No path there, etherwarping up";
         Walker.stop();
-        Chopper.attack(mc, false);
-        com.ryclient.pathfinding.WarpTo.start(mc, land, null);
-        return com.ryclient.pathfinding.WarpTo.running();
+        Chopper.release(mc, true);
+        com.ryclient.pathfinding.WarpTo.startNear(mc, land);
+        if (com.ryclient.pathfinding.WarpTo.running()) {
+            Safety.warped();
+            return true;
+        }
+        return false;
+    }
+
+    /** What it looks at on this walk, and for which log. */
+    private static BlockPos lookFor;
+    private static Vec3 lookSpot;
+
+    /** The stand spot it's walking to, how close it has got to it and for how many ticks it hasn't got closer. */
+    private static BlockPos nearingSpot;
+    private static double nearest;
+    private static int notNearer;
+
+    /** Moving about without getting any closer to the stand spot for 5 s. */
+    private static boolean goingNowhere(LocalPlayer p) {
+        double d = p.position().distanceTo(Vec3.atBottomCenterOf(Forager.spot));
+        if (!Forager.spot.equals(nearingSpot) || d < nearest - 0.5) {
+            nearingSpot = Forager.spot;
+            nearest = d;
+            notNearer = 0;
+            return false;
+        }
+        return ++notNearer > 100;
     }
 
     static void walk(Minecraft var0, LocalPlayer var1) {
         if (warpIfNoPath(var0, var1)) {
             Forager.ticks = 0; // the warp is the walk: don't count it as stuck
+            nearingSpot = null;
             return;
         }
         Vec3 var2 = null;
@@ -172,18 +369,17 @@ public final class ForagerWalk {
                 Forager.onWay = fromHere(var1, var1.position(), TreeScanner.remaining(var1), Forager.walkLog.getY(), 0.0);
             }
 
-            if (Forager.onWay != null) {
-                var2 = Forager.onWay.aim();
-            } else if (Vec3.atCenterOf(Forager.walkLog).distanceTo(var3) < 8.0) {
-                var2 = Vec3.atCenterOf(Forager.walkLog);
-            }
         }
 
-        if (!Forager.logsHere && !Forager.toThrow && Forager.onWay == null) {
-            Vec3 var5 = foot(Forager.trunk, Forager.walkLog);
-            if (var5.distanceTo(var1.getEyePosition()) > 4.0) {
-                var2 = var5;
-            }
+        // One spot to look at for the whole walk: the log it's going for (the trunk at its height for a new tree).
+        // Looking at every log it passed on the way swung the camera left and right
+        if (!Forager.walkLog.equals(lookFor)) {
+            lookFor = Forager.walkLog;
+            lookSpot = !Forager.logsHere && !Forager.toThrow ? foot(Forager.trunk, Forager.walkLog) : Vec3.atCenterOf(Forager.walkLog);
+        }
+        var2 = lookSpot;
+        if (Forager.onWay != null && Chopper.angle(var1.getEyePosition(), lookSpot, Forager.onWay.aim()) < 15.0) {
+            var2 = Forager.onWay.aim(); // nearly the same way: chop it in passing
         }
 
         com.ryclient.pathfinding.travel.TravelModes.using(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING);
@@ -199,6 +395,30 @@ public final class ForagerWalk {
         if (var6 == Walker.Status.WALKING && Forager.walkStill > 40) {
             Log.log("forager", "walking to %s for log %s: not moving, giving that spot up", Log.p(Forager.spot), Log.p(Forager.walkLog));
             var6 = Walker.Status.FAILED;
+            if (Forager.walkFails.merge(Forager.walkLog, 1, Integer::sum) >= 2) {
+                // two spots for this log failed: leave it 15 s and go for other logs / another tree
+                Forager.walkFails.remove(Forager.walkLog);
+                Forager.skip.put(Forager.walkLog, System.currentTimeMillis() + 15000L);
+                Log.log("forager", "can't get to log %s: leaving it for 15 s", Log.p(Forager.walkLog));
+            }
+        }
+
+        if (var6 == Walker.Status.WALKING && goingNowhere(var1)) {
+            Log.log("forager", "walking to %s for log %s: not getting any closer, giving that spot up", Log.p(Forager.spot), Log.p(Forager.walkLog));
+            var6 = Walker.Status.FAILED;
+        }
+
+        if (var6 != Walker.Status.WALKING) {
+            nearingSpot = null;
+        }
+
+        if (var6 == Walker.Status.FAILED && var1.onGround() && var1.getY() - Forager.spot.getY() > 4.0 && unsafeFloor(var1.position())) {
+            // up on top of the tree with no way down to it: another tree (it can warp to that one)
+            Log.log("forager", "on top of the tree with no way down to %s: going to another one", Log.p(Forager.spot));
+            Forager.walkFrom = null;
+            Forager.leave(var0, System.currentTimeMillis());
+            Forager.status = "No way down to this tree, going to another one";
+            return;
         }
 
         if (var6 != Walker.Status.WALKING || Forager.ticks >= 400) {
@@ -285,7 +505,11 @@ public final class ForagerWalk {
     }
 
     static boolean perchFor(Minecraft var0, LocalPlayer var1, BlockPos var2) {
-        if (Forager.cfg().branchSizes[TreeScanner.sizeOf(Forager.tree)] && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
+        if (true) {
+            return false; // the etherwarp onto a branch failed more often than not: chop from the ground instead
+        }
+        // one etherwarp up onto the branches per tree, never hopping around from branch to branch
+        if (!Forager.perched && Forager.cfg().branchSizes[TreeScanner.sizeOf(Forager.tree)] && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(var1) >= 0 && !LobbySwap.lowMana()) {
             BlockPos var3 = null;
             double var4 = Double.MAX_VALUE;
             Vec3 var6 = Vec3.atCenterOf(var2);
@@ -312,6 +536,7 @@ public final class ForagerWalk {
                 return false;
             } else {
                 Forager.perchTried.add(var3);
+                Forager.perched = true;
                 Forager.perchAt = var3;
                 Forager.perchTicks = 0;
                 Chopper.letGo(var0);
@@ -343,6 +568,18 @@ public final class ForagerWalk {
         }
     }
 
+    /**
+     * Extra cost for a log right by the one just broken (the same branch): go for a different branch next instead of
+     * eating along one branch log by log in the same pattern every time. Trunk logs are exempt (trunk first).
+     */
+    static double sameBranch(BlockPos log) {
+        BlockPos last = Forager.lastBroke;
+        if (last == null || Forager.trunk.contains(log)) {
+            return 0.0;
+        }
+        return log.distSqr(last) <= 3.0 * 3.0 ? 90.0 : 0.0;
+    }
+
     static Forager.Shot fromHere(LocalPlayer var0, Vec3 var1, List<BlockPos> var2, int var3, double var4) {
         return fromHere(var0, var1, var2, var3, var4, Forager.nearest);
     }
@@ -359,7 +596,7 @@ public final class ForagerWalk {
                     Vec3 var24 = var7.add(0.0, Math.clamp(var22.y - var7.y, 0.0, var4), 0.0);
                     double var26 = var22.distanceTo(var24);
                     if (var26 <= var17) {
-                        var10.put(var20, Chopper.turn(var0, var24, var22) + 6.0 * var26 - 25.0 * airAround(var20, null) + hardCost(var0, var24, var20));
+                        var10.put(var20, Chopper.turn(var0, var24, var22) + 6.0 * var26 - 25.0 * airAround(var20, null) + hardCost(var0, var24, var20) + sameBranch(var20));
                     }
                 }
             }
@@ -391,7 +628,8 @@ public final class ForagerWalk {
                     if (var14 != null) {
                         double var15 = Chopper.turn(var0, var7.add(0.0, var14.lo(), 0.0), var14.aim())
                             - 25.0 * airAround(var12, null)
-                            + hardCost(var0, var7.add(0.0, var14.lo(), 0.0), var12);
+                            + hardCost(var0, var7.add(0.0, var14.lo(), 0.0), var12)
+                            + sameBranch(var12);
                         if (var15 < var9) {
                             var9 = var15;
                             var8 = var14;
@@ -495,11 +733,23 @@ public final class ForagerWalk {
         double var5 = var1.blockInteractionRange() + 0.9;
         // the base of the tree is chopped standing on the ground at about its level, never by jumping at it
         boolean base = TreeScanner.startingTree(var2);
+        double trunkX = var2.getX() + 0.5;
+        double trunkZ = var2.getZ() + 0.5;
+        if (!Forager.foot.isEmpty()) {
+            trunkX = 0.0;
+            trunkZ = 0.0;
+            for (BlockPos f : Forager.foot) {
+                trunkX += f.getX() + 0.5;
+                trunkZ += f.getZ() + 0.5;
+            }
+            trunkX /= Forager.foot.size();
+            trunkZ /= Forager.foot.size();
+        }
         double var7 = Forager.cfg().jump && !base ? ForagerJumps.jumpHeight(var1) : 0.0;
 
         for (int var9 = -4; var9 <= 4; var9++) {
             for (int var10 = -4; var10 <= 4; var10++) {
-                for (int var11 = base ? -2 : -((int)Math.ceil(Math.min(12.0, var7) + var5 + var1.getEyeHeight())); var11 <= (base ? 1 : 2); var11++) {
+                for (int var11 = base ? -5 : -((int)Math.ceil(Math.min(12.0, var7) + var5 + var1.getEyeHeight())); var11 <= 2; var11++) {
                     BlockPos var12 = var2.offset(var9, var11, var10);
                     if (!Forager.unreachable.contains(var12) && !Forager.tried.contains(var12)) {
                         Vec3 var13 = Vec3.atBottomCenterOf(var12);
@@ -507,6 +757,10 @@ public final class ForagerWalk {
                         double var16 = Math.max(0.0, var14 - var7);
                         if (!(var9 * var9 + var10 * var10 + var16 * var16 > var5 * var5) && standable(var0, var1, var13)) {
                             double var18 = Math.hypot(var13.x - var4.x, var13.z - var4.z) + Math.abs(var13.y - var4.y) * 1.5;
+                            // stand on the ground within about 4 blocks of the trunk, not wherever is nearest to each log
+                            // (that walked it round and round the tree)
+                            double fromTrunk = Math.hypot(var13.x - trunkX, var13.z - trunkZ);
+                            var18 += Math.max(0.0, fromTrunk - 4.0) * 6.0;
                             var3.add(new Forager.Spot(var12, var18));
                         }
                     }
@@ -544,7 +798,8 @@ public final class ForagerWalk {
 
     static boolean standable(Minecraft var0, LocalPlayer var1, Vec3 var2) {
         AABB var3 = var1.getDimensions(var1.getPose()).makeBoundingBox(var2).deflate(0.01);
-        return var0.level.noCollision(var1, var3) && !var0.level.noCollision(var1, var3.move(0.0, -0.1, 0.0)) && !unsafeFloor(var2);
+        return var0.level.noCollision(var1, var3) && !var0.level.noCollision(var1, var3.move(0.0, -0.1, 0.0)) && !unsafeFloor(var2)
+            && !com.ryclient.pathfinding.PathSearch.byPad(var0.level, BlockPos.containing(var2.x, var2.y + 0.01, var2.z));
     }
 
     /**
@@ -559,8 +814,9 @@ public final class ForagerWalk {
         for (double dx : new double[]{-0.29, 0.29}) {
             for (double dz : new double[]{-0.29, 0.29}) {
                 BlockPos b = BlockPos.containing(feet.x + dx, feet.y - 0.05, feet.z + dz);
-                if (Forager.logs.contains(Forager.level.getBlockState(b).getBlock())) {
-                    onLog = true;
+                net.minecraft.world.level.block.state.BlockState fs = Forager.level.getBlockState(b);
+                if (Forager.logs.contains(fs.getBlock()) || fs.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
+                    onLog = true; // logs or leaves: part of the tree, gone when it's felled
                 }
             }
         }
@@ -571,7 +827,8 @@ public final class ForagerWalk {
         for (int i = 1; i <= 6; i++) {
             BlockPos b = under.below(i);
             net.minecraft.world.level.block.state.BlockState st = Forager.level.getBlockState(b);
-            if (!st.isAir() && !Forager.logs.contains(st.getBlock()) && !st.getCollisionShape(Forager.level, b).isEmpty()) {
+            if (!st.isAir() && !Forager.logs.contains(st.getBlock()) && !(st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock)
+                && !st.getCollisionShape(Forager.level, b).isEmpty()) {
                 return false;
             }
         }

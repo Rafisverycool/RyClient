@@ -66,7 +66,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 /** Foraging macro: state, start/stop and the main tick. The work is in TreeScanner, TreePicker, Chopper, AxeThrow, ForagerWalk, ForagerJumps and ForagerRoute; turning comes from rotation/Rotator. */
 public final class Forager {
-    public static final String[] TREES = new String[]{"Fig + Mangrove", "Fig", "Mangrove", "Your own list", "Whitelist"};
+    public static final String[] TREES = TreeKinds.MODES;
     public static final LinkedHashMap<String, List<String>> KINDS = new LinkedHashMap<>();
     public static final String[] ORDERS;
     public static final String[] TREE_MODES;
@@ -156,6 +156,10 @@ public final class Forager {
     static int treeSize;
     /** A log of the current tree has been broken: the "start from the ground" rule is over for it. */
     static boolean treeBegun;
+    /** What's remembered about the current tree. */
+    static TreeMemory.Tree mem;
+    /** Its logs were counted again up close, before the first hit. */
+    static boolean arrived;
     static final int RAMP = 15;
     static final int CIRCLE = 117;
     static Vec3 walkFrom;
@@ -172,6 +176,41 @@ public final class Forager {
     static volatile boolean fined;
     public static final String[] SIZES;
     static final Set<BlockPos> perchTried;
+    /** Already etherwarped up onto this tree's branches once: no more warps around it. */
+    static boolean perched;
+    /** Ticks to keep left click up before pressing it again (set for every new tree). */
+    static int freshClick;
+    /** The log broken last: the next one is picked from a different branch, not the one right next to it. */
+    static BlockPos lastBroke;
+    private static boolean sneakHeld;
+
+    static void branchSneak(Minecraft mc, boolean on) {
+        if (on ? !mc.options.keyShift.isDown() : sneakHeld) {
+            mc.options.keyShift.setDown(on);
+        }
+        sneakHeld = on;
+    }
+
+    /** When the failed spots and logs were last forgotten (retried every second). */
+    static long retryAt;
+    static long spotsRetryAt;
+    /** Walks that failed per log: after 2 that log is left alone a while (it can't be got at from here). */
+    static final Map<BlockPos, Integer> walkFails = new HashMap<>();
+    /** Trees growing back: where their trunk stands and until when to stay away (any log within 9 blocks). */
+    static final java.util.Map<BlockPos, Long> regrowing = new java.util.HashMap<>();
+
+    static boolean nearRegrowing(BlockPos pos) {
+        long now = System.currentTimeMillis();
+        regrowing.values().removeIf(t -> t < now);
+        for (BlockPos c : regrowing.keySet()) {
+            int dx = c.getX() - pos.getX();
+            int dz = c.getZ() - pos.getZ();
+            if (dx * dx + dz * dz <= 9 * 9) { // the tree's own trunk and branches, not its neighbours
+                return true;
+            }
+        }
+        return false;
+    }
     static BlockPos perchAt;
     static int perchTicks;
     static final double AIR = 25.0;
@@ -296,6 +335,7 @@ public final class Forager {
                     treesDone = 0;
                     logsCut = 0;
                     startedAt = System.currentTimeMillis();
+                    Safety.reset();
                     restUntil = 0L;
                     thrownAt = 0L;
                     throwReady = 0L;
@@ -305,10 +345,16 @@ public final class Forager {
                     footOnly = false;
                     logsHere = false;
                     gift = false;
+                    if (startedIn == null) {
+                        TreeMemory.load(treesFile(var0));
+                    }
                     if (startedIn != var0.level) {
                         started.clear();
                         owed.clear();
+                        TreeMemory.newWorld();
                     }
+                    mem = null;
+                    arrived = false;
 
                     goBack = null;
                     footFirst = false;
@@ -376,7 +422,10 @@ public final class Forager {
         }
 
         perchTried.clear();
+        perched = false;
+        branchSneak(var0, false);
         if (running) {
+            TreeMemory.save(treesFile(var0));
             onRoute = false;
             running = false;
             Walker.level(Float.NaN);
@@ -413,6 +462,23 @@ public final class Forager {
         }
     }
 
+    private static java.nio.file.Path treesFile(Minecraft mc) {
+        return mc.gameDirectory.toPath().resolve("ryclient").resolve("trees.json");
+    }
+
+    /** Lets this tree go without marking its logs: {@link TreeMemory} says when it's worth coming back. */
+    static void drop(Minecraft mc) {
+        started.removeAll(tree);
+        tree.clear();
+        Chopper.letGo(mc);
+        Walker.stop();
+        shot = null;
+        spot = null;
+        onWay = null;
+        throwNext = null;
+        set(Forager.Phase.PICK);
+    }
+
     static void leave(Minecraft var0, long var1) {
         Walker.level(5.0F);
         Chopper.owe(var1);
@@ -444,7 +510,7 @@ public final class Forager {
         boolean wasOn = nuking;
         nuking = com.ryclient.core.Nuker.tick(
             mc,
-            (pos, s) -> logs.contains(s.getBlock()) && !guarded.contains(pos) && !skip.containsKey(pos),
+            (pos, s) -> logs.contains(s.getBlock()) && !guarded.contains(pos) && !skip.containsKey(pos) && !TreeKinds.byPad(pos),
             s -> false,
             cfg().nukeMove
         );
@@ -498,6 +564,10 @@ public final class Forager {
                     stop(var0, "you were teleported.");
                 } else {
                     lastPos = var3.position();
+                    if (Safety.tick(var0, var3)) {
+                        progressAt = System.currentTimeMillis();
+                        return; // rescuing from a fall: nothing else this tick
+                    }
                     if (var0.gui.screen() != null) {
                         Chopper.letGo(var0);
                         Routes.Travel.end(var0);
@@ -509,6 +579,23 @@ public final class Forager {
                             stop(var0, "time's up.");
                         } else {
                             skip.values().removeIf(var2x -> var2x < var4);
+                            // up on the branches after the warp: walk crouched so it can't step off and fall down
+                            // (not while walking somewhere: crouching can't step down off a ledge, so it got stuck)
+                            branchSneak(var0, perched && phase != Forager.Phase.PERCH && phase != Forager.Phase.WALK && var3.getY() > bottom + 2.5);
+                            if (var4 - retryAt >= 1000L) {
+                                // every second: forget which stand spots couldn't be reached and which logs failed, so
+                                // it tries walking there and chopping them again instead of giving up on them for good
+                                retryAt = var4;
+                                failed.clear();
+                                fails.clear();
+                                // stand spots it couldn't walk to: only every 8 s (each second it flipped between the
+                                // same two spots it can't get to, forever)
+                                if (var4 - spotsRetryAt >= 8000L) {
+                                    spotsRetryAt = var4;
+                                    unreachable.clear();
+                                    walks.clear();
+                                }
+                            }
                             if (nukeTick(var0, var3)) {
                                 progressAt = var4;
                                 return;
@@ -523,7 +610,7 @@ public final class Forager {
                                 TreeScanner.treeDown(var0, var4);
                             }
 
-                            if (restUntil > 0L && !tree.isEmpty() && tree.size() < cfg().minLogs) {
+                            if (restUntil > 0L && !tree.isEmpty() && tree.size() < TreeKinds.minLogs()) {
                                 Chopper.dropFoot();
                                 restUntil = 0L;
                                 leave(var0, var4);
@@ -533,6 +620,23 @@ public final class Forager {
                                 // the tree is growing back: don't stand around waiting, go chop a different one (this
                                 // one's logs are skipped for a minute, it's done growing by then)
                                 restUntil = 0L;
+                                // stay away from this whole tree (branches included) for a minute, it's growing back
+                                // centred on the trunk (the bottom logs), not on whatever branch was being hit
+                                BlockPos at = shot != null ? shot.pos() : var3.blockPosition();
+                                if (!foot.isEmpty()) {
+                                    long sx = 0L, sy = 0L, sz = 0L;
+                                    for (BlockPos f : foot) {
+                                        sx += f.getX();
+                                        sy += f.getY();
+                                        sz += f.getZ();
+                                    }
+                                    at = new BlockPos((int)(sx / foot.size()), (int)(sy / foot.size()), (int)(sz / foot.size()));
+                                }
+                                if (mem != null) {
+                                    TreeMemory.growing(mem, var4); // back once it's whole again
+                                } else {
+                                    regrowing.put(at.immutable(), var4 + 60000L);
+                                }
                                 leave(var0, var4);
                                 progressAt = var4;
                                 status = "Tree is growing back, going to another one";
@@ -571,7 +675,7 @@ public final class Forager {
                                 && phase != Forager.Phase.ROUTE
                                 && phase != Forager.Phase.LOOK
                                 && var3.onGround()
-                                && var4 - progressAt > (logsHere ? 30000 : (onRoute ? 15000 : '鱀'))) {
+                                && var4 - progressAt > (logsHere ? 15000 : (onRoute ? 15000 : 20000))) {
                                 boolean var6 = logsHere && Chopper.finishFoot(var0, var4);
                                 AltarMacro.say(
                                     var0,
@@ -582,7 +686,9 @@ public final class Forager {
                                         + (var6 ? "doing the bottom." : "moving on.")
                                 );
                                 if (!var6) {
+                                    com.ryclient.core.Log.log("forager", "no progress for a while: leaving this tree");
                                     leave(var0, var4);
+                                    progressAt = var4;
                                 }
                             }
 
@@ -599,6 +705,18 @@ public final class Forager {
                             } else {
                                 Rotator.soft(phase == Forager.Phase.LOOK ? 700 : cfg().throwTurnMs);
                                 softTicks = cfg().throwTurnMs / 50 + 5;
+                            }
+
+                            // about to hit a new tree: count it again first, now that it's close
+                            if (!arrived && !treeBegun && !tree.isEmpty() && (phase == Forager.Phase.CHOP || phase == Forager.Phase.THROW || phase == Forager.Phase.WALK && onWay != null)) {
+                                arrived = true;
+                                BlockPos log = phase == Forager.Phase.WALK ? onWay.pos() : shot != null ? shot.pos() : null;
+                                if (log != null && !TreeScanner.stillWhole(log, var4)) {
+                                    drop(var0);
+                                    status = "Tree is growing back, going to another one";
+                                    progressAt = var4;
+                                    return;
+                                }
                             }
 
                             ticks++;
@@ -638,6 +756,7 @@ public final class Forager {
     static void set(Forager.Phase var0) {
         if (var0 != phase) {
             Log.log("forager", "phase %s -> %s", phase, var0);
+            Safety.phaseChanged();
         }
 
         phase = var0;
@@ -708,6 +827,9 @@ public final class Forager {
         int size;
         int returns;
         long at;
+        /** Logs it still had when it was left. */
+        int left;
+        TreeMemory.Tree mem;
 
         Owed(Set<BlockPos> var1) {
             this.feet = var1;

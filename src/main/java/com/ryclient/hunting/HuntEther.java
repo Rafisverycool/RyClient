@@ -118,6 +118,7 @@ public final class HuntEther {
     public static void begin(BlockPos target, double closeEnough, List<BlockPos> ends) {
         Log.log("ether", "begin to %s radius %.1f%s", Log.p(target), closeEnough, ends == null ? "" : " (" + ends.size() + " spots in reach)");
         to = target;
+        walksRest = false;
         finishOn = ends;
         radius = closeEnough;
         plan = null;
@@ -288,6 +289,44 @@ public final class HuntEther {
         }
     }
 
+    private static boolean walksRest;
+
+    /** After begin: whoever asked for this warp walks the last bit, so landing near the target is fine. */
+    public static void walksRest() {
+        walksRest = true;
+    }
+
+    /**
+     * Leaves out last hops that only shift you a few blocks: when the hop before already lands within 9 blocks of the
+     * target with an easy walk to it, that one is the end (it teleported a second time just to move over one block).
+     */
+    private static void dropReadjusting(Minecraft client) {
+        BlockPos goal = to;
+        while (plan.size() >= 2 && plan.get(plan.size() - 1).equals(to)) {
+            BlockPos before = plan.get(plan.size() - 2);
+            BlockState floor = client.level.getBlockState(before);
+            if (!before.closerThan(goal, 9.0) || floor.is(net.minecraft.tags.BlockTags.LOGS) || floor.is(net.minecraft.tags.BlockTags.LEAVES)) {
+                return;
+            }
+            List<BlockPos> walk = com.ryclient.pathfinding.PathSearch.find(client.level, Vec3.atBottomCenterOf(before.above()), Vec3.atBottomCenterOf(goal.above()), 0.35);
+            if (walk == null || Walker.partialPath() || walk.size() > 11) {
+                return;
+            }
+            int ups = 0;
+            int y = before.getY() + 1;
+            for (BlockPos b : walk) {
+                ups += b.getY() > y ? 1 : 0;
+                y = b.getY();
+            }
+            if (ups > 1) {
+                return;
+            }
+            plan = new ArrayList<>(plan.subList(0, plan.size() - 1));
+            to = before;
+            Log.log("ether", "hop %s is close enough to %s: walking the last %d blocks", Log.p(before), Log.p(goal), walk.size());
+        }
+    }
+
     static HuntEther.Result planRoute(Minecraft client, LocalPlayer player, boolean hunting, double eyeHeight) {
         if (search == null) {
             search = new EtherPlan.Search(
@@ -353,6 +392,9 @@ public final class HuntEther {
                         plan.size() + " hops " + plan.stream().map(Log::p).toList(),
                         planStats
                     );
+                    if (!hunting && walksRest && plan.get(plan.size() - 1).equals(to)) {
+                        dropReadjusting(client);
+                    }
                     return null;
                 } else {
                     Log.log("ether", "no way to %s from %s: giving up on it", Log.p(to), Log.p(player.position()));
@@ -631,6 +673,7 @@ public final class HuntEther {
     public static boolean landing(Minecraft client, BlockPos block) {
         BlockState state = client.level.getBlockState(block);
         return !state.getCollisionShape(client.level, block).isEmpty()
+            && !state.is(net.minecraft.world.level.block.Blocks.SLIME_BLOCK) // a launch pad
             && state.getFluidState().isEmpty()
             && client.level.getBlockState(block.above()).getCollisionShape(client.level, block.above()).isEmpty()
             && client.level.getBlockState(block.above(2)).getCollisionShape(client.level, block.above(2)).isEmpty();

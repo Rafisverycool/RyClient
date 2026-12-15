@@ -235,6 +235,23 @@ public final class PathSmoother {
         return var5 + 1;
     }
 
+    /** You can walk from one spot straight to the other: nothing to go round, jump over or fall into. */
+    public static boolean straight(BlockGetter level, Vec3 from, Vec3 to) {
+        return Math.abs(to.y - from.y) <= 1.0 + PathSearch.flat(from, to) && segClear(level, from, from.y, to)
+            && Math.abs(floorAlong(level, from, to) - to.y) < 1.1;
+    }
+
+    /** The height you end up at walking straight from one spot to the other (NaN: you can't). */
+    private static double floorAlong(BlockGetter level, Vec3 from, Vec3 to) {
+        int n = Math.max(2, (int)Math.ceil(PathSearch.flat(from, to) / 0.25));
+        double y = from.y;
+        for (int i = 1; i <= n; i++) {
+            double f = floorNear(level, from.x + (to.x - from.x) * i / n, from.z + (to.z - from.z) * i / n, y);
+            y = Double.isNaN(f) ? y : f;
+        }
+        return y;
+    }
+
     static boolean segClear(BlockGetter var0, Vec3 var1, double var2, Vec3 var4) {
         return segClear(var0, var1, var2, var4, 0.28);
     }

@@ -93,6 +93,10 @@ public final class TreePicker {
 
             if (var14.isEmpty()) {
                 if (!Forager.tree.isEmpty() && Forager.logsHere) {
+                    int left = TreeScanner.standing();
+                    if (left <= Forager.treeSize / 10) {
+                        TreeMemory.down(Forager.mem, left, var2); // as good as all of it is gone
+                    }
                     Chopper.owe(var2);
                     if (!Forager.revisit) {
                         Forager.treesDone++;
@@ -188,7 +192,8 @@ public final class TreePicker {
                         return;
                     }
 
-                    if (!unsafeHere && var10.getY() - var1.getY() > 5.0 && ForagerWalk.perchFor(var0, var1, var10)) {
+                    // a log well above (lots of jumping to get at it): etherwarp up once instead
+                    if (!unsafeHere && var10.getY() - var1.getY() > 3.5 && ForagerWalk.perchFor(var0, var1, var10)) {
                         return;
                     }
 
@@ -249,7 +254,7 @@ public final class TreePicker {
                 if (!var10.contains(var8) && TreeScanner.isLog(var8)) {
                     Set var9 = TreeScanner.connected(var8.immutable());
                     var10.addAll(var9);
-                    if (var9.size() < Forager.cfg().minLogs) {
+                    if (var9.size() < TreeKinds.minLogs() && !TreeKinds.pad(var9)) {
                         Forager.tree.addAll(var9);
                     }
                 }

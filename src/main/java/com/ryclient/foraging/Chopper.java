@@ -76,6 +76,14 @@ public final class Chopper {
 
             var2.feet.addAll(Forager.foot);
             var2.at = var0;
+            var2.mem = Forager.mem;
+            var2.left = 0;
+            for (BlockPos b : var2.feet) {
+                if (TreeScanner.isLog(b)) {
+                    var2.left = TreeScanner.connected(b).size();
+                    break;
+                }
+            }
         }
     }
 
@@ -127,7 +135,13 @@ public final class Chopper {
     }
 
     static void broke(LocalPlayer var0) {
+        if (!Forager.treeBegun && !Forager.logsHere) {
+            TreeMemory.begun(Forager.mem, Forager.treeSize, TreeScanner.guess(Forager.tree));
+        }
         Forager.treeBegun = true;
+        if (Forager.shot != null) {
+            Forager.lastBroke = Forager.shot.pos();
+        }
         int var1 = Forager.present;
         TreeScanner.remaining(var0);
         Forager.logsCut = Forager.logsCut + Math.max(1, var1 - Forager.present);
@@ -149,7 +163,7 @@ public final class Chopper {
         Walker.level(Float.NaN);
         if (var1.onGround() && ForagerWalk.unsafeFloor(var1.position())) {
             // standing on the tree over a long drop: get off it before chopping (the tree coming down voided us)
-            attack(var0, false);
+            release(var0, true);
             Forager.status = "Standing on the tree, moving to safe ground";
             TreePicker.pick(var0, var1, var2);
             return;
@@ -235,11 +249,14 @@ public final class Chopper {
                     Forager.shot = new Forager.Shot(Forager.shot.pos(), var13);
                 }
 
-                lean(var1, var6);
-                look(var6, Forager.shot.aim());
+                if (!aimEarly(var0, var1)) {
+                    look(var6, Forager.shot.aim());
+                }
                 // starting a tree: the first log is only broken standing on the ground at about its level
+                // (grounded, with the log within 4 blocks up or down of the player's head)
+                double baseDy = Forager.shot.pos().getY() + 0.5 - var6.y;
                 boolean baseOk = !TreeScanner.startingTree(Forager.shot.pos())
-                    || var1.onGround() && Math.abs(var1.getY() - Forager.shot.pos().getY()) <= 1.5;
+                    || var1.onGround() && Math.abs(baseDy) <= 4.0;
                 attack(var0, baseOk && onLog(var0));
             } else {
                 boolean var7 = var1.onGround();
@@ -309,6 +326,50 @@ public final class Chopper {
                 }
             }
         }
+    }
+
+    /** The log it starts turning to just before the current one breaks, for which log, and for how many ticks. */
+    private static Vec3 early;
+    private static BlockPos earlyFor;
+    private static int earlyTicks;
+
+    /**
+     * The last tick or two before a log usually breaks: start turning to the next one. A turn starts slowly, so the
+     * crosshair is still on this log when it goes. True while it does (the camera is taken care of then).
+     */
+    private static boolean aimEarly(Minecraft mc, LocalPlayer p) {
+        BlockPos at = Forager.shot.pos();
+        if (Forager.hitTicks <= 1) {
+            earlyFor = null;
+        }
+        int lead = Forager.breakTicks < 6.0 ? 1 : 2;
+        if (Forager.breakTicks < 3.0 || Forager.hitTicks < Math.round(Forager.breakTicks) - lead || !on(mc, at)) {
+            return false;
+        }
+        if (!at.equals(earlyFor)) {
+            earlyFor = at;
+            earlyTicks = 0;
+            Forager.Plan plan = TreePicker.plan(p, at);
+            List<BlockPos> logs = plan.logs();
+            // choose as if this log were gone already (the next one is rather on another branch)
+            BlockPos was = Forager.lastBroke;
+            Forager.lastBroke = at;
+            Forager.Shot next = logs.isEmpty() ? null : ForagerWalk.fromHere(p, p.position(), logs, logs.get(0).getY(), 0.0, plan.nearest());
+            Forager.lastBroke = was;
+            early = next == null ? null : next.aim();
+        }
+        if (early == null) {
+            return false;
+        }
+        if (++earlyTicks > 2) {
+            // it takes a bit longer than usual: stay where it looks now, still on the log
+            if (earlyTicks == 3) {
+                Forager.shot = new Forager.Shot(at, mc.hitResult.getLocation());
+            }
+            return false;
+        }
+        look(p.getEyePosition(), early);
+        return true;
     }
 
     static void lean(LocalPlayer var0, Vec3 var1) {
@@ -382,7 +443,7 @@ public final class Chopper {
         Forager.rests++;
         Forager.resting = 20;
         Forager.hitTicks = 0;
-        attack(var0, false);
+        release(var0, true);
         Forager.status = "Log won't break, clicking again";
     }
 
@@ -484,7 +545,7 @@ public final class Chopper {
 
     static void look(Vec3 var0, Vec3 var1) {
         float[] var2 = Rotator.anglesTo(var0, var1);
-        Rotator.lookAt(var2[0], var2[1]);
+        Rotator.lookAt(var2[0], var2[1], 1.15F);
     }
 
     static boolean onLog(Minecraft var0) {
@@ -495,7 +556,30 @@ public final class Chopper {
         return var0.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK && var2.getBlockPos().equals(var1);
     }
 
+    /** Hard release (getting off the tree, warping, stopping): lets go even mid-tree. */
+    static void release(Minecraft var0, boolean hard) {
+        Forager.attackHeld = false;
+        var0.options.keyAttack.setDown(false);
+    }
+
+    /** Mid-tree (its first log is down) and chopping or moving between its logs: left click stays held throughout. */
+    static boolean holdTree() {
+        return Forager.treeBegun && Forager.resting == 0
+            && (Forager.phase == Forager.Phase.CHOP || Forager.phase == Forager.Phase.WALK || Forager.phase == Forager.Phase.PICK);
+    }
+
     static void attack(Minecraft var0, boolean var1) {
+        if (!var1 && Forager.attackHeld && holdTree()) {
+            var1 = true; // keep holding for the whole tree
+        }
+        if (var1 && Forager.freshClick > 0) {
+            // a new tree: let go of left click for a couple of ticks first, then press it fresh (a held click from the
+            // last tree sometimes left it swinging at nothing)
+            Forager.freshClick--;
+            var0.options.keyAttack.setDown(false);
+            Forager.attackHeld = false;
+            return;
+        }
         if (var1 || Forager.attackHeld) {
             var0.options.keyAttack.setDown(var1);
             Forager.attackHeld = var1;
@@ -503,8 +587,7 @@ public final class Chopper {
     }
 
     static void letGo(Minecraft var0) {
-        attack(var0, false);
-        var0.options.keyAttack.setDown(false);
+        release(var0, true);
         Nuker.stop(var0);
         ForagerJumps.jump(var0, false);
         ForagerWalk.move(var0, null, null);

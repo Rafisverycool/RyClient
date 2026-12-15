@@ -140,7 +140,7 @@ public final class TreeWhitelist {
                         "Tree selected ("
                             + var3.size()
                             + " logs, "
-                            + Forager.SIZES[TreeScanner.size(var3.size())].toLowerCase(Locale.ROOT)
+                            + Forager.SIZES[TreeScanner.sizeOf(var3)].toLowerCase(Locale.ROOT)
                             + "), "
                             + var15
                             + " in total. "
@@ -161,7 +161,7 @@ public final class TreeWhitelist {
     static Set<BlockPos> treeAt(BlockPos var0) {
         if (TreeScanner.isLog(var0)) {
             Set<BlockPos> var1 = TreeScanner.connected(var0);
-            if (var1.size() >= Forager.cfg().minLogs) {
+            if (var1.size() >= TreeKinds.minLogs()) {
                 return var1;
             }
         }
@@ -181,7 +181,7 @@ public final class TreeWhitelist {
         for (BlockPos var5 : var7) {
             if (!var8.contains(var5)) {
                 Set var6 = TreeScanner.connected(var5);
-                if (var6.size() >= Forager.cfg().minLogs) {
+                if (var6.size() >= TreeKinds.minLogs()) {
                     return var6;
                 }
 
@@ -196,7 +196,7 @@ public final class TreeWhitelist {
     }
 
     static void learn(ModConfig.TreeMark var0, Set<BlockPos> var1) {
-        if (var1.size() >= Math.max(10, Forager.cfg().minLogs)) {
+        if (var1.size() >= Math.max(10, TreeKinds.minLogs())) {
             Set<BlockPos> var2 = TreeScanner.bottomOf(var0, var1);
             Set<BlockPos> var3 = TreeScanner.feet(var0);
             if (!var3.containsAll(var2)) {
@@ -248,27 +248,7 @@ public final class TreeWhitelist {
     }
 
     static Set<Block> wanted() {
-        ArrayList var0 = new ArrayList();
-        int var1 = Forager.cfg().trees;
-        if (var1 == 0 || var1 == 1) {
-            var0.addAll(Forager.FIG);
-        }
-
-        if (var1 == 0 || var1 == 2) {
-            var0.addAll(Forager.MANGROVE);
-        }
-
-        if (var1 == 3) {
-            var0.addAll(Forager.cfg().blocks);
-        }
-
-        if (var1 == 4) {
-            for (String var3 : Forager.cfg().kinds) {
-                var0.addAll(Forager.KINDS.getOrDefault(var3, List.of()));
-            }
-        }
-
-        return new HashSet<>(MinerTargets.blocks(var0));
+        return new HashSet<>(MinerTargets.blocks(TreeKinds.blocks()));
     }
 
     static void forget() {

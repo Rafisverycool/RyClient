@@ -143,51 +143,74 @@ public final class TreeScanner {
                     Forager.set(Forager.Phase.PICK);
                 }
             }
-        } else if (Forager.phase == Forager.Phase.PICK || Forager.phase == Forager.Phase.WALK || Forager.phase == Forager.Phase.LOOK) {
-            Iterator var4 = Forager.owed.iterator();
+        } else if (Forager.phase == Forager.Phase.LOOK && goBackDue(var1.blockPosition(), var2)) {
+            // (only with no tree picked: this used to pull it off the tree it was already warping to)
+            Forager.tree.clear();
+            Chopper.letGo(var0);
+            Walker.stop();
+            Forager.onWay = null;
+            Forager.spot = null;
+            Forager.throwNext = null;
+            Forager.set(Forager.Phase.PICK);
+            Forager.status = "Going back for the logs at the bottom";
+        }
+    }
 
-            while (var4.hasNext()) {
-                Forager.Owed var5 = (Forager.Owed)var4.next();
-                ArrayList var6 = new ArrayList();
-
-                for (BlockPos var8 : var5.feet) {
-                    if (isLog(var8)) {
-                        var6.add(var8);
-                    }
+    /**
+     * A tree near here whose bottom logs were left standing and are worth going back for: sets {@link Forager#goBack}.
+     * Not one that came down (the game grows those back whole, and they can't be hit until then) and not one that has
+     * more logs now than when it was left: that's growing back too.
+     */
+    private static boolean goBackDue(BlockPos from, long now) {
+        Iterator<Forager.Owed> it = Forager.owed.iterator();
+        while (it.hasNext()) {
+            Forager.Owed o = it.next();
+            ArrayList<BlockPos> standing = new ArrayList<>();
+            for (BlockPos b : o.feet) {
+                if (isLog(b)) {
+                    standing.add(b);
                 }
-
-                if (var6.isEmpty()
-                    ? var2 - var5.at <= 20000L
-                    : var5.returns < 3 && connected((BlockPos)var6.get(0)).size() <= Math.max(Forager.cfg().minLogs, var5.size / 2)) {
-                    if (!var6.isEmpty() && var2 - var5.at >= 3000L && ((BlockPos)var6.get(0)).closerThan(var1.blockPosition(), 48.0)) {
-                        var5.returns++;
-                        var5.at = var2;
-                        Forager.skip.keySet().removeAll(var6);
-                        Forager.started.addAll(var6);
-                        Forager.goBack = (BlockPos)var6.get(0);
-                        Forager.tree.clear();
-                        Chopper.letGo(var0);
-                        Walker.stop();
-                        Forager.onWay = null;
-                        Forager.spot = null;
-                        Forager.throwNext = null;
-                        Forager.set(Forager.Phase.PICK);
-                        Forager.status = "Going back for " + var6.size() + " logs at the bottom";
-                        return;
-                    }
-                } else {
-                    var4.remove();
+            }
+            if (o.mem != null && o.mem.regrown) {
+                it.remove();
+            } else if (standing.isEmpty()) {
+                if (now - o.at > 20000L) {
+                    it.remove();
+                }
+            } else {
+                int n = connected(standing.get(0)).size();
+                if (o.returns >= 3 || n > Math.max(TreeKinds.minLogs(), o.size / 2) || n > o.left + 2) {
+                    it.remove();
+                } else if (now - o.at >= 3000L && standing.get(0).closerThan(from, 48.0)) {
+                    o.returns++;
+                    o.at = now;
+                    Forager.skip.keySet().removeAll(standing);
+                    Forager.started.addAll(standing);
+                    Forager.goBack = standing.get(0);
+                    com.ryclient.core.Log.log("forager", "going back for %d logs at the bottom of the tree at %s", standing.size(), com.ryclient.core.Log.p(Forager.goBack));
+                    return true;
                 }
             }
         }
+        return false;
     }
 
     static boolean isFoot(BlockPos var0, int var1) {
         return var0.getY() <= var1 + 3;
     }
 
+    /** How many logs of the current tree are still there. */
+    static int standing() {
+        int n = 0;
+        for (BlockPos b : Forager.tree) {
+            n += isLog(b) ? 1 : 0;
+        }
+        return n;
+    }
+
     static void treeDown(Minecraft var0, long var1) {
         Forager.treesDone++;
+        TreeMemory.down(Forager.mem, standing(), var1);
         Forager.leave(var0, var1);
     }
 
@@ -214,9 +237,94 @@ public final class TreeScanner {
         return var1.logs();
     }
 
+    private static final java.util.Random RNG = new java.util.Random();
+
+    /** A tree it could take next. */
+    private record Found(BlockPos seed, Set<BlockPos> logs, boolean started, int lowest, TreeMemory.Tree mem) {
+    }
+
+    /** Trees in range left alone by the last search because they're still growing back. */
+    static int growing;
+
+    /**
+     * Finds the next tree: one of the 3 nearest that are whole, at random, so it doesn't follow the same path every
+     * time (the ones that are easy to walk to come up more often). The tree it's already on, one it has cut into or
+     * one it goes back to for its bottom logs comes first.
+     */
     static boolean findTree(BlockPos var0, int var1, int var2, int var3) {
+        HashSet<BlockPos> prev = new HashSet<>(Forager.tree);
+        if (Forager.goBack == null) {
+            goBackDue(var0, System.currentTimeMillis());
+        }
+        BlockPos back = Forager.goBack;
+        ArrayList<Found> l;
+        known = new HashMap<>();
+        try {
+            l = lookForTrees(var0, var1, var2, var3);
+        } finally {
+            known = null;
+        }
+        if (l.isEmpty()) {
+            if (Forager.cfg().leaveRegrowing) {
+                growing = Math.max(growing, TreeMemory.growingNear(var0, var1)); // the ones with no logs at all yet too
+            }
+            return false;
+        }
+        Found take = null;
+        for (Found f : l) {
+            if (take == null && prev.contains(f.seed())) {
+                take = f; // keep the tree we're on
+            }
+        }
+        take(take != null ? take : choose(l), back);
+        return true;
+    }
+
+    /** One of these at random: the fuller it is and the shorter the walk there, the more likely. */
+    private static Found choose(ArrayList<Found> l) {
+        if (l.size() == 1) {
+            return l.get(0);
+        }
+        LocalPlayer p = Minecraft.getInstance().player;
+        double[] w = new double[l.size()];
+        double sum = 0.0;
+        for (int i = 0; i < w.length; i++) {
+            Found f = l.get(i);
+            double full = Math.min(1.0, (double)f.logs().size() / Math.max(1, f.mem().full));
+            w[i] = full * full * (p == null ? 1.0 : easy(p, f));
+            sum += w[i];
+        }
+        double r = RNG.nextDouble() * sum;
+        for (int i = 0; i < w.length; i++) {
+            r -= w[i];
+            if (r < 0.0) {
+                return l.get(i);
+            }
+        }
+        return l.get(l.size() - 1);
+    }
+
+    /** How easy a tree is to get to, up to 1. Near ones by the real walk there, far ones (it warps) by distance. */
+    private static double easy(LocalPlayer p, Found f) {
+        BlockPos b = TreeSplit.base(f.logs(), TreeScanner::grounded);
+        double d = Math.hypot(b.getX() + 0.5 - p.getX(), b.getZ() + 0.5 - p.getZ());
+        double up = Math.abs(b.getY() - p.getY());
+        if (d > 15.0) {
+            return 1.0 / (1.0 + d / 15.0 + up / 10.0);
+        }
+        List<BlockPos> path = com.ryclient.pathfinding.PathSearch.find(Forager.level, p.position(), Vec3.atBottomCenterOf(b), 3.0);
+        boolean gets = path != null && !Walker.partial;
+        Walker.partial = false;
+        return gets ? 1.0 / (1.0 + path.size() / 15.0) : 0.1;
+    }
+
+    private static ArrayList<Found> lookForTrees(BlockPos var0, int var1, int var2, int var3) {
+        ArrayList<Found> found = new ArrayList<>();
+        growing = 0;
+        long now = System.currentTimeMillis();
         Forager.tree.clear();
         Forager.perchTried.clear();
+        Forager.perched = false;
         TreeWhitelist.forget();
         Forager.trunk.clear();
         Forager.revisit = false;
@@ -233,7 +341,7 @@ public final class TreeScanner {
                 if (var6 * var6 + var7 * var7 <= var1 * var1) {
                     for (int var8 = -var2; var8 <= var3; var8++) {
                         var5.set(var0.getX() + var6, var0.getY() + var8, var0.getZ() + var7);
-                        if (isLog(var5) && !Forager.skip.containsKey(var5)) {
+                        if (isLog(var5) && !Forager.skip.containsKey(var5) && !Forager.nearRegrowing(var5)) {
                             var4.add(var5.immutable());
                         }
                     }
@@ -249,7 +357,7 @@ public final class TreeScanner {
                     continue;
                 }
                 for (BlockPos foot : feet(mark)) {
-                    if (isLog(foot) && !Forager.skip.containsKey(foot)) {
+                    if (isLog(foot) && !Forager.skip.containsKey(foot) && !Forager.nearRegrowing(foot)) {
                         var4.add(foot);
                     }
                 }
@@ -257,7 +365,7 @@ public final class TreeScanner {
                     for (int dz = -3; dz <= 3; dz++) {
                         for (int dy = -2; dy <= 6; dy++) {
                             var5.set(mark.x + dx, mark.y + dy, mark.z + dz);
-                            if (isLog(var5) && !Forager.skip.containsKey(var5)) {
+                            if (isLog(var5) && !Forager.skip.containsKey(var5) && !Forager.nearRegrowing(var5)) {
                                 var4.add(var5.immutable());
                             }
                         }
@@ -281,19 +389,36 @@ public final class TreeScanner {
         }
 
         HashSet var24 = new HashSet();
+        HashMap<TreeMemory.Tree, Integer> seen = new HashMap<>();
 
         for (BlockPos var10 : var4) {
             if (!var24.contains(var10)) {
                 Set<BlockPos> var11 = connected(var10);
                 var24.addAll(var11);
                 boolean var12 = !Collections.disjoint(Forager.started, var11);
+                boolean isBack = var21 != null && var11.contains(var21);
+                // (ordinary trees stand close together: only the very same spot is the same tree)
+                TreeMemory.Tree mem = TreeMemory.at(TreeSplit.base(var11, TreeScanner::grounded), TreeKinds.plain(var11) ? 1.5 : 5.0);
+                // (a few loose logs, or a smaller piece of a tree already looked at, say nothing about that tree)
+                boolean counted = var11.size() >= TreeKinds.minLogs() && var11.size() > seen.getOrDefault(mem, 0);
+                boolean whole = !mem.regrown && var11.size() < TreeKinds.minLogs();
+                if (counted) {
+                    seen.put(mem, var11.size());
+                    whole = TreeMemory.see(mem, var11.size(), guess(var11), now);
+                }
+                whole |= !Forager.cfg().leaveRegrowing;
+                if (var12 && mem.regrown && Forager.cfg().leaveRegrowing) {
+                    // one it had cut into, but it has come down since: these are new logs
+                    Forager.started.removeAll(var11);
+                    var12 = false;
+                }
                 boolean var13 = !Collections.disjoint(var22, var11);
                 boolean var14 = var12 || var13;
-                if (counts(var11.size(), Forager.cfg().minLogs, var14)) {
-                    if (!Collections.disjoint(Forager.guarded, var11) || honey(var11)) {
+                if (counts(var11.size(), TreeKinds.minLogs(), var14)) {
+                    if (!Collections.disjoint(Forager.guarded, var11) || honey(var11) || TreeKinds.pad(var11)) {
                         Forager.guarded.addAll(var11);
                         Forager.started.removeAll(var11);
-                    } else if ((var12 || sizeOk(var11)) && (var14 && Forager.cfg().treeMode == 1 || TreeWhitelist.allowed(Forager.cfg().treeMode, Forager.cfg().treeMarks, var11))) {
+                    } else if ((var12 || TreeKinds.plain(var11) || sizeOk0(sizeOf(var11, mem))) && (var12 || isBack || TreeKinds.real(var11)) && (var14 && Forager.cfg().treeMode == 1 || TreeWhitelist.allowed(Forager.cfg().treeMode, Forager.cfg().treeMarks, var11))) {
                         int var15 = Integer.MAX_VALUE;
 
                         for (BlockPos var17 : var11) {
@@ -306,51 +431,74 @@ public final class TreeScanner {
                             var27 = var27 || !Forager.skip.containsKey(var18) && (Forager.cfg().maxHeight == 0 || var18.getY() - var15 <= Forager.cfg().maxHeight);
                         }
 
-                        if (var27) {
-                            Forager.tree.addAll(var11);
-                            Forager.treeBegun = var12; // a tree you've already cut into isn't a fresh start
-                            com.ryclient.core.Log.log("forager", "tree at %s: %d logs, %d tall, %s", com.ryclient.core.Log.p(var10), var11.size(), height(var11), Forager.SIZES[sizeOf(var11)]);
-                            Forager.logsHere = var12 || var11.size() < Forager.cfg().minLogs;
-                            if (Forager.logsHere) {
-                                Forager.started.addAll(var11);
+                        if (var27 && !whole && !var12 && !isBack) {
+                            growing++;
+                        } else if (var27) {
+                            Found f = new Found(var10, var11, var12, var15, mem);
+                            if (var12 || isBack) {
+                                // already cut into, or the one we came back for: that one, no choosing
+                                found.clear();
+                                found.add(f);
+                                return found;
                             }
-
-                            Forager.revisit = var21 != null && var11.contains(var21);
-                            Forager.treeSize = var11.size();
-                            Forager.bottom = var15;
-                            findFoot(var11);
-                            HashSet<BlockPos> var26 = new HashSet<>(Forager.tree);
-
-                            for (BlockPos var31 : var26) {
-                                int var19 = 1;
-
-                                for (BlockPos var20 = var31.below(); var19 < 5 && var26.contains(var20); var20 = var20.below()) {
-                                    var19++;
-                                }
-
-                                for (BlockPos var33 = var31.above(); var19 < 5 && var26.contains(var33); var33 = var33.above()) {
-                                    var19++;
-                                }
-
-                                if (var19 >= 5) {
-                                    Forager.trunk.add(var31);
-                                }
+                            found.add(f);
+                            if (found.size() >= 3) {
+                                return found;
                             }
-
-                            for (BlockPos var32 : var26) {
-                                if (var32.getY() <= Forager.bottom + 3) {
-                                    Forager.trunk.add(var32);
-                                }
-                            }
-
-                            return true;
                         }
                     }
                 }
             }
         }
 
-        return false;
+        return found;
+    }
+
+    /** Takes this tree as the one to chop. */
+    private static void take(Found f, BlockPos back) {
+        Set<BlockPos> var11 = f.logs();
+        boolean var12 = f.started();
+        Forager.mem = f.mem();
+        Forager.arrived = false;
+        if (f.mem().regrown) {
+            Forager.skip.keySet().removeAll(var11); // whole again: the logs left over from last time are fine now
+        }
+        Forager.tree.addAll(var11);
+        Forager.treeBegun = var12; // a tree you've already cut into isn't a fresh start
+        Forager.freshClick = 2; // re-press left click fresh for this tree
+        com.ryclient.core.Log.log("forager", "tree at %s: %d logs, %d tall, %s", com.ryclient.core.Log.p(f.seed()), var11.size(), height(var11), Forager.SIZES[sizeOf(var11, f.mem())]);
+        Forager.logsHere = var12 || var11.size() < TreeKinds.minLogs();
+        if (Forager.logsHere) {
+            Forager.started.addAll(var11);
+        }
+
+        Forager.revisit = back != null && var11.contains(back);
+        Forager.treeSize = var11.size();
+        Forager.bottom = f.lowest();
+        findFoot(var11);
+        HashSet<BlockPos> var26 = new HashSet<>(Forager.tree);
+
+        for (BlockPos var31 : var26) {
+            int var19 = 1;
+
+            for (BlockPos var20 = var31.below(); var19 < 5 && var26.contains(var20); var20 = var20.below()) {
+                var19++;
+            }
+
+            for (BlockPos var33 = var31.above(); var19 < 5 && var26.contains(var33); var33 = var33.above()) {
+                var19++;
+            }
+
+            if (var19 >= 5) {
+                Forager.trunk.add(var31);
+            }
+        }
+
+        for (BlockPos var32 : var26) {
+            if (var32.getY() <= Forager.bottom + 3) {
+                Forager.trunk.add(var32);
+            }
+        }
     }
 
     static void findFoot(Set<BlockPos> var0) {
@@ -444,14 +592,46 @@ public final class TreeScanner {
         return lo == Integer.MAX_VALUE || hi < lo ? 0 : hi - lo + 1;
     }
 
-    /** Small / medium / large by height: up to 12 blocks, 18 and up, or in between (about 10 / 15 / 20). */
+    /** Small up to 150 logs, medium up to 225, else large (fig trees have about 100, 195 and 250 or more). */
+    static int sizeOf(int logs) {
+        return logs <= 150 ? 0 : logs <= 225 ? 1 : 2;
+    }
+
     static int sizeOf(Set<BlockPos> logs) {
-        int h = height(logs);
-        return h <= 12 ? 0 : h >= 18 ? 2 : 1; // about 10 / 15 / 20 tall
+        return sizeOf(logs, logs.isEmpty() ? null : TreeMemory.known(TreeSplit.base(logs, TreeScanner::grounded)));
+    }
+
+    /** By the logs it has when it's whole, so a tree that's partly cut keeps its size. */
+    static int sizeOf(Set<BlockPos> logs, TreeMemory.Tree mem) {
+        return sizeOf(Math.max(logs.size(), mem != null && mem.sure ? mem.full : 0));
+    }
+
+    /** About how many logs a tree like this has when it's whole, 0 if there's nothing to go by (not a fig tree). */
+    static int guess(Set<BlockPos> logs) {
+        for (BlockPos b : logs) {
+            Block k = Forager.level.getBlockState(b).getBlock();
+            if (Forager.logs.contains(k) && k != Blocks.STRIPPED_SPRUCE_WOOD && k != Blocks.STRIPPED_SPRUCE_LOG) {
+                return 0;
+            }
+        }
+        return TreeMemory.guess(height(logs));
+    }
+
+    /** Just got to the tree: is it still whole? Someone may have cut it meanwhile, or it looked whole from afar. */
+    static boolean stillWhole(BlockPos log, long now) {
+        if (Forager.mem == null || !Forager.cfg().leaveRegrowing || !isLog(log)) {
+            return true;
+        }
+        Set<BlockPos> logs = connected(log);
+        boolean ok = TreeMemory.see(Forager.mem, logs.size(), guess(logs), now);
+        if (!ok) {
+            com.ryclient.core.Log.log("forager", "tree at %s isn't whole up close (%d of %d logs): going to another one", com.ryclient.core.Log.p(log), logs.size(), Math.max(Forager.mem.full, guess(logs)));
+        }
+        return ok;
     }
 
     static boolean sizeOk(Set<BlockPos> logs) {
-        return sizeOk0(sizeOf(logs));
+        return TreeKinds.plain(logs) || sizeOk0(sizeOf(logs));
     }
 
     static boolean sizeOk0(int var0) {
@@ -538,24 +718,45 @@ public final class TreeScanner {
         return var2 || var0 >= var1;
     }
 
+    /** While looking for trees: the tree each log was already found to be part of. */
+    private static Map<BlockPos, Set<BlockPos>> known;
+
+    /** Stands on solid ground (not on another log or leaves). */
+    static boolean grounded(BlockPos b) {
+        BlockPos u = b.below();
+        net.minecraft.world.level.block.state.BlockState st = Forager.level.getBlockState(u);
+        return !Forager.logs.contains(st.getBlock()) && !(st.getBlock() instanceof LeavesBlock) && !st.getCollisionShape(Forager.level, u).isEmpty();
+    }
+
+    /** All logs of the tree this one is part of. Trees whose branches touch are told apart by their trunks. */
     static Set<BlockPos> connected(BlockPos var0) {
-        HashSet var1 = new HashSet();
-        ArrayDeque var2 = new ArrayDeque();
-        var1.add(var0);
+        if (known != null && known.get(var0) != null) {
+            return known.get(var0);
+        }
+        Set<BlockPos> clump = new HashSet<>();
+        ArrayDeque<BlockPos> var2 = new ArrayDeque<>();
+        clump.add(var0);
         var2.add(var0);
 
-        while (!var2.isEmpty() && var1.size() < 1500) {
-            BlockPos var3 = (BlockPos)var2.poll();
+        // far enough to have the trunks of the trees around it in too
+        while (!var2.isEmpty() && clump.size() < 4000) {
+            BlockPos var3 = var2.poll();
 
             for (BlockPos var5 : BlockPos.betweenClosed(var3.offset(-1, -1, -1), var3.offset(1, 1, 1))) {
-                if (Math.abs(var5.getX() - var0.getX()) <= 12 && Math.abs(var5.getZ() - var0.getZ()) <= 12 && !var1.contains(var5) && isLog(var5)) {
+                if (Math.abs(var5.getX() - var0.getX()) <= 28 && Math.abs(var5.getZ() - var0.getZ()) <= 28 && !clump.contains(var5) && isLog(var5)) {
                     BlockPos var6 = var5.immutable();
-                    var1.add(var6);
+                    clump.add(var6);
                     var2.add(var6);
                 }
             }
         }
 
-        return var1;
+        Set<BlockPos> out = TreeSplit.treeOf(var0, clump, TreeScanner::grounded);
+        if (known != null) {
+            for (BlockPos b : out) {
+                known.putIfAbsent(b, out);
+            }
+        }
+        return out;
     }
 }
