@@ -8,3 +8,4 @@ _backup_src_before_refactor/
 run/
 .idea/
 *.iml
+logs/

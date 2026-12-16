@@ -106,7 +106,9 @@ public final class Hunter {
     static int rewarpStep;
     static boolean attackHeld;
     static boolean holdsCrouch;
-    static final Pattern MANA = Pattern.compile("([\\d,]+)/([\\d,]+)✎");
+    /** "1,234/2,000✎ Mana", "✎ 1234/2000", "Mana: 1234/2000" (servers write it differently). */
+    static final Pattern MANA = Pattern.compile("([\\d,]+)\\s*/\\s*([\\d,]+)[^\\d/]{0,4}?(?:✎|Mana)|(?:✎|Mana:?)[^\\d/]{0,4}?([\\d,]+)\\s*/\\s*([\\d,]+)", Pattern.CASE_INSENSITIVE);
+    private static boolean manaMissLogged;
     static final Pattern TIMES = Pattern.compile("\\bx(\\d+)\\b", 2);
     static Entity worm;
     static Vec3 clickAt;
@@ -315,7 +317,12 @@ public final class Hunter {
         if (var1 != null) {
             Matcher var2 = MANA.matcher(var1);
             if (var2.find()) {
-                mana = Integer.parseInt(var2.group(1).replace(",", ""));
+                String n = var2.group(1) != null ? var2.group(1) : var2.group(3);
+                mana = Integer.parseInt(n.replace(",", ""));
+            } else if (!manaMissLogged && (var1.contains("✎") || var1.toLowerCase(java.util.Locale.ROOT).contains("mana"))) {
+                // say once what the action bar looked like, so the pattern can be fixed if it still doesn't match
+                manaMissLogged = true;
+                com.ryclient.core.Log.log("mana", "couldn't read mana from the action bar: '%s'", var1);
             }
 
             if (var1.contains("NOT ENOUGH MANA")) {

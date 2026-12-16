@@ -297,10 +297,11 @@ public final class Rotator {
     public static float aimBoost = 1.0F;
 
     public static int multiplier(ModConfig.Rotation var0) {
+        // warps and AOTV hops turn 1.5x faster than the slider says: slow aiming made every warp drag
         if (aim == Aim.ETHER) {
-            return var0.etherSpeed;
+            return Math.round(var0.etherSpeed * 1.5F);
         } else if (aim == Aim.AOTV) {
-            return Math.round(var0.aotvSpeed * (com.ryclient.pathfinding.aotv.AirGo.running() ? aimBoost : 1.0F));
+            return Math.round(var0.aotvSpeed * 1.5F * (com.ryclient.pathfinding.aotv.AirGo.running() ? aimBoost : 1.0F));
         } else if (Hunter.running()) {
             return ModConfig.get().hunt.turnSpeed;
         } else if (Catcher.running()) {

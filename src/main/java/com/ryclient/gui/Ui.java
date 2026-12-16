@@ -13,9 +13,16 @@ public final class Ui {
     public static final int MUTED = 0xFF8A94A8;
     /** Divider lines are gone: kept as a transparent colour for pages that still draw one. */
     public static final int LINE = 0;
-    public static final int CHIP = 0xFF252B3C;
-    public static final int CHIP_HOVER = 0xFF2E3650;
-    public static final int TRACK = 0xFF363E53;
+    public static int CHIP = 0xFF252B3C;
+    public static int CHIP_HOVER = 0xFF2E3650;
+    public static int TRACK = 0xFF363E53;
+    /** Re-reads the theme into the shared colours above. */
+    public static void palette() {
+        CHIP = Theme.chip();
+        CHIP_HOVER = Theme.chipHover();
+        TRACK = Theme.track();
+    }
+
     private final List<Ui.Hit> hits = new ArrayList<>();
     private final Map<String, Float> anim = new HashMap<>();
     private long lastFrame = System.nanoTime();
@@ -60,6 +67,11 @@ public final class Ui {
         return false;
     }
 
+    /** Jumps an eased value straight to {@code v} (no glide), e.g. a scroll reset when the page changes. */
+    public void snap(String key, float v) {
+        this.anim.put(key, v);
+    }
+
     public float ease(String var1, float var2) {
         float var3 = this.anim.getOrDefault(var1, var2);
         var3 += (var2 - var3) * Math.min(1.0F, this.dt * 14.0F);
@@ -69,6 +81,35 @@ public final class Ui {
 
         this.anim.put(var1, var3);
         return var3;
+    }
+
+    private final Map<String, Float> tweens = new HashMap<>();
+
+    /**
+     * A timed 0..1 animation that runs toward {@code on} over {@code ms} milliseconds, eased in and out (cubic). It
+     * starts settled at its first target, so nothing animates the first time a screen opens.
+     */
+    public float tween(String key, boolean on, int ms) {
+        float p = this.tweens.getOrDefault(key, on ? 1.0F : 0.0F);
+        float step = this.dt * 1000.0F / Math.max(1, ms);
+        p = on ? Math.min(1.0F, p + step) : Math.max(0.0F, p - step);
+        this.tweens.put(key, p);
+        return p < 0.5F ? 4.0F * p * p * p : 1.0F - (float) Math.pow(-2.0F * p + 2.0F, 3.0) / 2.0F;
+    }
+
+    /**
+     * A chevron that turns as {@code t} goes 0 to 1: from pointing right to pointing down ({@code fold}), or from
+     * pointing down to pointing up (a dropdown).
+     */
+    public static void chevron(GuiGraphicsExtractor g, int x, int y, int size, int color, float t, boolean fold) {
+        float deg = fold ? -90.0F * (1.0F - t) : 180.0F * t;
+        org.joml.Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x + size / 2.0F, y + size / 2.0F);
+        pose.rotate((float) Math.toRadians(deg));
+        pose.translate(-size / 2.0F, -size / 2.0F);
+        com.ryclient.gui.render.Icons.draw(g, "chevronDown", 0, 0, size, color);
+        pose.popMatrix();
     }
 
     public static boolean in(int var0, int var1, int var2, int var3, int var4, int var5) {

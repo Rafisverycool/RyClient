@@ -95,10 +95,15 @@ public final class Tabs {
 
     /** Clicks on the bar above a settings page: the menu button and the close button. */
     public static boolean click(double x, double y, Tabs.Tab tab, AltarMacro macro) {
+        if (BrowserScreen.searchClick(x, y)) {
+            return true;
+        }
         if (y >= BAR_H) {
             return false;
         }
-        int width = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        // the open menu's own width: it differs from the window's when the menu size is not 100%
+        net.minecraft.client.gui.screens.Screen open = Minecraft.getInstance().gui.screen();
+        int width = open != null ? open.width : Minecraft.getInstance().getWindow().getGuiScaledWidth();
         if (x >= BrowserScreen.MENU_X && x < BrowserScreen.MENU_X + BrowserScreen.MENU_W) {
             menu();
         } else if (x >= width - 30) {

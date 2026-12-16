@@ -58,19 +58,27 @@ public final class LobbySwap {
         }
     }
 
+    /** Why the current swap started ("Out of mana", "Nothing left to mine nearby"). */
+    private static String why = "Out of mana";
+
     public static boolean begin(Minecraft var0) {
+        return begin(var0, "Out of mana");
+    }
+
+    public static boolean begin(Minecraft var0, String reason) {
+        why = reason;
         if (active()) {
             return true;
         } else {
             back = warpHere(var0);
             if (back == null) {
-                AltarMacro.say(var0, ChatFormatting.RED, "Out of mana, but I can't tell which island this is (tab list \"Area:\"), so no lobby swap.");
+                AltarMacro.say(var0, ChatFormatting.RED, why + ", but I can't tell which island this is (tab list \"Area:\"), so no lobby swap.");
                 return false;
             } else {
                 away = back.equals("hub") ? "dhub" : "hub";
                 step = 0;
                 ticks = 0;
-                AltarMacro.say(var0, ChatFormatting.YELLOW, "Out of mana: lobby swap (/warp " + away + ", then /warp " + back + ").");
+                AltarMacro.say(var0, ChatFormatting.YELLOW, why + ": lobby swap (/warp " + away + ", then /warp " + back + ").");
                 return true;
             }
         }
@@ -88,7 +96,7 @@ public final class LobbySwap {
             ticks++;
             switch (step) {
                 case 0:
-                    status = "Out of mana: going to " + away;
+                    status = why + ": going to " + away;
                     if (System.currentTimeMillis() - lastWarpAt < 5000L) {
                         return;
                     }

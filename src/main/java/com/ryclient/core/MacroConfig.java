@@ -48,13 +48,19 @@ public class MacroConfig extends MacroConfigSections {
     public float themeVal2 = 0.95F;
     public boolean gradient = false;
     public String style = "RyClient";
-    public float bgHue = 22.0F;
-    public float bgSat = 0.2F;
+    public float bgHue = 225.0F;
+    public float bgSat = 0.38F;
     public float bgLight = 1.0F;
     public String theme = null;
     public int panelOpacity = 94;
     public int lookVersion = 0;
     public boolean handsOff = true;
+    /** Let go of the mouse when the game window loses focus (tabbing out), also while a macro runs. */
+    public boolean ungrabOnTabOut = true;
+    /** Hold the macros for a moment when the game freezes or you tab in/out. */
+    public boolean pauseOnHiccup = true;
+    /** Always open the Bazaar at the NPC in the hub (without it, that's only done once /bz says there's no Cookie Buff). */
+    public boolean noCookie = false;
     public int roundness = 100;
     public boolean clickSounds = true;
     public String nickname = "";
@@ -325,6 +331,15 @@ public class MacroConfig extends MacroConfigSections {
                             var1.themeVal = 1.0F;
                             var1.gradient = false;
                             var1.lookVersion = 2;
+                            var1.save();
+                        }
+
+                        if (var1.lookVersion < 3) {
+                            // themes now colour every surface: start everyone on the default blue theme
+                            var1.bgHue = 225.0F;
+                            var1.bgSat = 0.38F;
+                            var1.bgLight = 1.0F;
+                            var1.lookVersion = 3;
                             var1.save();
                         }
 

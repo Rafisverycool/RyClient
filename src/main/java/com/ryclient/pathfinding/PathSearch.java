@@ -66,7 +66,7 @@ public final class PathSearch {
 
     /** Cost of a jump up this many blocks, on top of the block it moves you. */
     public static double jumpCost(double rise) {
-        return jumps[0] <= 0.0 ? 2.5 : jumps[(int)Math.clamp(Math.round(rise * 2.0), 0L, jumps.length - 1L)];
+        return 1.8 * (jumps[0] <= 0.0 ? 2.5 : jumps[(int)Math.clamp(Math.round(rise * 2.0), 0L, jumps.length - 1L)]);
     }
 
     /** Turning: a little for a bend, more for a sharp corner, so the straighter way wins when it's close. */
@@ -113,6 +113,50 @@ public final class PathSearch {
         return false;
     }
 
+    // --- spots to stay away from for a moment (V5's "transient avoid") -----------------------------------------
+    /** Where the walker got stuck: center -> until when. Paths through there cost a lot, so the new plan differs. */
+    private static final java.util.Map<BlockPos, Long> AVOID = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Got stuck here: the next plans keep about 2 blocks away from this spot for a while. */
+    public static void avoidAround(BlockPos at, long ms) {
+        long now = System.currentTimeMillis();
+        AVOID.values().removeIf(t -> t < now);
+        if (AVOID.size() < 16) {
+            AVOID.put(at.immutable(), now + ms);
+        }
+    }
+
+    /**
+     * Standing on leaves or tree logs (treetops, branches): a big cost, so paths go round on real ground. Those
+     * blocks vanish when the tree is cut (it fell through a felled tree's branches into the void). Hunting (Lushlilac)
+     * still walks the treetops on purpose.
+     */
+    private static double treetopCost(BlockGetter level, BlockPos feet) {
+        if (com.ryclient.hunting.Hunter.running()) {
+            return 0.0;
+        }
+        BlockPos under = feet.below();
+        net.minecraft.world.level.block.state.BlockState st = level.getBlockState(under);
+        if (st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock || st.is(net.minecraft.tags.BlockTags.LOGS)) {
+            return 25.0;
+        }
+        return 0.0;
+    }
+
+    private static double avoidCost(BlockPos p) {
+        if (AVOID.isEmpty()) {
+            return 0.0;
+        }
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<BlockPos, Long> e : AVOID.entrySet()) {
+            BlockPos c = e.getKey();
+            if (e.getValue() > now && Math.abs(c.getX() - p.getX()) <= 2 && Math.abs(c.getZ() - p.getZ()) <= 2 && Math.abs(c.getY() - p.getY()) <= 2) {
+                return 12.0;
+            }
+        }
+        return 0.0;
+    }
+
     static double extra(BlockGetter var0, Walker.Cell var1) {
         if (Double.isNaN(var1.extra)) {
             var1.extra = wallCost(var0, var1.pos, var1.floor)
@@ -122,6 +166,8 @@ public final class PathSearch {
                 + (!lava(var0, var1.pos) && !lava(var0, var1.pos.above()) ? 0 : 60)
                 + surface(var0, var1.pos, var1.floor)
                 + (byPad(var0, var1.pos) ? 8.0 : 0.0)
+                + avoidCost(var1.pos)
+                + treetopCost(var0, var1.pos)
                 - 1.0;
         }
 
@@ -462,7 +508,7 @@ public final class PathSearch {
                     if (var6 != 0 || var7 != 0) {
                         if (!clear(var0, var1.getX() + var6, var1.getZ() + var7, var2 + Walker.STEP, var2 + 1.8)) {
                             // keep off walls: in the open a path a block away wins, in a corridor every cell pays it
-                            var4 += var6 != 0 && var7 != 0 ? 0.5 : 1.0;
+                            var4 += var6 != 0 && var7 != 0 ? 1.0 : 2.0;
                         } else if (AotvTravel.deep(var0, var1.getX() + var6 + 0.5, var1.getZ() + var7 + 0.5, var2)) {
                             var4 += var6 != 0 && var7 != 0 ? 0.3 : 0.6;
                             // nothing at all down there (the void): keep well away from that edge
@@ -479,6 +525,18 @@ public final class PathSearch {
     }
 
     /** No solid block in the 40 blocks under this column (below the floor height): a drop into the void. */
+    /** Within `r` blocks (sideways) of these feet there's a column with nothing below it at all (a void edge). */
+    public static boolean nearVoid(BlockGetter level, Vec3 feet, double r) {
+        for (double dx = -r; dx <= r + 0.001; dx += 0.5) {
+            for (double dz = -r; dz <= r + 0.001; dz += 0.5) {
+                if (bottomless(level, (int) Math.floor(feet.x + dx), (int) Math.floor(feet.z + dz), feet.y)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static boolean bottomless(BlockGetter var0, int x, int z, double floor) {
         net.minecraft.core.BlockPos.MutableBlockPos m = new net.minecraft.core.BlockPos.MutableBlockPos();
         int top = (int) Math.floor(floor) - 1;

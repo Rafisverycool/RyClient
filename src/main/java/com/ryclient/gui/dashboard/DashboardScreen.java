@@ -2,12 +2,15 @@ package com.ryclient.gui.dashboard;
 
 import com.ryclient.RyClient;
 import com.ryclient.core.MacroConfig;
+import com.ryclient.fish.config.ModConfig;
 import com.ryclient.gui.GuiFont;
+import com.ryclient.gui.GuiScale;
 import com.ryclient.gui.GuiUtil;
 import com.ryclient.gui.Tabs;
 import com.ryclient.gui.Theme;
 import com.ryclient.gui.Ui;
 import com.ryclient.gui.render.Icons;
+import com.ryclient.gui.skills.SkillsScreen;
 import com.ryclient.gui.visuals.ItemChangerScreen;
 import com.ryclient.visuals.MobEsp;
 import java.util.ArrayList;
@@ -27,33 +30,58 @@ import net.minecraft.world.entity.EntityType;
 import org.joml.Matrix3x2fStack;
 
 /**
- * RyClient's main menu: categories on the left, a search bar, and every module or feature as a card with its own
- * switch. Clicking a module card opens its full settings page. The Visuals page also holds the Mob ESP target list.
+ * RyClient's main menu: categories down the left with the cat credit at the bottom, a search bar and close button on
+ * top, then a pixel-art banner for the category (with its On / Off switch when the category is one module), its
+ * settings as one grouped list (each row opens its page, switchable ones carry a switch) and a few quick switches
+ * underneath. Mob ESP's options unroll under its row; its targets and colours open in windows over the menu.
  */
 public class DashboardScreen extends Screen {
-    // palette (no outlines anywhere: depth comes from background shades only)
-    private static final int DIM = 0xA00E1117;
-    private static final int FRAME = 0xFA161A23;
-    private static final int NAV = 0xFF12151D;
-    private static final int CARD = 0xFF1C2130;
-    private static final int CARD_HOVER = 0xFF232939;
-    private static final int CARD_OPEN = 0xFF202636;
-    private static final int CHIP = 0xFF252B3C;
-    private static final int CHIP_HOVER = 0xFF2E3650;
-    private static final int FIELD = 0xFF1E2331;
-    private static final int FIELD_DARK = 0xFF161A23;
-    private static final int FIELD_FOCUS = 0xFF262D3F;
-    private static final int STATUS = 0xFF1A1F2B;
+    // palette (no outlines: depth comes from background shades, plus hairline dividers inside lists)
+    private static int DIM;
+    private static int FRAME;
+    private static int NAV;
+    private static int RULE;
+    private static int NAV_SEL;
+    private static int BANNER;
+    private static int CARD;
+    private static final int ROW_HOVER = 0x10FFFFFF;
+    private static int TILE;
+    private static int CARD_HOVER;
+    private static int CHIP;
+    private static int CHIP_HOVER;
+    private static int FIELD;
+    private static int FIELD_DARK;
+    private static int FIELD_FOCUS;
     private static final int TEXT = 0xFFE9ECF2;
-    private static final int NAV_TEXT = 0xFFB8C0D0;
+    private static final int NAV_TEXT = 0xFFC9CFDC;
     private static final int DESC = 0xFFA2ABBD;
     private static final int MUTED = 0xFF8A94A8;
     private static final int FAINT = 0xFF7D879C;
-    private static final int TRACK_OFF = 0xFF363E53;
+    private static int TRACK_OFF;
+    private static final int HEART = 0xFFF0607A;
 
 
     private static final int GREEN = 0xFF3ECF8E;
     private static final net.minecraft.resources.Identifier CAT = net.minecraft.resources.Identifier.fromNamespaceAndPath("ryclient", "textures/gui/cat.png");
+    /** Re-reads the theme colours (a theme can change while the menu is open). */
+    private static void palette() {
+        DIM = Theme.backdrop();
+        FRAME = Theme.frame();
+        NAV = Theme.nav();
+        RULE = Theme.rule();
+        NAV_SEL = Theme.navSel();
+        BANNER = Theme.banner();
+        CARD = Theme.card();
+        TILE = Theme.tile();
+        CARD_HOVER = Theme.surf(0.22F);
+        CHIP = Theme.chip();
+        CHIP_HOVER = Theme.chipHover();
+        FIELD = Theme.field();
+        FIELD_DARK = Theme.well();
+        FIELD_FOCUS = Theme.surf(0.25F);
+        TRACK_OFF = Theme.track();
+    }
+
     private static final int[] RANGES = {32, 64, 128, 256};
 
     /** Set by /ry dash or the menu key: opened next tick, once the chat box has closed. */
@@ -87,6 +115,11 @@ public class DashboardScreen extends Screen {
     private final StringBuilder numBuf = new StringBuilder();
     private int scroll;
     private int maxScroll;
+    /** The scrolling area, for panels that clip their own opening animation inside it. */
+    private int viewTop;
+    private int viewBottom;
+    /** How far the Mob ESP options are open (0..1), set once per frame. */
+    private float espT;
     private int mx;
     private int my;
 
@@ -107,12 +140,26 @@ public class DashboardScreen extends Screen {
     private record Entry(String name, String desc, String icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
     }
 
-    /** A sidebar category. {@code master} is the module the whole category belongs to: its switch sits in the header. */
-    private record Cat(String name, String icon, String subtitle, List<Entry> entries, Tabs.Tab master) {
+    /** A one-line switch under "Quick controls". */
+    private record Quick(String name, BooleanSupplier on, Runnable flip) {
+    }
+
+    /**
+     * A sidebar category. {@code master} is the module the whole category belongs to: its switch sits in the banner.
+     * {@code quick} are the one-line switches listed under the settings.
+     */
+    private record Cat(String name, String icon, String subtitle, List<Entry> entries, Tabs.Tab master, List<Quick> quick) {
         Cat(String name, String icon, String subtitle, List<Entry> entries) {
-            this(name, icon, subtitle, entries, null);
+            this(name, icon, subtitle, entries, null, List.of());
         }
 
+        Cat(String name, String icon, String subtitle, List<Entry> entries, Tabs.Tab master) {
+            this(name, icon, subtitle, entries, master, List.of());
+        }
+
+        Cat(String name, String icon, String subtitle, List<Entry> entries, List<Quick> quick) {
+            this(name, icon, subtitle, entries, null, quick);
+        }
     }
 
     private static MacroConfig.VisualsCfg vis() {
@@ -136,11 +183,39 @@ public class DashboardScreen extends Screen {
             () -> Tabs.open(tab, RyClient.macro()), tab.keywords);
     }
 
+    /** A row that opens one section of a skills page (kind as in {@link SkillsScreen#at}). */
+    private static final String[] GROUPS={"Fishing","Rotations","Mining","Foraging","Failsafes","Hunting","Auto Catch","Combat"};
+    private static final String[] GROUP_ICONS={"fish","rotate","pick","tree","shield","target","scan","sword"};
+    private static boolean matches(String text,String[] terms) {
+        for(String word:terms)if(!text.contains(word))return false;
+        return true;
+    }
+
+    private static Entry section(String name, String desc, String icon, int kind, int section, Tabs.Tab sw, String keywords) {
+        boolean can = sw != null && Modules.switchable(sw);
+        return new Entry(name, desc, icon,
+            can ? () -> Modules.on(sw) : null,
+            can ? () -> Modules.set(sw, !Modules.on(sw)) : null,
+            () -> {
+                if (sw != null) {
+                    Tabs.setCurrent(sw);
+                }
+                Minecraft.getInstance().gui.setScreen(SkillsScreen.at(kind, section));
+            }, keywords);
+    }
+
     private static Entry feature(String name, String desc, String icon, BooleanSupplier on, Runnable flip, Runnable open, String keywords) {
         return new Entry(name, desc, icon, on, () -> {
             flip.run();
             save();
         }, open, keywords);
+    }
+
+    private static Quick quick(String name, BooleanSupplier on, Runnable flip) {
+        return new Quick(name, on, () -> {
+            flip.run();
+            ModConfig.get().save();
+        });
     }
 
     /** Discord status lives in ModConfig, so it saves there rather than through feature(). */
@@ -166,13 +241,37 @@ public class DashboardScreen extends Screen {
                 () -> v.itemChanger, () -> v.itemChanger = !v.itemChanger,
                 () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand")
         );
+        ModConfig mc = ModConfig.get();
+        List<Entry> mining = List.of(
+            section("Overview", "Mining mode, hotkey and session stats.", "pick", 2, 0, Tabs.Tab.MINING, "mining miner mithril mode hotkey stats"),
+            section("Custom blocks", "Choose blocks and set their priority.", "box", 2, 2, null, "blocks wheat crops priority ores gemstone"),
+            section("Nuker & aim", "Preview the break order and adjust targeting.", "target", 2, 6, null, "meteor nuker nuke bps rotations aim preview delay packet shape filter smash flatten whitelist blacklist highlights animation"),
+            section("Tick gliding", "Adjust tick timing and instant mining.", "bolt", 2, 5, null, "glide insta timing"),
+            section("Movement", "Walking, range and travel options.", "rotate", 2, 7, null, "walk vein range travel etherwarp plots wheat"),
+            section("Mithril", "Ore priority and titanium.", "layers", 2, 1, null, "mithril titanium"),
+            section("Commissions", "Tasks and claim settings.", "clip", 2, 3, null, "commissions tasks"),
+            section("Routes", "Waypoints and route editor.", "pin", 2, 4, null, "route waypoint"),
+            section("Mining QoL", "Automatic mining and abilities.", "spark", 2, 8, null, "qol auto mine ability")
+        );
+        List<Quick> miningQuick = mc == null ? List.of() : List.of(
+            quick("Walk to next vein", () -> mc.mining.walk, () -> mc.mining.walk = !mc.mining.walk),
+            quick("Move while nuking", () -> mc.mining.nukeMove, () -> mc.mining.nukeMove = !mc.mining.nukeMove)
+        );
+        List<Quick> combatQuick = mc == null ? List.of() : List.of(
+            quick("Walk to mobs", () -> mc.fight.walk, () -> mc.fight.walk = !mc.fight.walk),
+            quick("Hostile mobs only", () -> mc.fight.hostileOnly, () -> mc.fight.hostileOnly = !mc.fight.hostileOnly)
+        );
+        List<Quick> skillsQuick = mc == null ? List.of() : List.of(
+            quick("Foraging: walk to more trees while nuking", () -> mc.forage.nukeMove, () -> mc.forage.nukeMove = !mc.forage.nukeMove),
+            quick("Hunting: always crouched", () -> mc.hunt.alwaysCrouched, () -> mc.hunt.alwaysCrouched = !mc.hunt.alwaysCrouched)
+        );
         List<Cat> cats = new ArrayList<>();
         List<Cat> rest = List.of(
-            new Cat("Combat", "sword", "Fight mobs and run dungeons", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS))),
-            new Cat("Mining", "pick", "Mines, commissions and QoL", List.of(page(Tabs.Tab.MINING))),
-            new Cat("Skills", "tree", "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING))),
+            new Cat("Combat", "sword", "Mobs, dungeons and fighting", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS)), combatQuick),
+            new Cat("Mining", "pick", "Blocks, routes and abilities", mining, miningQuick),
+            new Cat("Skills", "tree", "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING)), skillsQuick),
             new Cat("Visuals", "eye", "How the game looks", visuals, Tabs.Tab.VISUALS),
-            new Cat("Bazaar", "coin", "Money makers", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
+            new Cat("Bazaar", "coin", "Money makers and flips", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
             new Cat("Misc", "spark", "Small extras", List.of(discord(),
                 feature("Storage Search", "Search box on ender chest and backpack menus; matches light up (Ctrl+F).", "search",
@@ -181,15 +280,14 @@ public class DashboardScreen extends Screen {
                 page(Tabs.Tab.RIFT)), Tabs.Tab.MISC),
             new Cat("Settings", "gear", "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
         );
-        List<Entry> running = new ArrayList<>();
-        for (Cat c : rest) {
-            for (Entry e : c.entries()) {
-                if (e.on() != null && e.on().getAsBoolean()) {
-                    running.add(e);
-                }
-            }
+        // "Modules": every module page with its switch, in sidebar order
+        List<Entry> all = new ArrayList<>();
+        for (Tabs.Tab t : new Tabs.Tab[]{Tabs.Tab.COMBAT, Tabs.Tab.DUNGEONS, Tabs.Tab.MINING, Tabs.Tab.FISHING, Tabs.Tab.FORAGING,
+            Tabs.Tab.HUNTING, Tabs.Tab.VISUALS, Tabs.Tab.ALTAR, Tabs.Tab.CRAFT, Tabs.Tab.BAZAAR_UNLOCKER, Tabs.Tab.STATS, Tabs.Tab.KEYS,
+            Tabs.Tab.RECORDER, Tabs.Tab.SCHEDULER, Tabs.Tab.NPCS, Tabs.Tab.MISC, Tabs.Tab.RIFT}) {
+            all.add(page(t));
         }
-        cats.add(new Cat("Home", "home", "Everything running right now", running));
+        cats.add(new Cat("Modules", "home", "Every module and its switch", all));
         cats.addAll(rest);
         return cats;
     }
@@ -200,11 +298,49 @@ public class DashboardScreen extends Screen {
         return Ui.in(this.mx, this.my, x, y, w, h);
     }
 
+    /** The light accent the icons are drawn in. */
+    private static int iconColor() {
+        return Ui.blend(Theme.accent(), 0xFFFFFFFF, 0.35F);
+    }
+
     private void switchAt(GuiGraphicsExtractor g, String id, int x, int y, int w, int h, boolean on, Runnable flip) {
-        float t = this.ui.ease("sw:" + id, on ? 1.0F : 0.0F);
+        float t = this.ui.tween("sw:" + id, on, 180);
         GuiUtil.roundedRect(g, x, y, w, h, h / 2, Ui.blend(TRACK_OFF, Theme.accent(), t));
         int k = h - 4;
-        GuiUtil.roundedRect(g, x + 2 + Math.round((w - k - 4) * t), y + 2, k, k, k / 2, 0xFFFFFFFF);
+        // the knob glides to the screen pixel, not in whole GUI-pixel steps
+        GuiUtil.roundedRectF(g, x + 2 + (w - k - 4) * t, y + 2, k, k, k / 2.0F, 0xFFFFFFFF);
+    }
+
+    /** {@code color} with its alpha scaled by {@code a} (0..1). */
+    private static int alpha(int color, float a) {
+        return Math.round((color >>> 24) * Math.max(0.0F, Math.min(1.0F, a))) << 24 | color & 0xFFFFFF;
+    }
+
+    /** A vertical line one screen pixel wide. */
+    private static void vline(GuiGraphicsExtractor g, int x, int y0, int y1, int color) {
+        double s = GuiScale.devicePerUnit();
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.scale((float) (1.0 / s), (float) (1.0 / s));
+        int px = (int) Math.round(x * s);
+        g.fill(px, (int) Math.round(y0 * s), px + 1, (int) Math.round(y1 * s), color);
+        pose.popMatrix();
+    }
+
+    /** Text drawn bigger, its scale snapped so one font pixel covers whole screen pixels (no smeared glyphs). */
+    private void scaled(GuiGraphicsExtractor g, Component text, int x, int y, float s, int color) {
+        double gs = GuiScale.devicePerUnit();
+        s = (float) (Math.max(1L, Math.round(s * gs)) / gs);
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x, y);
+        pose.scale(s, s);
+        g.text(this.font, text, 0, 0, color, false);
+        pose.popMatrix();
+    }
+
+    private static Component bold(String s) {
+        return Component.literal(s).withStyle(net.minecraft.ChatFormatting.BOLD);
     }
 
     private int pill(GuiGraphicsExtractor g, String text, int x, int y, int bg, int fg) {
@@ -245,7 +381,7 @@ public class DashboardScreen extends Screen {
         Icons.draw(g, "search", x + 7, y + (h - 10) / 2, 10, MUTED);
         int tx = x + 21;
         int rightW = right == null ? 0 : this.font.width(right) + 8;
-        int avail = w - 21 - 8 - rightW - (text.isEmpty() ? 0 : 12);
+        int avail = Math.max(0, w - 21 - 8 - rightW - (text.isEmpty() ? 0 : 12)); // 0 while it's still just the icon
         if (text.isEmpty() && !focused) {
             g.text(this.font, this.font.plainSubstrByWidth(hint, avail), tx, ty, FAINT, false);
         } else {
@@ -269,6 +405,12 @@ public class DashboardScreen extends Screen {
 
     // ------------------------------------------------------------------ frame
 
+    // ---- RyClient menu size (see GuiScale): lay out on the scaled virtual screen
+    @Override
+    public void resize(int w, int h) {
+        super.resize(GuiScale.layoutW(w), GuiScale.layoutH(h));
+    }
+
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -280,6 +422,7 @@ public class DashboardScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float pt) {
+        palette();
         this.mx = mouseX;
         this.my = mouseY;
         this.ui.begin();
@@ -301,7 +444,9 @@ public class DashboardScreen extends Screen {
             this.mx = -10000;
             this.my = -10000;
         }
-        g.fill(0, 0, this.width, this.height, DIM);
+        if (!GuiScale.backdropDone()) {
+            g.fill(0, 0, this.width, this.height, DIM);
+        }
         List<Cat> cats = this.cats();
         selected = Math.max(0, Math.min(selected, cats.size() - 1));
         boolean searching = !this.query.toString().isBlank();
@@ -313,155 +458,148 @@ public class DashboardScreen extends Screen {
         int fh = this.height - pad * 2;
         GuiUtil.roundedRect(g, fx, fy, fw, fh, 12, FRAME);
 
-        // ---- sidebar
-        int navW = Math.max(110, Math.min(150, fw / 6));
-        GuiUtil.roundedRect(g, fx, fy, navW, fh, 12, NAV);
-        g.fill(fx + navW - 12, fy, fx + navW, fy + fh, NAV);
-        int ny = fy + 12;
-        g.text(this.font, "RyClient", fx + 12, ny + 4, TEXT, false);
-        ny += 26;
-        int running = cats.get(0).entries().size();
-        // rows shrink to fit short windows; the status line goes first if even that is not enough
-        int step = Math.min(22, (fy + fh - 64 - ny) / cats.size());
-        boolean status = step >= 16;
-        if (!status) {
-            step = Math.max(12, Math.min(22, (fy + fh - 6 - ny) / cats.size()));
-        }
-        int rowH = step - 2;
-        for (int i = 0; i < cats.size(); i++) {
-            Cat c = cats.get(i);
-            boolean sel = i == selected && !searching;
-            int ix = fx + 6;
-            int iw = navW - 12;
-            boolean hov = this.over(ix, ny, iw, rowH);
-            if (sel) {
-                GuiUtil.roundedRect(g, ix, ny, iw, rowH, 6, Theme.accent());
-            } else if (hov) {
-                GuiUtil.roundedRect(g, ix, ny, iw, rowH, 6, 0x14FFFFFF);
-            }
-            Icons.draw(g, c.icon(), ix + 5, ny + (rowH - 12) / 2, 12, sel ? Theme.onAccent() : (hov ? TEXT : NAV_TEXT));
-            g.text(this.font, this.font.plainSubstrByWidth(c.name(), iw - 50), ix + 24, ny + (rowH - 8) / 2, sel ? Theme.onAccent() : (hov ? TEXT : NAV_TEXT), false);
-            String n = String.valueOf(i == 0 ? running : c.entries().size());
-            int pw = Math.max(14, this.font.width(n) + 8);
-            this.pill(g, n, ix + iw - 4 - pw, ny + (rowH - 11) / 2, sel ? 0x2E0C1020 : FIELD, sel ? Theme.onAccent() : MUTED);
-            int k = i;
-            this.ui.hit(ix, ny, iw, rowH, () -> {
-                selected = k;
-                this.query.setLength(0);
-                this.focus = 0;
-                this.adding = false;
-                this.scroll = 0;
-            });
-            ny += step;
-        }
-        int sy = fy + fh - 62;
-        if (status && sy > ny + 2) {
-            GuiUtil.roundedRect(g, fx + 6, sy, navW - 12, 22, 7, STATUS);
-            GuiUtil.roundedRect(g, fx + 13, sy + 8, 6, 6, 3, GREEN);
-            g.text(this.font, running + " modules on", fx + 25, sy + 7, 0xFFA9B2C4, false);
-            // credits: the cat
-            int ky = sy + 28;
-            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, fx + 10, ky, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
-            g.text(this.font, net.minecraft.network.chat.Component.literal("RyClient").withStyle(net.minecraft.ChatFormatting.BOLD), fx + 40, ky + 2, TEXT, false);
-            g.text(this.font, net.minecraft.network.chat.Component.literal("By Raf and Ym3i ")
-                .append(net.minecraft.network.chat.Component.literal("\u2764").withColor(0xFF5577)), fx + 40, ky + 13, MUTED, false);
-        }
+        int navW = Math.max(112, Math.min(150, fw / 5));
+        this.drawSidebar(g, cats, fx, fy, navW, fh, searching);
 
-        // ---- header
+        // ---- top bar: search on the left, close on the right
         int cx = fx + navW + 16;
-        int cw = fx + fw - 16 - cx;
-        int hy = fy + 14;
-        Cat cat = cats.get(selected);
-        String title = searching ? "Search" : cat.name();
-        Matrix3x2fStack pose = g.pose();
-        pose.pushMatrix();
-        pose.translate(cx, hy);
-        pose.scale(1.5F, 1.5F);
-        g.text(this.font, title, 0, 0, TEXT, false);
-        pose.popMatrix();
+        int cw = fx + fw - 14 - cx;
+        int ty = fy + 12;
+        // the search starts as just its icon and slides open into the full bar when clicked or typed into
+        boolean searchOpen = this.focus == 1 || !this.query.isEmpty();
+        float open = this.ui.ease("searchOpen", searchOpen ? 1.0F : 0.0F);
+        int full = Math.min(180, cw / 2);
+        int sw = Math.round(24 + (full - 24) * open);
+        int closeAt = cx + cw - 16;
+        this.field(g, closeAt - 8 - sw, ty, sw, 20, FIELD, this.query, sw < 70 ? "" : "Search modules", this.focus == 1, null,
+            () -> this.focus = 1, () -> {
+                this.query.setLength(0);
+                this.scroll = 0;
+                this.ui.snap("scroll", 0.0F);
+            });
+        int closeX = cx + cw - 16;
+        float closeHov = this.ui.ease("close", this.over(closeX - 2, ty, 20, 20) ? 1.0F : 0.0F);
+        if (closeHov > 0.01F) {
+            GuiUtil.roundedRect(g, closeX - 2, ty, 20, 20, 6, alpha(CARD_HOVER, closeHov));
+        }
+        Icons.draw(g, "close", closeX + 3, ty + 5, 10, Ui.blend(NAV_TEXT, 0xFFFFFFFF, closeHov));
+        this.ui.hit(closeX - 2, ty, 20, 20, this::onClose);
 
+        // ---- what this page lists
+        Cat cat = cats.get(selected);
         List<Entry> entries = new ArrayList<>();
         if (searching) {
             String q = this.query.toString().toLowerCase(Locale.ROOT).trim();
+            String[] terms=q.split("\\s+");
             for (int i = 1; i < cats.size(); i++) {
                 for (Entry e : cats.get(i).entries()) {
-                    String hay = (e.name() + " " + e.desc() + " " + e.keywords() + " " + cats.get(i).name()).toLowerCase(Locale.ROOT);
-                    if (hay.contains(q) && entries.stream().noneMatch(x -> x.name().equals(e.name()))) {
+                    // only the name and its search keywords count (a word only in the description doesn't)
+                    String hay = (e.name() + " " + e.keywords()).toLowerCase(Locale.ROOT);
+                    if (matches(hay,terms) && entries.stream().noneMatch(x -> x.name().equals(e.name()))) {
                         entries.add(e);
                     }
                 }
             }
+            for(int kind=0;kind<GROUPS.length;kind++){
+                if(kind==2)continue; // Already linked in the Mining category.
+                var names=SkillsScreen.sectionNames(kind);
+                for(int i=0;i<names.size();i++){
+                    String label=names.get(i);
+                    if(label.equals("Overview") || label.equals(GROUPS[kind]))continue;
+                    String path=GROUPS[kind]+" / "+label;
+                    if(matches(path.toLowerCase(Locale.ROOT),terms))
+                        entries.add(section(path,"Open "+label.toLowerCase(Locale.ROOT)+" settings.",GROUP_ICONS[kind],kind,i,null,""));
+                }
+            }
+            // best first: name starts with it, then a word in the name starts with it, then the name has it,
+            // then only the keywords have it; shorter names first within each
+            final String first = terms.length == 0 ? "" : terms[0];
+            entries.sort(java.util.Comparator.<Entry>comparingInt(e -> {
+                String n = e.name().toLowerCase(Locale.ROOT);
+                if (n.startsWith(q)) return 0;
+                if ((" " + n).contains(" " + first)) return 1;
+                if (matches(n, terms)) return 2;
+                return 3;
+            }).thenComparingInt(e -> e.name().length()));
         } else {
             entries.addAll(cat.entries());
         }
-        String sub = searching ? entries.size() + (entries.size() == 1 ? " result" : " results") + " for “" + this.query.toString().trim() + "”" : cat.subtitle();
-        if (!searching && cat.master() != null) {
-            Tabs.Tab tab = cat.master();
-            boolean on = Modules.on(tab);
-            int tx = cx + Math.round(this.font.width(title) * 1.5F) + 12;
-            String st = on ? "On" : "Off";
-            int pw = this.font.width(st) + 14;
-            GuiUtil.roundedRect(g, tx, hy, pw, 14, 7, on ? 0x333ECF8E : 0x33FFFFFF);
-            GuiUtil.roundedRect(g, tx + 5, hy + 5, 4, 4, 2, on ? GREEN : FAINT);
-            g.text(this.font, st, tx + 11, hy + 3, on ? GREEN : MUTED, false);
-            tx += pw + 6;
-            this.switchAt(g, "master:" + tab.name(), tx, hy + 1, 24, 13, on, null);
-            this.ui.hit(tx, hy - 2, 24, 18, () -> Modules.set(tab, !Modules.on(tab)));
-            tx += 30;
-            String set = "Settings";
-            int bw = 12 + 4 + this.font.width(set) + 12;
-            boolean hov = this.over(tx, hy - 1, bw, 16);
-            GuiUtil.roundedRect(g, tx, hy - 1, bw, 16, 5, hov ? CHIP_HOVER : CHIP);
-            Icons.draw(g, "gear", tx + 6, hy + 1, 11, hov ? TEXT : MUTED);
-            g.text(this.font, set, tx + 21, hy + 3, hov ? TEXT : 0xFFC3CAD8, false);
-            this.ui.hit(tx, hy - 1, bw, 16, () -> Tabs.open(tab, RyClient.macro()));
-            if (!on) {
-                sub = "Off: everything in " + cat.name() + " is paused.";
-            }
+        String title = searching ? "Search" : cat.name();
+        String sub = searching
+            ? entries.size() + (entries.size() == 1 ? " result" : " results") + " for “" + this.query.toString().trim() + "”"
+            : cat.subtitle();
+        Tabs.Tab master = searching ? null : cat.master();
+        if (master != null && !Modules.on(master)) {
+            sub = "Off: everything in " + cat.name() + " is paused.";
         }
-        g.text(this.font, sub, cx, hy + 16, MUTED, false);
-        int sw = Math.min(180, cw / 2 - 10);
-        this.field(g, cx + cw - sw, hy, sw, 20, FIELD, this.query, "Search modules", this.focus == 1, null,
-            () -> this.focus = 1, () -> {
-                this.query.setLength(0);
-                this.scroll = 0;
-            });
 
-        // ---- scrolling content
-        int top = hy + 32;
+        // ---- scrolling content: banner, the settings list, quick controls
+        int top = ty + 28;
         int bottom = fy + fh - 10;
-        int contentX = cx;
-        int contentW = cw - 8;
-        g.enableScissor(contentX - 2, top, contentX + contentW + 2, bottom);
+        int contentW = cw - 6;
+        this.viewTop = top;
+        this.viewBottom = bottom;
+        this.espT = this.ui.tween("esp", this.espOpen, 240);
+        g.enableScissor(cx - 2, top, cx + contentW + 2, bottom);
         this.ui.clip(top, bottom);
-        int y = top - this.scroll;
-        y = this.drawCards(g, entries, contentX, y, contentW, top, bottom, searching);
+        // the wheel moves the target; the page glides to it
+        int shown = Math.round(this.ui.ease("scroll", this.scroll));
+        int y = top - shown;
+        int bh = 52;
+        if (y + bh >= top && y <= bottom) {
+            this.drawBanner(g, title, sub, cx, y, contentW, bh, master);
+        }
+        y += bh + 12;
+        y = this.label(g, searching ? "RESULTS" : "CONFIGURATION", cx, y);
+        y = this.drawList(g, entries, cx, y, contentW, top, bottom, searching);
+        if (!searching && !cat.quick().isEmpty()) {
+            y = this.label(g, "QUICK CONTROLS", cx, y + 4);
+            y = this.drawQuick(g, cat.quick(), cx, y, contentW);
+        }
         this.ui.unclip();
         g.disableScissor();
-        int contentH = y + this.scroll - top;
+        int contentH = y + shown - top;
         this.maxScroll = Math.max(0, contentH - (bottom - top));
         this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll));
         if (this.maxScroll > 0) {
             int trackH = bottom - top;
             int barH = Math.max(18, trackH * trackH / (trackH + this.maxScroll));
-            int barY = top + (trackH - barH) * this.scroll / this.maxScroll;
-            GuiUtil.roundedRect(g, contentX + contentW + 4, barY, 3, barH, 1, 0xFF323A50);
+            int barY = top + (trackH - barH) * Math.min(shown, this.maxScroll) / this.maxScroll;
+            GuiUtil.roundedRect(g, cx + contentW + 3, barY, 3, barH, 1, 0xFF323A50);
         }
+
+        // ---- windows over the menu: they fade their backdrop in and rise into place
+        float popT = this.ui.tween("popup", this.selectOpen, 200);
+        float colT = this.ui.tween("colours", this.colourOpen, 200);
+        Matrix3x2fStack pose = g.pose();
         if (this.selectOpen) {
             this.mx = this.realMx;
             this.my = this.realMy;
             g.nextStratum();
+            g.fill(0, 0, this.width, this.height, alpha(0x99000000, popT));
+            pose.pushMatrix();
+            pose.translate(0.0F, (1.0F - popT) * 12.0F);
             this.drawPopup(g);
+            pose.popMatrix();
         }
         if (this.colourOpen) {
             this.mx = this.realMx;
             this.my = this.realMy;
             g.nextStratum();
+            g.fill(0, 0, this.width, this.height, alpha(0x99000000, colT));
+            pose.pushMatrix();
+            pose.translate(0.0F, (1.0F - colT) * 12.0F);
             this.drawColours(g);
+            pose.popMatrix();
         }
         if (this.picker != null) {
             g.nextStratum();
+            pose.pushMatrix();
+            if (this.colourOpen) {
+                pose.translate(0.0F, (1.0F - colT) * 12.0F);
+            }
             this.picker.draw(g, this.font);
+            pose.popMatrix();
         }
         if (this.welcomeAt != 0L) {
             this.mx = this.realMx;
@@ -626,7 +764,6 @@ public class DashboardScreen extends Screen {
 
     /** The Colour(s) window. The wheel itself is the picker, drawn on top of this. */
     private void drawColours(GuiGraphicsExtractor g) {
-        g.fill(0, 0, this.width, this.height, 0x99000000);
         this.ui.hit(0, 0, this.width, this.height, this::closeColours);
         int x = this.colourPanelX();
         int y = this.colourPanelY();
@@ -689,7 +826,6 @@ public class DashboardScreen extends Screen {
 
     /** "Select mobs": the ESP target list in a window over the menu. Clicking outside closes it. */
     private void drawPopup(GuiGraphicsExtractor g) {
-        g.fill(0, 0, this.width, this.height, 0x99000000);
         this.ui.hit(0, 0, this.width, this.height, this::closePopup);
         int pw = Math.min(600, this.width - 60);
         int px = (this.width - pw) / 2;
@@ -725,85 +861,413 @@ public class DashboardScreen extends Screen {
         this.popScroll = Math.max(0, Math.min(this.popScroll, this.popMax));
     }
 
-    // ------------------------------------------------------------------ module cards
+    // ------------------------------------------------------------------ sidebar
 
-    private int cardHeight(Entry e, int w) {
-        int lines = this.wrap(e.desc(), w - 46 - 34, 2).size();
-        int h = Math.max(42, 12 + 10 + 2 + lines * 10 + 10);
-        if (this.isEsp(e) && this.espOpen) {
-            h += 8 + this.optionsHeight(w - 46 - 10);
+    private void drawSidebar(GuiGraphicsExtractor g, List<Cat> cats, int fx, int fy, int navW, int fh, boolean searching) {
+        GuiUtil.roundedRect(g, fx, fy, navW, fh, 12, NAV);
+        g.fill(fx + navW - 12, fy, fx + navW, fy + fh, NAV);
+        vline(g, fx + navW, fy, fy + fh, RULE);
+
+        this.scaled(g, bold("RyClient"), fx + 14, fy + 14, 1.5F, 0xFFFFFFFF);
+
+        int footH = 40;
+        int ny0 = fy + 40;
+        int avail = fy + fh - footH - 6 - ny0;
+        int step = Math.max(14, Math.min(24, avail / cats.size()));
+        int rowH = step - 3;
+        int ix = fx + 8;
+        int iw = navW - 16;
+        int iconC = iconColor();
+
+        // the selection pill slides from row to row and fades out while searching
+        float show = this.ui.ease("navShow", searching ? 0.0F : 1.0F);
+        float selY = this.ui.ease("navSel", ny0 + selected * step);
+        if (show > 0.01F) {
+            GuiUtil.roundedRectF(g, ix, selY, iw, rowH, 6.0F, alpha(NAV_SEL, show));
         }
-        return h;
+
+        int ny = ny0;
+        for (int i = 0; i < cats.size(); i++) {
+            Cat c = cats.get(i);
+            boolean sel = i == selected && !searching;
+            boolean hov = this.over(ix, ny, iw, rowH);
+            float ht = this.ui.ease("nav" + i, hov && !sel ? 1.0F : 0.0F);
+            float st = this.ui.ease("navT" + i, sel ? 1.0F : 0.0F);
+            if (ht > 0.01F) {
+                GuiUtil.roundedRect(g, ix, ny, iw, rowH, 6, alpha(NAV_SEL, ht * 0.55F));
+            }
+            Icons.draw(g, c.icon(), ix + 9, ny + (rowH - 12) / 2, 12, iconC);
+            g.text(this.font, this.font.plainSubstrByWidth(c.name(), iw - 34), ix + 28, ny + (rowH - 8) / 2,
+                Ui.blend(NAV_TEXT, 0xFFFFFFFF, Math.max(ht, st)), false);
+            int k = i;
+            this.ui.hit(ix, ny, iw, rowH, () -> {
+                selected = k;
+                this.query.setLength(0);
+                this.focus = 0;
+                this.adding = false;
+                this.scroll = 0;
+                this.ui.snap("scroll", 0.0F);
+            });
+            ny += step;
+        }
+
+        // footer: avatar and credits
+        int fyb = fy + fh - footH;
+        if (fyb > ny) {
+            GuiUtil.hairline(g, fx + 10, fx + navW - 10, fyb, RULE);
+            int ay = fyb + (footH - 20) / 2;
+            // the cat credit
+            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, fx + 10, ay - 2, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
+            int tx = fx + 39;
+            g.text(this.font, bold("RyClient"), tx, ay + 1, 0xFFFFFFFF, false);
+            String by = "By Raf and Ym3i";
+            g.text(this.font, this.font.plainSubstrByWidth(by, navW - 39 - 14), tx, ay + 12, DESC, false);
+            this.heart(g, tx + this.font.width(by) + 4, ay + 13);
+        }
     }
+
+    /** A little pixel heart, 7x6. */
+    private void heart(GuiGraphicsExtractor g, int x, int y) {
+        g.fill(x + 1, y, x + 3, y + 1, HEART);
+        g.fill(x + 4, y, x + 6, y + 1, HEART);
+        g.fill(x, y + 1, x + 7, y + 3, HEART);
+        g.fill(x + 1, y + 3, x + 6, y + 4, HEART);
+        g.fill(x + 2, y + 4, x + 5, y + 5, HEART);
+        g.fill(x + 3, y + 5, x + 4, y + 6, HEART);
+    }
+
+    // ------------------------------------------------------------------ banner
+
+    private static final Identifier BANNER_TEX = Identifier.fromNamespaceAndPath("ryclient", "dashboard_banner");
+    private static String bannerKey;
+
+    /** Paints the banner scene into an image in screen pixels, then becomes its texture. */
+    private static final class BannerArt {
+        final com.mojang.blaze3d.platform.NativeImage img;
+        final int ox;
+        final int oy;
+
+        BannerArt(int w, int h, int ox, int oy) {
+            this.img = new com.mojang.blaze3d.platform.NativeImage(Math.max(1, w), Math.max(1, h), true);
+            this.ox = ox;
+            this.oy = oy;
+        }
+
+        /** Same arguments as GuiGraphicsExtractor.fill, in absolute screen pixels. */
+        void fill(int x0, int y0, int x1, int y1, int argb) {
+            int a = Math.max(0, x0 - this.ox);
+            int b = Math.max(0, y0 - this.oy);
+            int c = Math.min(this.img.getWidth(), x1 - this.ox);
+            int d = Math.min(this.img.getHeight(), y1 - this.oy);
+            for (int y = b; y < d; y++) {
+                for (int x = a; x < c; x++) {
+                    this.img.setPixel(x, y, argb);
+                }
+            }
+        }
+
+        void upload() {
+            Minecraft.getInstance().getTextureManager().register(BANNER_TEX, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "ryclient banner", this.img));
+        }
+    }
+
+    private static int hash(int a, int b) {
+        int h = a * 374761393 + b * 668265263;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return h ^ (h >>> 16);
+    }
+
+    /**
+     * Title and subtitle on the left, a pixel-art night scene (stars, moon, hills, pines) fading in on the right. The
+     * scene is drawn straight in screen pixels with a fixed art-pixel size, so it stays sharp at every GUI scale.
+     */
+    private void drawBanner(GuiGraphicsExtractor g, String title, String sub, int x, int y, int w, int h, Tabs.Tab master) {
+        int r = 8;
+        GuiUtil.roundedRect(g, x, y, w, h, r, BANNER);
+
+        double gs = GuiScale.devicePerUnit();
+        int bx = (int) Math.round(x * gs);
+        int by = (int) Math.round(y * gs);
+        int bw = (int) Math.round((x + w) * gs) - bx;
+        int bh = (int) Math.round((y + h) * gs) - by;
+        int rd = (int) Math.round(r * gs);
+        int p = Math.max(2, (int) Math.round(gs * 4.0 / 3.0)); // one art pixel, in screen pixels
+        double u = 2.0 * gs / p; // art pixels per GUI-pixel pair: keeps shapes the same size at any scale
+
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.scale((float) (1.0 / gs), (float) (1.0 / gs));
+
+        int sceneX = bx + bw * 2 / 5;
+        int cols = (bx + bw - sceneX + p - 1) / p;
+        int rows = bh / p;
+        int fade = Math.max(1, cols / 4);
+        long now = System.currentTimeMillis();
+        int skyTop = 0xFF262650;
+        int skyBot = 0xFF5E4E8E;
+        int far = 0xFF4E4680;
+        int mid = 0xFF37345F;
+        int near = 0xFF24243F;
+        int moonC = cols * 3 / 4;
+        int moonR = Math.max(4, rows / 6);
+        int moonRow = rows * 2 / 5;
+        int starOdds = Math.max(16, (int) Math.round(64 * u * u));
+        int bottom = by + bh;
+
+        // The scene only changes with the banner size, scale or theme: paint it once into a texture and reuse it
+        // (it was thousands of rectangles every frame).
+        String key = bw + "x" + bh + "/" + p + "/" + rd + "/" + BANNER;
+        if (!key.equals(bannerKey)) {
+            bannerKey = key;
+            BannerArt art = new BannerArt(bw, bh, bx, by);
+            for (int c = 0; c < cols; c++) {
+                int px = sceneX + c * p;
+                int px1 = Math.min(px + p, bx + bw);
+                double cf = c / u; // the column in the scene's own units
+                float t = Math.min(1.0F, c / (float) fade);
+                t = t * t * (3 - 2 * t);
+                // rounded right corners: keep inside the card
+                int dx = px1 - (bx + bw - rd);
+                int inset = 0;
+                if (dx > 0) {
+                    double d = Math.min(rd, dx);
+                    inset = (int) Math.ceil(rd - Math.sqrt((double) rd * rd - d * d));
+                }
+                int y0 = by + inset;
+                int y1 = bottom - inset;
+                // sky in bands
+                int bands = 6;
+                for (int b = 0; b < bands; b++) {
+                    int a = by + bh * b / bands;
+                    int e = by + bh * (b + 1) / bands;
+                    int col = Ui.blend(BANNER, Ui.blend(skyTop, skyBot, b / (float) (bands - 1)), t);
+                    art.fill(px, Math.max(a, y0), px1, Math.min(e, y1), col);
+                }
+                // moon and its glow
+                int mdx = c - moonC;
+                for (int ring = 3; ring >= 0; ring--) {
+                    int rr = moonR + (int) Math.round(ring * 2 * u);
+                    if (Math.abs(mdx) <= rr) {
+                        int half = (int) Math.round(Math.sqrt(rr * rr - mdx * mdx));
+                        int col = ring == 0 ? 0xFFF7E8B5 : Ui.blend(Ui.blend(skyTop, skyBot, 0.4F), 0xFFF7E8B5, 0.12F * (4 - ring));
+                        art.fill(px, Math.max(y0, by + (moonRow - half) * p), px1, Math.min(y1, by + (moonRow + half + 1) * p), Ui.blend(BANNER, col, t));
+                    }
+                }
+                // stars (a few twinkle)
+                for (int row = 1; row < rows / 2; row++) {
+                    int hs = hash(c, row);
+                    if (Math.floorMod(hs, starOdds) == 0 && Math.abs(mdx) > moonR + 6 * u) {
+                        boolean twinkle = false;
+                        int col = twinkle ? 0xFF8F8AB8 : 0xFFE6E4FF;
+                        int sy = by + row * p;
+                        if (sy >= y0 && sy + p <= y1) {
+                            art.fill(px, sy, px1, sy + p, Ui.blend(BANNER, col, t * 0.9F));
+                        }
+                    }
+                }
+                // hills, far to near
+                int farTop = (int) (rows * 0.52 + u * (3.2 * Math.sin(cf * 0.075) + 1.8 * Math.sin(cf * 0.21 + 1.3)));
+                int midTop = (int) (rows * 0.66 + u * (2.4 * Math.sin(cf * 0.11 + 2.0) + 1.2 * Math.sin(cf * 0.33)));
+                int nearTop = (int) (rows * 0.80 + u * 1.4 * Math.sin(cf * 0.09 + 0.5));
+                art.fill(px, Math.max(by + farTop * p, y0), px1, y1, Ui.blend(BANNER, far, t));
+                art.fill(px, Math.max(by + midTop * p, y0), px1, y1, Ui.blend(BANNER, mid, t));
+                // pines on the mid ridge
+                int oc = (int) Math.floor(cf);
+                double pine = 0;
+                for (int k = -4; k <= 4; k++) {
+                    int hs = hash(oc + k, 99);
+                    if ((hs & 7) == 0) {
+                        int th = 4 + ((hs >>> 4) & 7);
+                        pine = Math.max(pine, th - Math.abs(cf - (oc + k + 0.5)) * 2);
+                    }
+                }
+                int nTop = nearTop;
+                if (pine > 0) {
+                    nTop = Math.min(nTop, (int) Math.round(midTop + u * (3 - pine)));
+                }
+                art.fill(px, Math.max(by + nTop * p, y0), px1, y1, Ui.blend(BANNER, near, t));
+            }
+            art.upload();
+        }
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, BANNER_TEX, bx, by, 0.0F, 0.0F, bw, bh, bw, bh, 0xFFFFFFFF);
+
+        // twinkling stars, live: same placement as the stars in the cached art
+        for (int c = 0; c < cols; c++) {
+            int px = sceneX + c * p;
+            int px1 = Math.min(px + p, bx + bw);
+            float t = Math.min(1.0F, c / (float) fade);
+            t = t * t * (3 - 2 * t);
+            int mdx = c - moonC;
+            for (int row = 1; row < rows / 2; row++) {
+                int hs = hash(c, row);
+                if (Math.floorMod(hs, starOdds) == 0 && Math.abs(mdx) > moonR + 6 * u && (hs & 64) != 0 && (now / 600L + (hs >>> 8)) % 5L == 0L) {
+                    int sy = by + row * p;
+                    if (sy >= by + 1 && sy + p <= by + bh - 1 && px1 <= bx + bw - rd) {
+                        g.fill(px, sy, px1, sy + p, Ui.blend(BANNER, 0xFF8F8AB8, t * 0.9F));
+                    }
+                }
+            }
+        }
+        pose.popMatrix();
+
+        // title over the left side
+        int titleY = y + (h - 30) / 2;
+        this.scaled(g, Component.literal(title), x + 14, titleY, 2.0F, 0xFFFFFFFF);
+        g.text(this.font, this.font.plainSubstrByWidth(sub, w * 2 / 5 + 20), x + 15, titleY + 22, NAV_TEXT, false);
+        if (master != null) {
+            float s = (float) (Math.max(1L, Math.round(2.0 * gs)) / gs);
+            this.masterControls(g, master, x + 14 + Math.round(this.font.width(title) * s) + 10, titleY + 1);
+        }
+    }
+
+    /** A whole-category module's state, its switch and a button to its settings page, beside the banner title. */
+    private void masterControls(GuiGraphicsExtractor g, Tabs.Tab tab, int tx, int ty) {
+        boolean on = Modules.on(tab);
+        float t = this.ui.tween("master:" + tab.name(), on, 180);
+        String st = on ? "On" : "Off";
+        int pw = this.font.width(st) + 14;
+        GuiUtil.roundedRect(g, tx, ty, pw, 14, 7, Ui.blend(0x33FFFFFF, 0x333ECF8E, t));
+        GuiUtil.roundedRect(g, tx + 5, ty + 5, 4, 4, 2, Ui.blend(FAINT, GREEN, t));
+        g.text(this.font, st, tx + 11, ty + 3, Ui.blend(MUTED, GREEN, t), false);
+        tx += pw + 6;
+        this.switchAt(g, "master:" + tab.name(), tx, ty + 1, 24, 13, on, null);
+        this.ui.hit(tx, ty - 2, 24, 18, () -> Modules.set(tab, !Modules.on(tab)));
+        tx += 30;
+        String set = "Settings";
+        int bw = 12 + 4 + this.font.width(set) + 12;
+        float hv = this.ui.ease("masterSet", this.over(tx, ty - 1, bw, 16) ? 1.0F : 0.0F);
+        GuiUtil.roundedRect(g, tx, ty - 1, bw, 16, 5, Ui.blend(CHIP, CHIP_HOVER, hv));
+        Icons.draw(g, "gear", tx + 6, ty + 1, 11, Ui.blend(MUTED, TEXT, hv));
+        g.text(this.font, set, tx + 21, ty + 3, Ui.blend(0xFFC3CAD8, TEXT, hv), false);
+        this.ui.hit(tx, ty - 1, bw, 16, () -> Tabs.open(tab, RyClient.macro()));
+    }
+
+    private int label(GuiGraphicsExtractor g, String text, int x, int y) {
+        g.text(this.font, text, x + 2, y, MUTED, false);
+        return y + 14;
+    }
+
+    // ------------------------------------------------------------------ settings list
+
+    private static final int ROW = 34;
 
     private boolean isEsp(Entry e) {
         return "Mob ESP".equals(e.name());
     }
 
-    private int drawCards(GuiGraphicsExtractor g, List<Entry> entries, int x, int y, int w, int top, int bottom, boolean searching) {
-        if (entries.isEmpty()) {
-            GuiUtil.roundedRect(g, x, y, w, 44, 10, CARD);
-            String t = searching ? "Nothing matches that search." : "Nothing is running yet. Pick a category and flip a switch.";
-            g.text(this.font, t, x + (w - this.font.width(t)) / 2, y + 18, DESC, false);
-            return y + 52;
-        }
-        int cols = w >= 380 ? 2 : 1;
-        int gap = 8;
-        int cardW = (w - gap * (cols - 1)) / cols;
-        for (int i = 0; i < entries.size(); i += cols) {
-            int rowH = 0;
-            for (int c = 0; c < cols && i + c < entries.size(); c++) {
-                rowH = Math.max(rowH, this.cardHeight(entries.get(i + c), cardW));
-            }
-            for (int c = 0; c < cols && i + c < entries.size(); c++) {
-                Entry e = entries.get(i + c);
-                int ex = x + c * (cardW + gap);
-                int eh = this.cardHeight(e, cardW);
-                if (y + eh >= top && y <= bottom) {
-                    this.drawCard(g, e, ex, y, cardW, eh);
-                }
-            }
-            y += rowH + gap;
-        }
-        return y;
+    private int optionsW(int listW) {
+        return listW - 52;
     }
 
-    private void drawCard(GuiGraphicsExtractor g, Entry e, int x, int y, int w, int h) {
+    private int rowHeight(Entry e, int w) {
+        int h = ROW;
+        if (this.isEsp(e) && this.espT > 0.0F) {
+            h += Math.round((this.optionsHeight(this.optionsW(w)) + 8) * this.espT);
+        }
+        return h;
+    }
+
+    private int drawList(GuiGraphicsExtractor g, List<Entry> entries, int x, int y, int w, int top, int bottom, boolean searching) {
+        if (entries.isEmpty()) {
+            GuiUtil.roundedRect(g, x, y, w, 40, 8, CARD);
+            String t = searching ? "Nothing matches that search." : "Nothing here yet.";
+            g.text(this.font, t, x + (w - this.font.width(t)) / 2, y + 16, DESC, false);
+            return y + 48;
+        }
+        int total = 8;
+        for (Entry e : entries) {
+            total += this.rowHeight(e, w);
+        }
+        GuiUtil.roundedRect(g, x, y, w, total, 8, CARD);
+        int ry = y + 4;
+        for (int i = 0; i < entries.size(); i++) {
+            Entry e = entries.get(i);
+            int rh = this.rowHeight(e, w);
+            if (i > 0) {
+                GuiUtil.hairline(g, x + 12, x + w - 12, ry, RULE);
+            }
+            if (ry + rh >= top && ry <= bottom) {
+                this.drawRow(g, e, x + 4, ry, w - 8, rh, w);
+            }
+            ry += rh;
+        }
+        return y + total + 10;
+    }
+
+    private void drawRow(GuiGraphicsExtractor g, Entry e, int x, int y, int w, int h, int listW) {
         boolean esp = this.isEsp(e);
-        boolean open = esp && this.espOpen;
         boolean on = e.on() != null && e.on().getAsBoolean();
-        boolean hov = this.over(x, y, w, h) && this.my >= 0;
-        GuiUtil.roundedRect(g, x, y, w, h, 10, open ? CARD_OPEN : (hov && e.open() != null ? CARD_HOVER : CARD));
+        boolean clickable = e.open() != null || e.flip() != null;
+        float hv = this.ui.ease("row:" + e.name(), clickable && this.over(x, y + 1, w, ROW - 2) ? 1.0F : 0.0F);
+        if (hv > 0.01F) {
+            GuiUtil.roundedRect(g, x, y + 1, w, ROW - 2, 6, alpha(ROW_HOVER, hv));
+        }
         // icon tile
-        GuiUtil.roundedRect(g, x + 10, y + 10, 24, 24, 7, on ? Theme.accent() : CHIP);
-        Icons.draw(g, e.icon(), x + 15, y + 15, 14, on ? Theme.onAccent() : DESC);
-        // text
-        int tx = x + 44;
-        int tw = w - 44 - 44;
-        String name = e.name();
-        g.text(this.font, this.font.plainSubstrByWidth(name, tw), tx, y + 11, TEXT, false);
-        if (esp) {
-            Icons.draw(g, open ? "chevronUp" : "chevronDown", tx + this.font.width(name) + 3, y + 11, 8, FAINT);
-        } else if (e.open() != null && e.on() == null) {
-            Icons.draw(g, "chevronRight", x + w - 18, y + 11, 9, FAINT);
-        }
-        int ly = y + 23;
-        for (String line : this.wrap(e.desc(), tw, 2)) {
-            g.text(this.font, line, tx, ly, DESC, false);
-            ly += 10;
-        }
-        if (e.open() != null) {
-            this.ui.hit(x, y, w, 44, e.open());
-        } else if (e.flip() != null) {
-            this.ui.hit(x, y, w, 44, e.flip());
+        int ix = x + 6;
+        int iy = y + (ROW - 22) / 2;
+        GuiUtil.roundedRect(g, ix, iy, 22, 22, 6, Ui.blend(TILE, 0xFF30374E, hv));
+        Icons.draw(g, e.icon(), ix + 5, iy + 5, 12, iconColor());
+        // right side: switch, then chevron
+        int right = x + w - 6;
+        boolean chevron = e.open() != null && !esp;
+        if (chevron) {
+            int cxp = right - 9 + Math.round(hv * 2.0F); // nudges right on hover
+            Icons.draw(g, "chevronRight", cxp, y + (ROW - 9) / 2, 9, Ui.blend(NAV_TEXT, TEXT, hv));
+            right -= 18;
         }
         if (e.on() != null) {
-            this.switchAt(g, name, x + w - 36, y + 15, 24, 13, on, e.flip());
-            this.ui.hit(x + w - 42, y + 8, 38, 28, e.flip());
+            int sw = 24;
+            int sh = 13;
+            this.switchAt(g, e.name(), right - sw, y + (ROW - sh) / 2, sw, sh, on, e.flip());
+            right -= sw + 8;
         }
-        if (open) {
-            this.drawOptions(g, x + 44, y + h - 8 - this.optionsHeight(w - 46 - 10), w - 46 - 10);
+        // text
+        int tx = ix + 30;
+        int tw = right - tx;
+        String name = this.font.plainSubstrByWidth(e.name(), tw);
+        g.text(this.font, name, tx, y + 7, TEXT, false);
+        if (esp) {
+            Ui.chevron(g, tx + this.font.width(name) + 4, y + 7, 8, Ui.blend(FAINT, TEXT, hv), this.espT, false);
         }
+        String d = e.desc();
+        if (this.font.width(d) > tw) {
+            d = this.font.plainSubstrByWidth(d, tw - this.font.width("...")) + "...";
+        }
+        g.text(this.font, d, tx, y + 19, DESC, false);
+        // clicks: the last hit added wins, so the whole row goes first and the switch on top of it
+        if (e.open() != null) {
+            this.ui.hit(x, y, w, ROW, e.open());
+        } else if (e.flip() != null) {
+            this.ui.hit(x, y, w, ROW, e.flip());
+        }
+        if (e.on() != null) {
+            this.ui.hit(right + 2, y + 4, 36, ROW - 8, e.flip());
+        }
+        // Mob ESP options unroll under the row: clipped to the open part, sliding down into place
+        if (esp && this.espT > 0.01F) {
+            int ct = Math.max(this.viewTop, y + ROW);
+            int cb = Math.max(ct, Math.min(this.viewBottom, y + h));
+            g.enableScissor(x, ct, x + w, cb);
+            this.ui.clip(ct, cb);
+            int slide = Math.round((1.0F - this.espT) * -8.0F);
+            this.drawOptions(g, tx, y + ROW + slide, this.optionsW(listW));
+            g.disableScissor();
+            this.ui.clip(this.viewTop, this.viewBottom);
+        }
+    }
+
+    private int drawQuick(GuiGraphicsExtractor g, List<Quick> quick, int x, int y, int w) {
+        for (Quick q : quick) {
+            int h = 24;
+            boolean on = q.on().getAsBoolean();
+            float hv = this.ui.ease("quick:" + q.name(), this.over(x, y, w, h) ? 1.0F : 0.0F);
+            GuiUtil.roundedRect(g, x, y, w, h, 7, Ui.blend(CARD, CARD_HOVER, hv));
+            g.text(this.font, this.font.plainSubstrByWidth(q.name(), w - 60), x + 12, y + (h - 8) / 2, TEXT, false);
+            this.switchAt(g, "q:" + q.name(), x + w - 12 - 24, y + (h - 13) / 2, 24, 13, on, q.flip());
+            this.ui.hit(x, y, w, h, q.flip());
+            y += h + 5;
+        }
+        return y + 5;
     }
 
     // ------------------------------------------------------------------ Mob ESP options
@@ -1252,7 +1716,10 @@ public class DashboardScreen extends Screen {
             this.focus = this.adding ? 2 : 1;
         }
         this.typing().append(e.codepointAsString());
-        this.scroll = this.focus == 1 ? 0 : this.scroll;
+        if (this.focus == 1) {
+            this.scroll = 0;
+            this.ui.snap("scroll", 0.0F);
+        }
         return true;
     }
 

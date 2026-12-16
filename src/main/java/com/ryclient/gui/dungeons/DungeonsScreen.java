@@ -99,7 +99,8 @@ public class DungeonsScreen extends DungeonsScreenBase {
                 var1.fill(this.left + 6, var7 - 3, this.left + 8, var7 + 11, Theme.accent());
             }
 
-            var1.text(this.font, SECTIONS[var20], this.left + 14, var7, var10 ? Theme.accent() : -724230, false);
+            com.ryclient.gui.render.Icons.draw(var1, com.ryclient.gui.render.Icons.forSection(SECTIONS[var20]), this.left + 14, var7 - 1, 10, var10 ? Theme.accent() : -6382936);
+            var1.text(this.font, SECTIONS[var20], this.left + 29, var7, var10 ? Theme.accent() : -724230, false);
             final int fi = var20;
             this.ui.hit(this.left + 6, var7 - 4, this.catW - 12, 16, () -> {
                 OPEN.add(FEATURES[fi]);

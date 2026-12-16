@@ -197,6 +197,29 @@ public abstract class ModConfigSections {
         public int playerDist = 3;
         public String playerWhitelist = "";
         public boolean flash = true;
+        /** Player nearby: they have to stay that close this many seconds. */
+        public int playerSec = 5;
+        /** An invisible or vanished player close to you (staff often watch like this). */
+        public boolean invisible = true;
+        public int invisDist = 10;
+        /** Blocks suddenly appearing right around you (boxed in), not regrowing ores/logs. */
+        public boolean blocks = true;
+        /** A menu opened that the macro didn't open: alert only, doesn't stop anything. */
+        public boolean menu = true;
+        /** When one goes off: bring the game window to the front. */
+        public boolean tabIn = true;
+        /** When one goes off: a Windows notification. */
+        public boolean notify = true;
+        /** Macro guards: hold every macro while the server lags (low TPS, frozen, actions not confirmed). */
+        public boolean guardLag = true;
+        /** Macro guards: wait a moment after the server moves you before acting again. */
+        public boolean guardSettle = true;
+        /** Macro guards: let go of movement keys while any menu is open (no walking in menus). */
+        public boolean guardMenuKeys = true;
+        /** Macro guards: break blocks a bit inside the max reach, so lag never puts a hit out of range. */
+        public boolean guardReach = true;
+        /** A block that comes straight back after breaking it (refused by the server): leave it alone a minute. */
+        public boolean bounce = true;
 
         void sanitize() {
             this.health = Math.clamp((long)this.health, 0, 90);
@@ -210,6 +233,8 @@ public abstract class ModConfigSections {
             this.then = Math.clamp((long)this.then, 0, 2);
             this.velocityMin = Math.clamp(this.velocityMin, 0.1, 5.0);
             this.playerDist = Math.clamp((long)this.playerDist, 1, 10);
+            this.playerSec = Math.clamp((long)this.playerSec, 0, 60);
+            this.invisDist = Math.clamp((long)this.invisDist, 2, 32);
             if (this.wordList == null) {
                 this.wordList = "";
             }
@@ -244,21 +269,24 @@ public abstract class ModConfigSections {
     }
 
     public static final class Foraging {
-        /** Breaking without turning: 0 off, 1 no rotate (server-side aim), 2 nuker (RDBT style). */
+        /** Breaking without turning: 0 off, 1 no rotate (server-side aim), 2 nuker (Meteor-style targeting). */
         public int nuke = 0;
+        public MeteorOptions meteor = new MeteorOptions();
         /** Nuker on: walk to more trees when nothing is in reach (off: stand still). */
         public boolean nukeMove = false;
         /** No rotate nuker: most the fake aim may turn in one tick, in degrees (0 = no limit). */
         public int nukeTurn = 55;
         /** Nuker: turn the real camera (humanized) onto blocks that take more than a hit, so it looks like legit mining. */
         public boolean nukeLook = true;
+        /** Nuker: pause while the server lags (low TPS, frozen, breaks not confirmed) and resume once it's stable. */
+        public boolean nukeLagSafe = true;
         public int trees = 0;
         public List<String> blocks = new ArrayList<>();
         public int order = 1;
         public boolean easyWay = true;
         public boolean untilGift = true;
         public boolean lean = true;
-        public int range = 24;
+        public int range = 96;
         public int minLogs = 4;
         public int smallMax = 40;
         public int largeMin = 120;
@@ -311,7 +339,7 @@ public abstract class ModConfigSections {
 
             this.trees = Math.clamp((long)this.trees, 0, com.ryclient.foraging.TreeKinds.MODES.length - 1);
             this.order = Math.clamp((long)this.order, 0, 2);
-            this.range = Math.clamp((long)this.range, 8, 96);
+            this.range = Math.clamp((long)this.range, 8, 256);
             if (this.branchSizes == null || this.branchSizes.length != 3) {
                 this.branchSizes = new boolean[]{false, this.branchWarp, this.branchWarp};
             }
@@ -426,6 +454,16 @@ public abstract class ModConfigSections {
         public int samples = 0;
     }
 
+    public static final class MeteorOptions {
+        public int mode=1, shape=0, sort=1, range=4, delay=0, limit=1;
+        public int up=1, down=1, left=1, right=1, forward=1, back=1;
+        public boolean allBlocks=false, lowLoad=true;
+        public boolean suitable=false, swing=true;
+        public boolean packets=false, rotate=false, outline=true, animate=true;
+        public int listMode=0, hue=220, duration=8;
+        public String ids="";
+    }
+
     public static final class Mining {
         public int priority = 0;
         public int msbPriority = 0;
@@ -441,6 +479,12 @@ public abstract class ModConfigSections {
         public double closerRadius = 4.5;
         public boolean chasePriority = true;
         public boolean sneak = false;
+        /** Swap lobbies (warp away and back) when nothing has been mined for hubSwapSec: fresh blocks, e.g. wheat. */
+        /** Excavator macro: ticks between clicks, or no delay at all. */
+        public int excavatorDelay = 5;
+        public boolean excavatorNoDelay = false;
+        public boolean hubSwap = false;
+        public int hubSwapSec = 15;
         public int scanRange = 24;
         public int giveUpSec = 20;
         public boolean reclick = true;
@@ -462,14 +506,17 @@ public abstract class ModConfigSections {
         public List<String> blatantBlocks = new ArrayList<>();
         /** Strafe along a row of target blocks (normal blocks), like walking a strip. */
         public boolean rowStrafe = true;
-        /** Breaking without turning: 0 off, 1 no rotate (server-side aim), 2 nuker (RDBT style). */
+        /** Breaking without turning: 0 off, 1 no rotate (server-side aim), 2 nuker (Meteor-style targeting). */
         public int nuke = 0;
+        public MeteorOptions meteor = new MeteorOptions();
         /** Nuker on: walk/teleport to more blocks when nothing is in reach (off: stand still). */
         public boolean nukeMove = false;
         /** No rotate nuker: most the fake aim may turn in one tick, in degrees (0 = no limit). */
         public int nukeTurn = 55;
         /** Nuker: turn the real camera (humanized) onto blocks that take more than a hit, so it looks like legit mining. */
         public boolean nukeLook = true;
+        /** Nuker: pause while the server lags (low TPS, frozen, breaks not confirmed) and resume once it's stable. */
+        public boolean nukeLagSafe = true;
         public boolean qolAutoMine = false;
         public List<String> qolBlocks = new ArrayList<>();
         public int qolPreset = 5;

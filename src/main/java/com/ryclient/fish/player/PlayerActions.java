@@ -16,6 +16,7 @@ public final class PlayerActions {
     }
 
     public static void useHeldItem(Minecraft var0, LocalPlayer var1) {
+        com.ryclient.core.Failsafes.ownUse(var1);
         click(var0.options.keyUse);
     }
 

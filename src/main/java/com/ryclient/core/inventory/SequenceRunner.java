@@ -147,6 +147,10 @@ public class SequenceRunner {
                 }
 
                 String var30 = var23.startsWith("/") ? var23.substring(1) : var23;
+                if (var30.trim().equalsIgnoreCase("bz") || var30.trim().equalsIgnoreCase("bazaar")) {
+                    // opens it with /bz, or walks to the Bazaar NPC when there is no Booster Cookie
+                    return BazaarAccess.step(this, var1, this.stepTicks);
+                }
                 var1.player.connection.sendCommand(var30);
                 return SequenceRunner.StepResult.NEXT;
             case "waitscreen":

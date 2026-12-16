@@ -68,6 +68,8 @@ public final class SafetyPage {
         var2 = s.toggleRow(
             var1, "fsSound", UiText.title("fsSound"), UiText.desc("fsSound"), var2, var4.sound, () -> var4.sound = !var4.sound
         );
+        var2 = s.toggleRow(var1, "fsTabIn", UiText.title("fsTabIn"), UiText.desc("fsTabIn"), var2, var4.tabIn, () -> var4.tabIn = !var4.tabIn);
+        var2 = s.toggleRow(var1, "fsNotify", UiText.title("fsNotify"), UiText.desc("fsNotify"), var2, var4.notify, () -> var4.notify = !var4.notify);
         s.sectionY[1] = var2 + s.scroll;
         var2 = s.sub(var1, "You", var2);
         var2 = s.toggleRow(var1, "fsDeath", UiText.title("fsDeath"), UiText.desc("fsDeath"), var2, var4.death, () -> var4.death = !var4.death);
@@ -181,6 +183,7 @@ public final class SafetyPage {
         var2 = s.toggleRow(
             var1, "fsSlot", UiText.title("fsSlot"), UiText.desc("fsSlot"), var2, var4.slot, () -> var4.slot = !var4.slot
         );
+        var2 = s.toggleRow(var1, "fsMenu", UiText.title("fsMenu"), UiText.desc("fsMenu"), var2, var4.menu, () -> var4.menu = !var4.menu);
         s.sectionY[4] = var2 + s.scroll;
         var2 = s.sub(var1, "Players", var2);
         var2 = s.toggleRow(
@@ -215,7 +218,38 @@ public final class SafetyPage {
                 1.0,
                 SkillsScreen.BLOCKS_U
             );
+            var2 = s.slider(
+                var1,
+                "fsNearSec",
+                UiText.title("fsNearSec"),
+                UiText.desc("fsNearSec"),
+                var2,
+                () -> var4.playerSec,
+                var1x -> var4.playerSec = (int)var1x,
+                0.0,
+                30.0,
+                1.0,
+                SkillsScreen.SECS
+            );
         }
+
+        var2 = s.toggleRow(var1, "fsInvis", UiText.title("fsInvis"), UiText.desc("fsInvis"), var2, var4.invisible, () -> var4.invisible = !var4.invisible);
+        if (var4.invisible) {
+            var2 = s.slider(
+                var1,
+                "fsInvisD",
+                UiText.title("fsInvisD"),
+                UiText.desc("fsInvisD"),
+                var2,
+                () -> var4.invisDist,
+                var1x -> var4.invisDist = (int)var1x,
+                2.0,
+                32.0,
+                1.0,
+                SkillsScreen.BLOCKS_U
+            );
+        }
+        var2 = s.toggleRow(var1, "fsBlocks", UiText.title("fsBlocks"), UiText.desc("fsBlocks"), var2, var4.blocks, () -> var4.blocks = !var4.blocks);
 
         var2 = s.textRow(
             var1,
@@ -243,7 +277,7 @@ public final class SafetyPage {
             var2 = s.textRow(var1, "fsWordList", UiText.title("fsWordList"), UiText.desc("fsWordList"), var2, var4.wordList, "words", 300, var1x -> var4.wordList = var1x.trim());
         }
 
-        return s.toggleRow(
+        var2 = s.toggleRow(
             var1,
             "fsMsg",
             UiText.title("fsMsg"),
@@ -252,6 +286,12 @@ public final class SafetyPage {
             var4.messages,
             () -> var4.messages = !var4.messages
         );
+        var2 = s.sub(var1, "Macro guards", var2);
+        var2 = s.toggleRow(var1, "gBounce", UiText.title("gBounce"), UiText.desc("gBounce"), var2, var4.bounce, () -> var4.bounce = !var4.bounce);
+        var2 = s.toggleRow(var1, "gLag", UiText.title("gLag"), UiText.desc("gLag"), var2, var4.guardLag, () -> var4.guardLag = !var4.guardLag);
+        var2 = s.toggleRow(var1, "gSettle", UiText.title("gSettle"), UiText.desc("gSettle"), var2, var4.guardSettle, () -> var4.guardSettle = !var4.guardSettle);
+        var2 = s.toggleRow(var1, "gMenuKeys", UiText.title("gMenuKeys"), UiText.desc("gMenuKeys"), var2, var4.guardMenuKeys, () -> var4.guardMenuKeys = !var4.guardMenuKeys);
+        return var2;
     }
 
     static int safetyBody(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {

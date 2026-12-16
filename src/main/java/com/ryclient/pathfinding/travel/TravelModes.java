@@ -57,6 +57,11 @@ public final class TravelModes {
         activeAt = System.currentTimeMillis();
     }
 
+    /** The module that moved you in the last 0.5 s, or null. */
+    public static Module now() {
+        return System.currentTimeMillis() - activeAt < 500L ? active : null;
+    }
+
     /** Allowed for whichever module moved you in the last 0.5 s (anything else, like /h goto, is always allowed). */
     public static boolean allowsNow(Mode mode) {
         return allows(System.currentTimeMillis() - activeAt < 500L ? active : null, mode);

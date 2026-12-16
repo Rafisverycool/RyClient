@@ -280,28 +280,27 @@ public final class TreeScanner {
         return true;
     }
 
-    /** One of these at random: the fuller it is and the shorter the walk there, the more likely. */
+    /**
+     * The closest of these to get to (the real walk there for near ones, distance for far ones), among the ones that
+     * are mostly whole. It used to pick at random weighted by that, so it sometimes went for a further tree.
+     */
     private static Found choose(ArrayList<Found> l) {
         if (l.size() == 1) {
             return l.get(0);
         }
         LocalPlayer p = Minecraft.getInstance().player;
-        double[] w = new double[l.size()];
-        double sum = 0.0;
-        for (int i = 0; i < w.length; i++) {
-            Found f = l.get(i);
-            double full = Math.min(1.0, (double)f.logs().size() / Math.max(1, f.mem().full));
-            w[i] = full * full * (p == null ? 1.0 : easy(p, f));
-            sum += w[i];
-        }
-        double r = RNG.nextDouble() * sum;
-        for (int i = 0; i < w.length; i++) {
-            r -= w[i];
-            if (r < 0.0) {
-                return l.get(i);
+        Found best = null;
+        double bestScore = -1.0;
+        for (Found f : l) {
+            double full = Math.min(1.0, (double) f.logs().size() / Math.max(1, f.mem().full));
+            // nearly-empty trees (mostly cut by others) lose to a full one a bit further away
+            double score = (p == null ? 1.0 : easy(p, f)) * (full < 0.5 ? 0.5 : 1.0);
+            if (score > bestScore) {
+                bestScore = score;
+                best = f;
             }
         }
-        return l.get(l.size() - 1);
+        return best;
     }
 
     /** How easy a tree is to get to, up to 1. Near ones by the real walk there, far ones (it warps) by distance. */
@@ -336,13 +335,40 @@ public final class TreeScanner {
         ArrayList<BlockPos> var4 = new ArrayList<>();
         MutableBlockPos var5 = new MutableBlockPos();
 
-        for (int var6 = -var1; var6 <= var1; var6++) {
-            for (int var7 = -var1; var7 <= var1; var7++) {
-                if (var6 * var6 + var7 * var7 <= var1 * var1) {
-                    for (int var8 = -var2; var8 <= var3; var8++) {
-                        var5.set(var0.getX() + var6, var0.getY() + var8, var0.getZ() + var7);
-                        if (isLog(var5) && !Forager.skip.containsKey(var5) && !Forager.nearRegrowing(var5)) {
-                            var4.add(var5.immutable());
+        // chunk by chunk, 16-block section by section: a section with no log block in it at all is skipped whole
+        // (the game keeps a palette per section), so a radius of 200+ costs about what 24 did block by block
+        int yLo = var0.getY() - var2;
+        int yHi = var0.getY() + var3;
+        long r2 = (long) var1 * var1;
+        for (int cx = (var0.getX() - var1) >> 4; cx <= (var0.getX() + var1) >> 4; cx++) {
+            for (int cz = (var0.getZ() - var1) >> 4; cz <= (var0.getZ() + var1) >> 4; cz++) {
+                if (!Forager.level.hasChunk(cx, cz)) {
+                    continue;
+                }
+                net.minecraft.world.level.chunk.LevelChunk chunk = Forager.level.getChunk(cx, cz);
+                net.minecraft.world.level.chunk.LevelChunkSection[] sections = chunk.getSections();
+                for (int band = yLo & ~15; band <= yHi; band += 16) {
+                    int idx = chunk.getSectionIndex(band);
+                    if (idx < 0 || idx >= sections.length) {
+                        continue;
+                    }
+                    net.minecraft.world.level.chunk.LevelChunkSection sec = sections[idx];
+                    if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(st -> Forager.logs.contains(st.getBlock()))) {
+                        continue;
+                    }
+                    for (int x = cx << 4; x < (cx << 4) + 16; x++) {
+                        for (int z = cz << 4; z < (cz << 4) + 16; z++) {
+                            long dx = x - var0.getX();
+                            long dz = z - var0.getZ();
+                            if (dx * dx + dz * dz > r2) {
+                                continue;
+                            }
+                            for (int y = Math.max(band, yLo); y <= Math.min(band + 15, yHi); y++) {
+                                var5.set(x, y, z);
+                                if (isLog(var5) && !Forager.skip.containsKey(var5) && !Forager.nearRegrowing(var5)) {
+                                    var4.add(var5.immutable());
+                                }
+                            }
                         }
                     }
                 }
@@ -442,7 +468,7 @@ public final class TreeScanner {
                                 return found;
                             }
                             found.add(f);
-                            if (found.size() >= 3) {
+                            if (found.size() >= 5) {
                                 return found;
                             }
                         }

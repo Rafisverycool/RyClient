@@ -50,8 +50,13 @@ public final class MinerTargets {
     }
 
     public static int kind(BlockState var0) {
+        if (Miner.running() && Miner.cfg().nuke==com.ryclient.core.Nuker.NUKER) {
+            var options=Miner.cfg().meteor;
+            if (options!=null && options.listMode!=0 && !com.ryclient.core.Nuker.permitted(options,
+                    BuiltInRegistries.BLOCK.getKey(var0.getBlock()).toString())) return -1;
+        }
         if (Miner.mode == Miner.Mode.CUSTOM) {
-            return Miner.customList.contains(var0.getBlock()) ? 4 : -1;
+            return Miner.priorities.containsKey(var0.getBlock()) ? 4 : -1;
         } else if (var0.is(Blocks.WOOL.pick(DyeColor.LIGHT_BLUE))) {
             return 0;
         } else if (var0.is(Blocks.PRISMARINE) || var0.is(Blocks.PRISMARINE_BRICKS)) {
@@ -65,7 +70,7 @@ public final class MinerTargets {
 
     static int rank(int var0, BlockState var1) {
         if (var0 == 4) {
-            return Math.max(0, Miner.customList.indexOf(var1.getBlock()));
+            return Miner.priorities.getOrDefault(var1.getBlock(),0);
         } else {
             ModConfig.Mining var2 = Miner.cfg();
             if (var0 == 3) {

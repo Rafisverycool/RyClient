@@ -103,11 +103,39 @@ public final class AotvTravel {
             Walker.aotvCool--;
         }
 
-        if (Walker.aotvBack >= 0 && (Walker.aotvCool > 0 && Walker.aotvCool <= 6 || Walker.aotvCool == 0 && ++Walker.aotvHeld > 6)) {
-            PlayerActions.selectSlot(var1, Walker.aotvBack);
-            Walker.aotvBack = -1;
-            Walker.aotvHeld = 0;
+        // keep the AOTV in hand for the whole walk so hops chain without swapping back and forth;
+        // Walker.stop() puts the old item (axe/drill) back when the walk ends
+
+        // open ground to the end of the route: more than 12 blocks to go and nothing but air at body height on a
+        // straight line there. Then a plain AOTV hop is fine even on a short trip or a slightly curved path
+        boolean open = false;
+        Vec3 openEnd = null;
+        if (ModConfig.get().rotation.walkAotv && var1.onGround()) {
+            Vec3 end = PathSmoother.pointAt(var4);
+            // foraging: a tree 6+ blocks off in a clear line is worth a hop too (the teleport stops at the tree)
+            double openFrom = com.ryclient.pathfinding.travel.TravelModes.now() == com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING ? 6.0 : 12.0;
+            open = PathSearch.flat(var3, end) > openFrom && Math.abs(end.y - Walker.groundY) <= 1.5 && airLine(var2, var3, end, Walker.groundY);
+            openEnd = end;
         }
+        // a run of 1-block steps up ahead (2+ in the next 12 blocks): one AOTV climbs them (the teleport steps up
+        // a block at a time on its way) instead of jumping every one
+        int steps = 0;
+        if (ModConfig.get().rotation.walkAotv && var1.onGround() && var4 - Walker.routeS > 3.0) {
+            double prevY = Walker.groundY;
+            for (double d = 1.0; d <= 12.0; d += 1.0) {
+                double y = PathSmoother.pointAt(Math.min(var4, Walker.routeS + d)).y;
+                if (y - prevY > 0.5 && y - prevY < 1.3) {
+                    steps++;
+                    prevY = y;
+                } else if (y < prevY - 0.5) {
+                    steps = 0; // it goes down again: not a climb
+                    break;
+                }
+            }
+        }
+        // two 1-block rises in a row (a ledge that takes 2 jumps) is enough
+        boolean stairs = steps >= 2;
+        double climbEnd = stairs ? Math.min(var4 - Walker.routeS, 10.0) : 16.0;
 
         if (ModConfig.get().rotation.walkAotv
             && com.ryclient.pathfinding.travel.TravelModes.allowsNow(com.ryclient.pathfinding.travel.TravelModes.Mode.GROUND)
@@ -116,12 +144,12 @@ public final class AotvTravel {
             && var7 == null
             && !Walker.watching
             && !var0.options.keyShift.isDown()
-            && !(var4 - Walker.routeS < 40.0)
+            && !(var4 - Walker.routeS < (open || stairs ? (stairs ? 3.0 : 6.0) : 24.0))
             && var1.onGround()
             && !var1.isInWater()
             && !var1.isInLava()
             && !(Math.abs(var1.getDeltaMovement().y) > 0.25)
-            && Hunter.mana() >= 100
+            && Hunter.mana() >= hopCost(var1)
             && !LobbySwap.lowMana()) {
             int var9 = -1;
             byte var10 = 0;
@@ -142,9 +170,10 @@ public final class AotvTravel {
             }
 
             if (var9 >= 0) {
-                for (double var21 = 4.0; var21 <= 16.0; var21 += 4.0) {
+                for (double var21 = 4.0; var21 <= climbEnd; var21 += (stairs ? 2.0 : 4.0)) {
                     Vec3 var13 = PathSmoother.pointAt(Math.min(var4, Walker.routeS + var21));
-                    if (Math.abs(Rotator.wrap(Rotator.anglesTo(var3, var13)[0] - var6)) > 25.0F || Math.abs(var13.y - Walker.groundY) > 1.5) {
+                    if (!open && (Math.abs(Rotator.wrap(Rotator.anglesTo(var3, var13)[0] - var6)) > 25.0F
+                        || (stairs ? var13.y - Walker.groundY > 4.5 || var13.y < Walker.groundY - 0.5 : Math.abs(var13.y - Walker.groundY) > 1.5))) {
                         return;
                     }
                 }
@@ -155,7 +184,11 @@ public final class AotvTravel {
                     Vec3 var22 = teleportEnd(var2, var1, var10);
                     if (var22 != null) {
                         double var23 = PathSearch.flat(var3, var22);
-                        if (!(var23 < var10 - 2.5) && !(PathSearch.flat(var22, PathSmoother.pointAt(Math.min(var4, Walker.routeS + var23))) > 1.5)) {
+                        // open line: a short hop is fine if it ends near the end of the route (it stopped at the tree)
+                        boolean nearEnd = open && openEnd != null && PathSearch.flat(var22, openEnd) <= 3.0 && var23 >= 3.0;
+                        // the end is closer than a full hop: only a hop that stops near it (never one that flies past)
+                        boolean short_ = open && openEnd != null && PathSearch.flat(var3, openEnd) < var10 - 1.0;
+                        if ((nearEnd || !short_ && !(var23 < (stairs ? 2.5 : var10 - 2.5))) && (!stairs || var22.y >= Walker.groundY + 1.5) && !(PathSearch.flat(var22, PathSmoother.pointAt(Math.min(var4, Walker.routeS + var23))) > (open ? 2.5 : 1.5))) {
                             int var14 = (int)Math.floor(var22.x);
                             int var15 = (int)Math.floor(var22.z);
                             int var16 = (int)Math.floor(var22.y + 0.01);
@@ -180,7 +213,7 @@ public final class AotvTravel {
                                     PlayerActions.selectSlot(var1, var9);
                                 } else {
                                     PlayerActions.useHeldItem(var0, var1);
-                                    Walker.aotvCool = 10;
+                                    Walker.aotvCool = 6;
                                     Walker.resync = 12;
                                 }
                             }
@@ -335,6 +368,53 @@ public final class AotvTravel {
         }
 
         return false;
+    }
+
+    /** Mana for one AOTV hop: "Instant Transmission ... Mana Cost: N" on the item, else 50. Unknown mana: allowed. */
+    static int hopCost(LocalPlayer p) {
+        if (Hunter.mana() < 0) {
+            return Integer.MIN_VALUE;
+        }
+        for (int i = 0; i < 9; i++) {
+            net.minecraft.world.item.ItemStack st = p.getInventory().getItem(i);
+            String n = InventoryHelper.name(st);
+            if (!n.contains("Aspect of the Void") && !n.contains("Aspect of the End")) {
+                continue;
+            }
+            boolean inst = false;
+            for (String line : InventoryHelper.lore(st)) {
+                if (line.contains("Instant Transmission")) {
+                    inst = true;
+                } else if (inst && line.contains("Ability:")) {
+                    break;
+                }
+                if (inst) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("Mana Cost:\\s*([\\d,]+)").matcher(line);
+                    if (m.find()) {
+                        return Integer.parseInt(m.group(1).replace(",", ""));
+                    }
+                }
+            }
+            break;
+        }
+        return 50;
+    }
+
+    /** Your body fits all along the straight line from a to b at height y (nothing but air in between). */
+    /** Nothing but air at body height on the straight line from a to b (on a's ground level). */
+    public static boolean clearLine(BlockGetter level, Vec3 a, Vec3 b) {
+        return airLine(level, a, b, a.y);
+    }
+
+    static boolean airLine(BlockGetter level, Vec3 a, Vec3 b, double y) {
+        double len = PathSearch.flat(a, b);
+        for (double d = 0.5; d < len; d += 0.4) {
+            double t = d / len;
+            if (!fits(level, a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean fits(BlockGetter var0, double var1, double var3, double var5) {

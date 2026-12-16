@@ -91,8 +91,8 @@ public final class EtherwarpPrediction {
 
     public static boolean canLand(BlockGetter world, BlockPos pos) {
         BlockState state = world.getBlockState(pos);
-        if (passable(world, pos, state)) {
-            return false;
+        if (passable(world, pos, state) || WarpTo.running() && state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
+            return false; // WarpTo only: leaves are a tree canopy with no way down (warped onto treetops over and over)
         } else {
             VoxelShape shape = state.getCollisionShape(world, pos, CollisionContext.empty());
             int offset = shape.isEmpty() ? 1 : Math.max(1, (int)Math.ceil(shape.max(Axis.Y)));

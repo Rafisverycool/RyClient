@@ -224,6 +224,18 @@ public class RyClient implements ClientModInitializer {
         openPage = var0;
     }
 
+    /** Stops whatever macro is running (craft, bazaar, altar), and lets go of walking and looking. */
+    public static void stopAll(Minecraft mc) {
+        if (macro.running()) {
+            macro.stop(mc, "Stopped.");
+        }
+        if (craft.running()) {
+            craft.stop(mc, "Craft mode stopped.");
+        }
+        com.ryclient.pathfinding.Walker.stop();
+        com.ryclient.rotation.Rotator.settle();
+    }
+
     public static boolean anyRunning() {
         return macro.running() || craft.running();
     }

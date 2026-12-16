@@ -132,6 +132,7 @@ public final class WarpTo {
 
     /** For a macro that walks the last bit itself: lands near the spot instead of teleporting again to be exactly on it. */
     public static void startNear(Minecraft mc, BlockPos spot) {
+        spot = easierEdge(mc, spot);
         start(mc, spot, null);
         if (running()) {
             near = true;
@@ -140,6 +141,144 @@ public final class WarpTo {
     }
 
     private static boolean near;
+    /** The first hop of this warp has been checked (see tick). */
+    private static boolean firstChecked;
+    private static BlockPos checkedHop;
+
+    /** Solid blocks (not leaves) above this landing within 12 blocks: a cave or an overhang. */
+    static boolean covered(Minecraft mc, BlockPos land) {
+        net.minecraft.core.BlockPos.MutableBlockPos m = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int dy = 3; dy <= 12; dy++) {
+            m.set(land.getX(), land.getY() + dy, land.getZ());
+            net.minecraft.world.level.block.state.BlockState st = mc.level.getBlockState(m);
+            if (!st.getCollisionShape(mc.level, m).isEmpty() && !(st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // --- mana budget ----------------------------------------------------------------------------------------------
+    /** Mana an etherwarp costs: from the item's lore ("Ether Transmission ... Mana Cost: N"), else learned. */
+    private static double learnedCost = 180.0;
+    private static int lastMana = -1;
+
+    /** The Ether Transmission mana cost written on the warp item in your hotbar, or -1 if it can't be read. */
+    static int loreCost(LocalPlayer p) {
+        int slot = HuntWarps.etherSlot(p);
+        if (slot < 0) {
+            return -1;
+        }
+        boolean ether = false;
+        for (String line : com.ryclient.core.inventory.InventoryHelper.lore(p.getInventory().getItem(slot))) {
+            String l = line.replaceAll("§.", "");
+            if (l.contains("Ether Transmission")) {
+                ether = true;
+            } else if (ether && l.contains("Ability:")) {
+                break; // the next ability: the cost wasn't listed under Ether Transmission
+            }
+            if (ether) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("Mana Cost:\\s*([\\d,]+)").matcher(l);
+                if (m.find()) {
+                    return Integer.parseInt(m.group(1).replace(",", ""));
+                }
+            }
+        }
+        return -1;
+    }
+
+    public static double etherCost(LocalPlayer p) {
+        int lore = p == null ? -1 : loreCost(p);
+        return lore > 0 ? lore : learnedCost;
+    }
+
+    /** Learns the real cost from how much mana a click took (the lore misses mana-cost reductions sometimes). */
+    private static void learnCost(LocalPlayer p) {
+        int m = Hunter.mana();
+        if (lastMana >= 0 && m >= 0 && lastMana - m >= 40) {
+            learnedCost = learnedCost * 0.6 + (lastMana - m) * 0.4;
+        }
+        lastMana = m;
+    }
+
+    /** Enough mana for a warp chain of about this length (each hop ~45 blocks), with one hop's worth to spare? */
+    public static boolean affordable(LocalPlayer p, double dist) {
+        int mana = Hunter.mana();
+        if (mana < 0) {
+            return true; // can't read it: let the warp's own "out of mana" handling deal with it
+        }
+        int hops = Math.max(1, (int) Math.ceil(dist / 45.0));
+        return mana >= hops * etherCost(p);
+    }
+
+    /**
+     * The landing block's top can be nearly out of sight (deep on a ledge above you): the click then misses again
+     * and again. Land instead on the closest block within 4 of it whose top you can clearly see (usually the edge
+     * facing you) and walk the rest.
+     */
+    static BlockPos easierEdge(Minecraft mc, BlockPos spot) {
+        net.minecraft.client.player.LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) {
+            return spot;
+        }
+        net.minecraft.world.phys.Vec3 eye = p.position().add(0.0, EtherRay.eyeHeight(mc), 0.0);
+        BlockPos land = HuntEther.landing(mc, spot) ? spot : HuntEther.ground(mc, spot, 3);
+        if (land == null || topSeen(mc, p, eye, land) >= 0.3) {
+            return spot;
+        }
+        BlockPos best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                for (int dy = -3; dy <= 2; dy++) {
+                    BlockPos c = land.offset(dx, dy, dz);
+                    double off = Math.sqrt(dx * dx + dz * dz + dy * dy);
+                    if (off > 4.5 || off + 0.0 >= bestScore || eye.distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(c)) > 55.0
+                        || !HuntEther.landing(mc, c) || EtherRay.isDead(c)) {
+                        continue;
+                    }
+                    double seen = topSeen(mc, p, eye, c);
+                    if (seen < 0.4) {
+                        continue;
+                    }
+                    double score = off + (1.0 - seen) * 2.0;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = c;
+                    }
+                }
+            }
+        }
+        if (best != null) {
+            com.ryclient.core.Log.log("ether", "landing %s is hard to hit from here: warping to the edge %s instead", com.ryclient.core.Log.p(land), com.ryclient.core.Log.p(best));
+            return best;
+        }
+        return spot;
+    }
+
+    /**
+     * How much of a block you can hit from the eye (0-1): rays at 27 points spread through it, counted when the
+     * first thing they hit is that block, on any face. Etherwarp lands on top of whatever block you aim at, so a
+     * ledge's edge block works through its side even when its top is out of sight.
+     */
+    static double topSeen(Minecraft mc, net.minecraft.client.player.LocalPlayer p, net.minecraft.world.phys.Vec3 eye, BlockPos b) {
+        int hits = 0;
+        double[] o = {0.15, 0.5, 0.85};
+        for (double x : o) {
+            for (double y : o) {
+                for (double z : o) {
+                    net.minecraft.world.phys.Vec3 pt = new net.minecraft.world.phys.Vec3(b.getX() + x, b.getY() + y, b.getZ() + z);
+                    net.minecraft.world.phys.Vec3 end = eye.add(pt.subtract(eye).scale(1.02));
+                    net.minecraft.world.phys.BlockHitResult h = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, end,
+                        net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                    if (h.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && h.getBlockPos().equals(b)) {
+                        hits++;
+                    }
+                }
+            }
+        }
+        return hits / 27.0;
+    }
 
     public static void start(Minecraft var0, BlockPos var1, Entity var2) {
         near = false;
@@ -156,6 +295,12 @@ public final class WarpTo {
                     GoTo.stop(var0, null);
                 }
 
+                double far = var3.position().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(var1));
+                if (!affordable(var3, far)) {
+                    com.ryclient.core.Log.log("ether", "not enough mana for %.0f blocks of warping (%d mana, %.0f a warp): walking instead",
+                        far, Hunter.mana(), etherCost(var3));
+                    return;
+                }
                 Walker.stop();
                 follow = var2;
                 BlockPos var4 = var2 != null ? landNear(var0, var2) : (HuntEther.landing(var0, var1) ? var1 : HuntEther.ground(var0, var1, 3));
@@ -167,6 +312,8 @@ public final class WarpTo {
                     );
                 } else {
                     goal = var4;
+                    firstChecked = false;
+                    checkedHop = null;
                     ticks = 0;
                     retargets = 0;
                     startedAt = System.currentTimeMillis();
@@ -206,6 +353,9 @@ public final class WarpTo {
     }
 
     public static void tick(Minecraft var0) {
+        if (var0.player != null) {
+            learnCost(var0.player);
+        }
         int var1 = cfg().warpKey;
         boolean var2 = var1 >= 0 && InputConstants.isKeyDown(var1);
         if (var2 && !keyDown && var0.gui.screen() == null && var0.player != null) {
@@ -252,7 +402,51 @@ public final class WarpTo {
                         }
                     }
 
+                    // landed close to where it's going (a warp that "walks the rest"): done, walk the last bit. It
+                    // used to replan from here and sometimes turned round to warp somewhere further from the tree
+                    if (near && follow == null && ticks > 2 && var3.onGround()
+                        && var3.position().distanceTo(Vec3.atBottomCenterOf(goal.above())) <= 6.0
+                        && var3.getY() >= goal.getY() - 1.0) { // not down in a pit below it
+                        com.ryclient.core.Log.log("ether", "landed %.1f blocks from %s: close enough, walking the rest",
+                            var3.position().distanceTo(Vec3.atBottomCenterOf(goal.above())), com.ryclient.core.Log.p(goal));
+                        goal = null;
+                        HuntEther.end(var0);
+                        Rotator.settle();
+                        return;
+                    }
+
                     HuntEther.Result var8 = HuntEther.tick(var0, var3, HuntWarps.etherSlot(var3));
+                    // a short warp (walks the rest) whose first hop lands further from the goal than you are now:
+                    // it went up and behind you, then turned all the way round (a 12 block trip spun ~200 degrees
+                    // and cost 2 warps). Walk instead (the walker's AOTV hops take the clear stretches)
+                    BlockPos first = HuntEther.nextHop();
+                    // every hop of a "walk the rest" warp: never down into a cave/pit below the destination (it
+                    // warped into a hollow 5 blocks under the ledge, couldn't see the ledge any more and got stuck)
+                    if (near && follow == null && first != null && !first.equals(checkedHop) && !first.equals(goal)) {
+                        checkedHop = first;
+                        boolean roofed = covered(var0, first) && !covered(var0, goal);
+                        if (roofed || first.getY() < goal.getY() - 3) {
+                            com.ryclient.core.Log.log("ether", "next hop %s is %s: stopping here and walking instead",
+                                com.ryclient.core.Log.p(first), roofed ? "under a roof (cave)" : "far below " + com.ryclient.core.Log.p(goal));
+                            goal = null;
+                            HuntEther.end(var0);
+                            Rotator.settle();
+                            return;
+                        }
+                    }
+                    if (near && follow == null && first != null && !firstChecked) {
+                        firstChecked = true;
+                        Vec3 g = Vec3.atBottomCenterOf(goal.above());
+                        double now = var3.position().distanceTo(g);
+                        if (now < 30.0 && !first.equals(goal) && Vec3.atBottomCenterOf(first.above()).distanceTo(g) > now - 1.0) {
+                            com.ryclient.core.Log.log("ether", "first hop %s goes away from %s (%.0f blocks off): walking instead",
+                                com.ryclient.core.Log.p(first), com.ryclient.core.Log.p(goal), now);
+                            goal = null;
+                            HuntEther.end(var0);
+                            Rotator.settle();
+                            return;
+                        }
+                    }
                     int var5 = HuntEther.hopsLeft();
                     status = var5 < 0 ? "Planning warps" : "Warping (" + var5 + " to go)";
                     if (var8 == HuntEther.Result.NO_MANA) {

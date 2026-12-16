@@ -34,6 +34,7 @@ public abstract class MinePacketMixin {
     )
     private void ryclient$time(ClientboundSetTimePacket var1, CallbackInfo var2) {
         TickGlide.onServerTime(var1.gameTime());
+        com.ryclient.core.LagGuard.onServerTime(var1.gameTime());
     }
 
     @Inject(

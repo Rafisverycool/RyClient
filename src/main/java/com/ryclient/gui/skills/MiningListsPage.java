@@ -41,12 +41,27 @@ public final class MiningListsPage {
     private MiningListsPage() {
     }
 
-    static List<Block> searchBlocks(String var0, int var1) {
+    private static int page;
+    private static List<String> browsing;
+    private static String query="";
+    private static String lastQuery;
+    private static int lastLimit;
+    private static List<Block> matches;
+    static List<Block> searchBlocks(String var0,int var1){
+        if(matches==null || !var0.equals(lastQuery) || var1!=lastLimit){
+            lastQuery=var0;
+            lastLimit=var1;
+            matches=findBlocks(var0,var1);
+        }
+        return matches;
+    }
+
+    private static List<Block> findBlocks(String var0, int var1) {
         if (SkillsScreen.ALL_BLOCKS == null) {
             SkillsScreen.ALL_BLOCKS = new ArrayList<>();
 
             for (Block var3 : BuiltInRegistries.BLOCK) {
-                if (var3.asItem() != Items.AIR) {
+                if (var3 != net.minecraft.world.level.block.Blocks.AIR && var3 != net.minecraft.world.level.block.Blocks.CAVE_AIR && var3 != net.minecraft.world.level.block.Blocks.VOID_AIR) {
                     SkillsScreen.ALL_BLOCKS.add(var3);
                 }
             }
@@ -56,14 +71,14 @@ public final class MiningListsPage {
         ArrayList var10 = new ArrayList();
         ArrayList var4 = new ArrayList();
         if (var9.isEmpty()) {
-            return var10;
+            return SkillsScreen.ALL_BLOCKS;
         } else {
             for (Block var6 : SkillsScreen.ALL_BLOCKS) {
                 String var7 = var6.getName().getString().toLowerCase(Locale.ROOT);
                 String var8 = BuiltInRegistries.BLOCK.getKey(var6).getPath();
-                if (var7.startsWith(var9) || var8.startsWith(var9.replace(' ', '_'))) {
+                if (blockId(var6).equals(var9)) {var10.add(0,var6);} else if (var7.startsWith(var9) || var8.startsWith(var9.replace(' ', '_'))) {
                     var10.add(var6);
-                } else if (var7.contains(var9) || var8.contains(var9.replace(' ', '_'))) {
+                } else if (blockId(var6).contains(var9) || var7.contains(var9) || var8.contains(var9.replace(' ', '_'))) {
                     var4.add(var6);
                 }
             }
@@ -96,9 +111,10 @@ public final class MiningListsPage {
         List var7 = MinerTargets.blocks(var3);
 
         for (int var8 = 0; var8 < var7.size(); var8++) {
+            if(var2>=s.clipBot || var2+22<=s.clipTop){var2+=24;continue;}
             Block var9 = (Block)var7.get(var8);
             Ui.card(var1, s.cx, var2, s.cw, 22);
-            var1.item(new ItemStack(var9.asItem()), s.cx + 6, var2 + 3);
+            if(var9.asItem()!=Items.AIR)var1.item(new ItemStack(var9.asItem()), s.cx + 6, var2 + 3);
             var1.text(
                 s.font(), s.font().plainSubstrByWidth(var8 + 1 + ". " + var9.getName().getString(), s.cw - (insta != null ? 200 : 120)), s.cx + 28, var2 + 7, -724230, false
             );
@@ -161,7 +177,7 @@ public final class MiningListsPage {
         String var12 = var22 ? s.editBuf.toString() : "";
         var1.text(
             s.font(),
-            var12.isEmpty() && !var22 ? "Search blocks..." : s.font().plainSubstrByWidth(var12, var24 - 12, true),
+            var12.isEmpty() && !var22 ? "Browse all blocks or search by ID..." : s.font().plainSubstrByWidth(var12, var24 - 12, true),
             var23 + 5,
             var11 + 4,
             var12.isEmpty() && !var22 ? -8948865 : -724230,
@@ -174,23 +190,44 @@ public final class MiningListsPage {
 
         s.ui.hit(var23, var11, var24, 16, () -> {
             s.editBuf.setLength(0);
+            browsing=var3;
+            page=0;
+            query="";
             s.searchList = var3;
             openSearch(s);
         });
         var2 += 30;
-        if (var22 && !var12.isBlank()) {
-            List<Block> var25 = searchBlocks(var12, 10);
+        if (var22 || browsing==var3) {
+            if(var22 && !query.equals(var12)){page=0;query=var12;}
+            var12=query;
+            List<Block> results=searchBlocks(query,Integer.MAX_VALUE);
+            int pages=Math.max(1,(results.size()+9)/10);
+            page=Math.clamp(page,0,pages-1);
+            final String keep=query;
+            var1.text(s.font(),results.size()+" blocks   "+(page+1)+" / "+pages,s.cx+5,var2+5,Ui.MUTED,false);
+            int bx=s.cx+s.cw-115;
+            for(int i=0;i<3;i++){
+                final int action=i;
+                s.ui.button(var1,s.font(),"browse"+tag+i,new String[]{"Prev","Next","Close"}[i],bx+i*38,var2,36,16,s.pmx,s.pmy,false,()->{
+                    if(action==2){browsing=null;s.searchList=null;s.editId=null;return;}
+                    page=Math.floorMod(page+(action==0?-1:1),pages);
+                    s.searchList=var3;s.editBuf.setLength(0);s.editBuf.append(keep);openSearch(s);
+                });
+            }
+            var2+=20;
+            List<Block> var25=results.subList(page*10,Math.min(results.size(),page*10+10));
             if (var25.isEmpty()) {
                 var1.text(s.font(), "No block matches \"" + var12 + "\"", s.cx + 8, var2 + 2, -6382936, false);
                 var2 += 14;
             }
 
             for (Block var15 : var25) {
+                if(var2>=s.clipBot || var2+20<=s.clipTop){var2+=22;continue;}
                 String var16 = blockId(var15);
                 boolean var17 = var3.contains(var16);
                 boolean var18 = Ui.in(s.pmx, s.pmy, s.cx, var2, s.cw, 20);
                 GuiUtil.roundedRect(var1, s.cx, var2, s.cw, 20, 5, var18 ? 553648127 : 218103807);
-                var1.item(new ItemStack(var15.asItem()), s.cx + 4, var2 + 2);
+                if(var15.asItem()!=Items.AIR)var1.item(new ItemStack(var15.asItem()), s.cx + 4, var2 + 2);
                 var1.text(
                     s.font(),
                     s.font().plainSubstrByWidth(var15.getName().getString(), s.cw / 2),

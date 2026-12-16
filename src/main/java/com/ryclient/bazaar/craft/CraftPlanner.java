@@ -297,9 +297,58 @@ public final class CraftPlanner {
                 } else if (var28 == 0 && var32 && !s.coinsToClaim) {
                     s.stop(var1, "Not enough coins: purse " + DragonCalc.coins(var19) + ", next order costs " + DragonCalc.coins(var25) + ".");
                 } else {
-                    s.waitingNote = "waiting for " + var28 + " order(s) to fill" + (var32 ? " (low on coins)" : "");
+                    if (var28 > 0 && pollFills(s)) {
+                        return;
+                    }
+                    s.waitingNote = "waiting for " + var28 + " order(s) to fill" + (var32 ? " (low on coins)" : "")
+                        + (s.nextFillCheck > 0L ? ", checking in " + Math.max(0L, (s.nextFillCheck - System.currentTimeMillis()) / 1000L) + "s" : "");
                 }
             }
+        }
+    }
+
+    /** Every fillCheckSeconds while orders are open, opens Manage Orders to see which ones filled. */
+    static boolean pollFills(CraftMacro s) {
+        int every = s.cfg().craft.fillCheckSeconds;
+        long now = System.currentTimeMillis();
+        if (every <= 0) {
+            return false;
+        }
+        if (s.nextFillCheck == 0L) {
+            s.nextFillCheck = now + every * 1000L;
+            return false;
+        }
+        if (now < s.nextFillCheck) {
+            return false;
+        }
+        s.nextFillCheck = now + every * 1000L;
+        s.fillPoll = true;
+        begin(s, CraftMacro.Action.SCAN, null, null, null, CraftMacro.SCAN_ORDERS, "check orders");
+        return true;
+    }
+
+    /** Marks ingredients whose buy order shows 100% in Manage Orders as filled, so they get claimed. */
+    static void markFilled(CraftMacro s, Minecraft mc) {
+        int n = 0;
+        for (CraftMacro.Order o : CraftOrders.readOrders(mc)) {
+            if (!o.buy() || !o.filled()) {
+                continue;
+            }
+            found:
+            for (CraftMacro.Job j : s.jobs) {
+                for (CraftMacro.Batch b : j.batches) {
+                    for (java.util.Map.Entry<String, CraftMacro.Ing> e : b.ing.entrySet()) {
+                        if (e.getValue() == CraftMacro.Ing.ORDERED && j.ingredient(e.getKey()).name().equalsIgnoreCase(o.item())) {
+                            e.setValue(CraftMacro.Ing.FILLED);
+                            n++;
+                            break found;
+                        }
+                    }
+                }
+            }
+        }
+        if (n > 0) {
+            AltarMacro.say(mc, ChatFormatting.GREEN, "Order check: " + n + " buy order" + (n == 1 ? "" : "s") + " filled, claiming.");
         }
     }
 
@@ -579,6 +628,14 @@ public final class CraftPlanner {
                 s.recoverCur = null;
                 break;
             case SCAN:
+                if (s.fillPoll) {
+                    s.fillPoll = false;
+                    markFilled(s, var1);
+                    if (var1.gui.screen() != null) {
+                        var1.player.closeContainer();
+                    }
+                    break;
+                }
                 s.ordersScanned = true;
                 CraftOrders.scanFilledOrders(s, var1);
                 if (var1.gui.screen() != null) {

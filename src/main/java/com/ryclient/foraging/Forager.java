@@ -85,6 +85,11 @@ public final class Forager {
     static Forager.Shot shot;
     static BlockPos spot;
     static final Map<BlockPos, Long> skip;
+
+    /** Leave this log alone for a while (it came straight back after breaking it). */
+    public static void avoid(BlockPos pos, long ms) {
+        skip.put(pos.immutable(), System.currentTimeMillis() + ms);
+    }
     static final Set<BlockPos> unreachable;
     static final Set<BlockPos> tried;
     static int ticks;
@@ -136,6 +141,11 @@ public final class Forager {
     static float lookYaw;
     static final long REGEN_WAIT_MS = 8000L;
     static long restUntil;
+
+    /** Standing still on purpose: looking around for trees or waiting for them to grow back (not stuck). */
+    public static boolean waiting() {
+        return running && (phase == Forager.Phase.LOOK || restUntil > 0L);
+    }
     static boolean noTrees;
     static final Map<ModConfig.TreeMark, List<Vec3[]>> shapes;
     static long shapesAt;
@@ -311,6 +321,11 @@ public final class Forager {
                 AltarMacro.say(var0, ChatFormatting.RED, "The Foraging module is off (Modules page).");
             } else {
                 logs = TreeWhitelist.wanted();
+                if (cfg().nuke==com.ryclient.core.Nuker.NUKER && cfg().meteor!=null && cfg().meteor.listMode!=0) {
+                    logs=new java.util.HashSet<>(logs);
+                    logs.removeIf(block -> !com.ryclient.core.Nuker.permitted(cfg().meteor,
+                        net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).toString()));
+                }
                 if (logs.isEmpty()) {
                     AltarMacro.say(var0, ChatFormatting.RED, "Foraging is set to your own list, and it's empty (Foraging tab, Trees).");
                 } else {
@@ -554,13 +569,14 @@ public final class Forager {
             } else if (var3 != null && var0.level != null && var0.level == level) {
                 // its own etherwarps/AOTV flights (through the travel code) move you too: those aren't a teleport
                 boolean ownMove = ForagerRoute.warping() || phase == Forager.Phase.PERCH || com.ryclient.pathfinding.WarpTo.running()
-                    || com.ryclient.pathfinding.aotv.AirGo.running();
+                    || com.ryclient.pathfinding.aotv.AirGo.running()
+                    || com.ryclient.core.Failsafes.expecting(); // the walker's own AOTV hops (announced on use)
                 if (ownMove) {
                     ownMoveAt = System.currentTimeMillis();
                 } else if (System.currentTimeMillis() - ownMoveAt < 1500L) {
                     ownMove = true; // its last teleport can land just after it finished
                 }
-                if (lastPos != null && !ownMove && var3.position().distanceTo(lastPos) > 6.0) {
+                if (lastPos != null && !ownMove && ModConfig.get().failsafe.teleport && var3.position().distanceTo(lastPos) > 6.0) {
                     stop(var0, "you were teleported.");
                 } else {
                     lastPos = var3.position();

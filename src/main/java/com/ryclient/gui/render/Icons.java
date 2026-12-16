@@ -75,6 +75,30 @@ public final class Icons {
     }
 
     /** Draws icon {@code name} in a size x size GUI-pixel box, tinted {@code color}. */
+    /** An icon that fits a settings category by its name (sidebars of the settings pages). */
+    public static String forSection(String section) {
+        String s = section.toLowerCase(java.util.Locale.ROOT);
+        String[][] map = {
+            {"overview", "home"}, {"speed", "bolt"}, {"feel", "spark"}, {"learn", "trend"}, {"blatant", "flame"},
+            {"walk", "pin"}, {"moving", "pin"}, {"movement", "pin"}, {"etherwarp", "swap"}, {"travel", "layers"},
+            {"rotation", "rotate"}, {"route", "pin"}, {"tree", "tree"}, {"throw", "target"}, {"stop", "shield"},
+            {"fish", "fish"}, {"combat", "sword"}, {"fight", "sword"}, {"mob", "target"}, {"catch", "target"},
+            {"safety", "shield"}, {"hud", "grid"}, {"sound", "chat"}, {"helper", "wrench"}, {"mudworm", "scan"},
+            {"lushlilac", "sun"}, {"when one", "bolt"}, {"you", "eye"}, {"macro", "gear"}, {"server", "box"},
+            {"player", "eye"}, {"chat", "chat"}, {"storage", "box"}, {"wardrobe", "folder"}, {"loadout", "layers"},
+            {"leap", "door"}, {"equipment", "shield"}, {"pet", "spark"}, {"esp", "eye"}, {"m7", "flame"},
+            {"nuker", "target"}, {"glide", "trend"}, {"commission", "tag"}, {"block", "box"}, {"list", "box"},
+            {"mithril", "pick"}, {"gemstone", "pick"}, {"mining", "pick"}, {"ore", "pick"}, {"vein", "pick"},
+            {"stat", "chart"}, {"key", "key"}, {"time", "clock"}, {"excavator", "pick"}, {"selected", "check"},
+            {"custom", "wrench"}, {"auto", "rotate"}};
+        for (String[] m : map) {
+            if (s.contains(m[0])) {
+                return m[1];
+            }
+        }
+        return "grid";
+    }
+
     public static void draw(GuiGraphicsExtractor g, String name, int x, int y, int size, int color) {
         String path = PATHS.get(name);
         if (path == null || color >>> 24 == 0) {

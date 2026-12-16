@@ -96,6 +96,20 @@ public final class Walker {
     private Walker() {
     }
 
+    /** The current path goes down 2+ blocks somewhere within 2 blocks of this spot (a drop it means to take). */
+    public static boolean dropPlannedNear(Vec3 at, double feetY) {
+        List<BlockPos> pth = path;
+        if (pth == null) {
+            return false;
+        }
+        for (BlockPos b : pth) {
+            if (Math.abs(b.getX() + 0.5 - at.x) <= 2.0 && Math.abs(b.getZ() + 0.5 - at.z) <= 2.0 && b.getY() < feetY - 2.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static List<BlockPos> path() {
         return path == null ? null : Collections.unmodifiableList(path);
     }
@@ -196,9 +210,131 @@ public final class Walker {
      * Letting go of the keys now, would the player's slide end on the spot? Ground slide keeps about 0.546 of the
      * speed each tick, so it carries on for about speed / 0.454 blocks along the way it's moving.
      */
+    // --- measured speed -------------------------------------------------------------------------------------------
+    /** Your real position the last few ticks: speed from how far you actually went (blocks a tick). */
+    private static final java.util.ArrayDeque<Vec3> trail = new java.util.ArrayDeque<>();
+    private static long trailTick = -1;
+
+    /** Call once a tick. */
+    static void track(LocalPlayer p) {
+        long t = p.tickCount;
+        if (t == trailTick) {
+            return;
+        }
+        trailTick = t;
+        trail.addLast(p.position());
+        while (trail.size() > 41) {
+            trail.removeFirst();
+        }
+    }
+
+    /**
+     * How fast you're going, blocks a tick: the larger of the game's motion and what you really covered over the
+     * last 4 ticks. The motion alone dips to ~0 for a tick on steps and landings, and then it held the keys too long.
+     */
+    public static double speed(LocalPlayer p) {
+        Vec3 v = p.getDeltaMovement();
+        double motion = Math.hypot(v.x, v.z);
+        if (trail.size() < 5) {
+            return motion;
+        }
+        Vec3 now = trail.peekLast();
+        Vec3 then = null;
+        int i = 0;
+        for (java.util.Iterator<Vec3> it = trail.descendingIterator(); it.hasNext() && i <= 4; i++) {
+            then = it.next();
+        }
+        return Math.max(motion, Math.hypot(now.x - then.x, now.z - then.z) / 4.0);
+    }
+
+    /** Blocks per second, for the HUD / logs. */
+    public static double bps(LocalPlayer p) {
+        return speed(p) * 20.0;
+    }
+
+    /** How far you slide after letting go of the keys at this speed (ground friction keeps 54.6% a tick). */
+    static double stopDistance(LocalPlayer p) {
+        double sp = speed(p);
+        return p.onGround() ? sp * 0.546 / 0.454 + sp : sp * 0.91 / 0.09;
+    }
+
+    /**
+     * Going back and forth: over the last 2 s it moved 3+ blocks but never left a 1.2 block patch (overshooting a
+     * spot, turning round, overshooting again). Moving counted as progress, so the stuck checks never saw it.
+     */
+    static boolean pacing() {
+        if (trail.size() < 41) {
+            return false;
+        }
+        double walked = 0.0;
+        double span = 0.0;
+        Vec3 prev = null;
+        for (Vec3 v : trail) {
+            if (prev != null) {
+                walked += Math.hypot(v.x - prev.x, v.z - prev.z);
+            }
+            prev = v;
+        }
+        for (Vec3 a : trail) {
+            for (Vec3 b : trail) {
+                span = Math.max(span, Math.hypot(a.x - b.x, a.z - b.z));
+            }
+        }
+        return walked > 3.0 && span < 1.2;
+    }
+
+    /**
+     * Final approach, every tick within 14 blocks: the fastest you may still go and stop on the spot is about
+     * (distance left) / 2.2 blocks a tick (letting go, ground friction leaves 54.6% of the speed each tick, so you slide
+     * about 1.2 x speed after the tick you're in). Above that: brake by pressing the keys that push against the way
+     * you're sliding, worked out from where the camera looks (it often looks at a log, not where it's going, so a
+     * plain "back" pushed sideways). Near it: let go and coast. Below it: false, walk as usual.
+     */
+    /** The goal it's coasting into (no W until it has stopped). */
+    private static Vec3 coastFor;
+
+    static boolean approach(Minecraft mc, LocalPlayer p, Vec3 goal, double range, double toGoal) {
+        Vec3 v = p.getDeltaMovement();
+        double sp = Math.max(Math.hypot(v.x, v.z), speed(p));
+        if (sp < 0.06 || Math.hypot(v.x, v.z) < 0.02) {
+            return false;
+        }
+        double gx = goal.x - p.getX();
+        double gz = goal.z - p.getZ();
+        double vx = v.x / Math.hypot(v.x, v.z);
+        double vz = v.z / Math.hypot(v.x, v.z);
+        double along = gx * vx + gz * vz;
+        double side = Math.abs(gx * vz - gz * vx);
+        if (along <= 0.0 || side > range + 0.6) {
+            return false; // not sliding toward it: the walker steers
+        }
+        // letting go now you slide about 1.2 x speed further (54.6% of the speed is kept each tick on the ground)
+        double slide = sp * 1.2;
+        if (slide > along + range + 0.25) {
+            // would slide well past it even letting go now: push against the slide, keys picked from where the
+            // camera looks (it often looks at a log, so a plain "back" pushed sideways)
+            float velYaw = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
+            float turn = Rotator.wrap(velYaw + 180.0F - p.getYRot());
+            sprintKey(mc, false);
+            urgent = true;
+            press(mc, Math.abs(turn) < 67.5F, Math.abs(turn) > 112.5F, turn < -22.5F && turn > -157.5F, turn > 22.5F && turn < 157.5F, false);
+            pressing = true;
+            return true;
+        }
+        // let go earlier the faster you go (a little margin per block a tick of speed)
+        if (slide + sp * 1.5 >= along - range || goal.equals(coastFor) && sp > 0.04) {
+            // the slide alone ends on (or about) the spot: let go and coast in, and keep coasting until stopped (it
+            // pressed W again every time the slide slowed, then let go again: W spam on the way in)
+            coastFor = goal;
+            halt();
+            return true;
+        }
+        return false;
+    }
+
     static boolean coastsInto(LocalPlayer p, Vec3 goal, double range) {
         Vec3 v = p.getDeltaMovement();
-        double sp = Math.hypot(v.x, v.z);
+        double sp = Math.max(Math.hypot(v.x, v.z), speed(p));
         if (sp < 0.05) {
             return false;
         }
@@ -232,7 +368,7 @@ public final class Walker {
             }
             stillFrom = at;
             still = 0;
-        } else if ((p.onGround() || p.isInWater()) && aotvBack < 0) {
+        } else if ((p.onGround() || p.isInWater()) && aotvCool == 0 && resync == 0) {
             still++;
         }
         stillAt = now;
@@ -301,7 +437,7 @@ public final class Walker {
         }
         camAt = now;
         Vec3 eye = p.getEyePosition();
-        Vec3 target = look != null ? look : goal == null ? null : goal.add(0.0, 1.3, 0.0);
+        Vec3 target = look != null ? look : goal == null ? null : goal.add(0.0, goal.y < p.getY() - 0.9 ? 0.2 : 2.6, 0.0);
         if (target != null) {
             boolean hidden = wallBetween(p, eye, target) || leadsAway(p.position(), target);
             if (fresh) {
@@ -330,6 +466,16 @@ public final class Walker {
             }
             if (PathSearch.flat(eye, ahead) > 1.5) {
                 wantYaw = Rotator.anglesTo(eye, ahead)[0];
+                // walking round something (a tree, a house): look along the path, but never more than 75 degrees
+                // away from where it's going. Following every bend of the way round spun the camera ~380 degrees
+                Vec3 dest = target != null ? target : goal;
+                if (dest != null && PathSearch.flat(eye, dest) > 2.0) {
+                    float toDest = Rotator.anglesTo(eye, dest)[0];
+                    float off = Rotator.wrap(wantYaw - toDest);
+                    if (Math.abs(off) > 75.0F) {
+                        wantYaw = toDest + Math.signum(off) * 75.0F;
+                    }
+                }
             }
             wantPitch = 8.0F;
         } else if (target != null && PathSearch.flat(eye, target) > 1.5) {
@@ -376,7 +522,9 @@ public final class Walker {
         double end = cum[cum.length - 1];
         Vec3 spot = null;
         for (double d : new double[]{14.0, 10.0, 7.0, 4.0}) {
-            spot = PathSmoother.pointAt(Math.min(end, routeS + d)).add(0.0, 1.3, 0.0);
+            Vec3 at = PathSmoother.pointAt(Math.min(end, routeS + d));
+            // a bit up on the flat; where the path drops, look down at where it lands (a player watches the drop)
+            spot = at.add(0.0, at.y < p.getY() - 0.9 ? 0.2 : 2.6, 0.0);
             if (!wallBetween(p, eye, spot)) {
                 break;
             }
@@ -394,13 +542,27 @@ public final class Walker {
             return Walker.Status.FAILED;
         } else {
             tune(var1);
-            if (PathSearch.flat(var1.position(), var2) <= var3 && Math.abs(var1.getY() - var2.y) < levelTol(var3)) {
+            track(var1);
+            double toGoal = PathSearch.flat(var1.position(), var2);
+            if (toGoal <= var3 && Math.abs(var1.getY() - var2.y) < levelTol(var3)) {
                 halt();
+                trail.clear();
                 return Walker.Status.ARRIVED;
-            } else if (var1.onGround() && var3 < 1.0 && Math.abs(var1.getY() - var2.y) < levelTol(var3) && coastsInto(var1, var2, var3)) {
-                // close and already heading there fast enough to slide in: let go of the keys and coast to a stop on
-                // the spot. Holding them until inside it carried us past (overshoot) and back
+            } else if (pacing() && Math.abs(var1.getY() - var2.y) < levelTol(var3)) {
+                trail.clear();
+                if (toGoal <= var3 + 1.0) {
+                    // going back and forth right next to it: close enough
+                    com.ryclient.core.Log.log("walker", "going back and forth %.1f from the goal: calling it arrived", toGoal);
+                    halt();
+                    return Walker.Status.ARRIVED;
+                }
+                com.ryclient.core.Log.log("walker", "going back and forth %.1f from the goal: planning again", toGoal);
+                PathSearch.avoidAround(var1.blockPosition(), 3000L);
                 halt();
+                replan();
+                return Walker.Status.WALKING;
+            } else if (var1.onGround() && Math.abs(var1.getY() - var2.y) < levelTol(var3) && toGoal < 14.0 && approach(var0, var1, var2, var3, toGoal)) {
+                // final approach speed control (see approach): coasting or braking this tick
                 return Walker.Status.WALKING;
             } else if (path == null
                 && failGoal != null
@@ -430,6 +592,9 @@ public final class Walker {
                 if (tick && path != null && (still == 12 || still == 34)) {
                     com.ryclient.core.Log.log("walker", "not moving at %s (keys %s%s%s%s%s, touching a wall %s): planning again", com.ryclient.core.Log.p(var1.blockPosition()),
                         fwd ? "W" : "", left ? "A" : "", back ? "S" : "", right ? "D" : "", jump ? " jump" : "", var1.horizontalCollision);
+                    // V5 style: stay away from where it got stuck for ~2 s, so the new plan is a different way
+                    // (it used to plan the same path into the same wall again)
+                    PathSearch.avoidAround(var1.blockPosition(), still == 34 ? 4000L : 2000L);
                     replan();
                     return Walker.Status.WALKING;
                 }
@@ -567,8 +732,16 @@ public final class Walker {
                             double var65 = cum[var10];
                             // look further along the path the faster it goes: at high speed a point 3 blocks ahead is
                             // passed in a few ticks and the steering went left and right after it
-                            double pace = Math.hypot(var1.getDeltaMovement().x, var1.getDeltaMovement().z);
+                            double pace = speed(var1);
                             double var66 = Math.clamp(1.0 + pace * 9.0, var1.isSprinting() ? 3.5 : 2.6, 8.0);
+                            // V5 style: near an edge (the path drops 1+ block within the next 2.5) follow the path
+                            // closely instead of aiming far ahead, which cut corners off ledges and fell
+                            for (double e = 0.5; e <= 2.5; e += 0.5) {
+                                if (PathSmoother.pointAt(Math.min(var65, routeS + e)).y < groundY - 0.9) {
+                                    var66 = Math.min(var66, 1.3);
+                                    break;
+                                }
+                            }
                             Vec3 var20 = PathSmoother.pointAt(Math.min(var65, routeS + var66));
                             double var67 = var66;
 
@@ -628,7 +801,7 @@ public final class Walker {
                             float var77 = Rotator.anglesTo(var9, var20)[0];
                             double var78 = PathSearch.flat(var9, var20);
                             double var79 = var65 - routeS;
-                            double var80 = Math.hypot(var1.getDeltaMovement().x, var1.getDeltaMovement().z);
+                            double var80 = speed(var1); // measured: the motion dips to ~0 on steps and landings
                             double var81 = 0.0;
                             double var39 = 99.0;
 
@@ -735,8 +908,9 @@ public final class Walker {
                             // corners: slow down only when at this speed it would swing wide (about 1.2 x speed
                             // sideways), and as late as still works. At normal speed it runs through them
                             double wide = var80 * 1.2 * Math.sin(Math.toRadians(Math.min(90.0, var81)));
-                            boolean var58 = wide > 0.35 && var39 < 0.5 + var80 * 3.5 || var81 > 120.0 && var39 < 0.5 + var80 * 3.0 || var53;
-                            boolean var59 = wide > 0.35 && var81 > 60.0 && var39 < var80 * 2.5 + 0.2 || var79 < var80 * 2.0;
+                            // (start a little earlier than before: the speed is measured now, and at high speed it still swung wide)
+                            boolean var58 = wide > 0.3 && var39 < 0.5 + var80 * 4.5 || var81 > 120.0 && var39 < 0.5 + var80 * 4.0 || var53;
+                            boolean var59 = wide > 0.3 && var81 > 60.0 && var39 < var80 * 3.2 + 0.3 || var79 < var80 * 2.2;
                             boolean var60 = var100.walkSprint
                                 && var96
                                 && !var97
@@ -756,7 +930,7 @@ public final class Walker {
                                 && var5 == null
                                 && var1.onGround()
                                 && Math.abs(var94) < 25.0F
-                                && var79 > 4.0
+                                && var79 > Math.max(4.0, var80 * 12.0) // a jump flies ~12 ticks: never past the goal
                                 && !var73
                                 && !var58
                                 && PathSmoother.headroom(var64, var1)
@@ -868,7 +1042,20 @@ public final class Walker {
         stuck = 0;
     }
 
+    /** Ticks the forward key has been in its current state (held or let go). */
+    private static int fwdHeld;
+    /** The next press may flip forward at once (braking, stopping): no waiting. */
+    static boolean urgent;
+
     static void press(Minecraft var0, boolean var1, boolean var2, boolean var3, boolean var4, boolean var5) {
+        // hold W steadily: a flip of the forward key only after it's been 4 ticks as it is (pressing and letting go
+        // every tick or two looked like spamming W), unless it's urgent (a brake) or it's stopping altogether
+        boolean stopAll = !var1 && !var2 && !var3 && !var4 && !var5;
+        if (var1 != fwd && fwdHeld < 4 && !urgent && !stopAll && !var2) {
+            var1 = fwd;
+        }
+        urgent = false;
+        fwdHeld = var1 == fwd ? fwdHeld + 1 : 0;
         set(var0.options.keyUp, var1, fwd);
         set(var0.options.keyDown, var2, back);
         set(var0.options.keyLeft, var3, left);

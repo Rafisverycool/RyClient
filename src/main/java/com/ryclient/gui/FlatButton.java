@@ -29,28 +29,51 @@ public class FlatButton extends AbstractWidget {
         }
     }
 
+    /** 0..1 hover glow, eased per frame. */
+    private float hover;
+    private long lastFrame;
+
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        boolean var5 = this.isHovered() && this.active;
-        int var6;
+    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
+        boolean hov = this.isHovered() && this.active;
+        long now = System.nanoTime();
+        float dt = this.lastFrame == 0L ? 1.0F : Math.min(0.1F, (now - this.lastFrame) / 1.0E9F);
+        this.lastFrame = now;
+        this.hover += ((hov ? 1.0F : 0.0F) - this.hover) * Math.min(1.0F, dt * 16.0F);
+        int x = this.getX();
+        int y = this.getY();
+        int w = this.getWidth();
+        int h = this.getHeight();
+        int r = Math.min(7, h / 2);
         if (!this.active) {
-            var6 = 822083583;
+            GuiUtil.roundedRect(g, x, y, w, h, r, Theme.well());
         } else if (this.primary) {
-            var6 = Theme.accent(var5 ? 255 : 208);
+            GuiUtil.accentRect(g, x, y, w, h, r, Math.round(215 + 40 * this.hover));
         } else {
-            var6 = var5 ? Theme.accent(85) : 687865855;
+            GuiUtil.roundedRect(g, x, y, w, h, r, Ui.blend(Theme.chip(), Theme.chipHover(), this.hover));
         }
 
-        if (this.primary && this.active) {
-            GuiUtil.accentRect(var1, this.getX(), this.getY(), this.getWidth(), this.getHeight(), Math.min(6, this.getHeight() / 2), var5 ? 255 : 224);
-        } else {
-            GuiUtil.roundedRect(var1, this.getX(), this.getY(), this.getWidth(), this.getHeight(), Math.min(6, this.getHeight() / 2), var6);
+        Font font = Minecraft.getInstance().font;
+        String msg = this.getMessage().getString();
+        // a trailing "\u25BE" (menu) or "\u203A" (go to page) is drawn as an icon: not every UI font has those glyphs
+        String icon = null;
+        if (msg.endsWith(" \u25BE")) {
+            icon = "chevronDown";
+            msg = msg.substring(0, msg.length() - 2);
+        } else if (msg.endsWith(" \u203A")) {
+            icon = "chevronRight";
+            msg = msg.substring(0, msg.length() - 2);
         }
-
-        Font var7 = Minecraft.getInstance().font;
-        String var8 = var7.plainSubstrByWidth(this.getMessage().getString(), this.getWidth() - 6);
-        int var9 = this.primary && this.active ? Theme.onAccent() : (this.active ? -724230 : -7435360);
-        var1.text(var7, var8, this.getX() + (this.getWidth() - var7.width(var8)) / 2, this.getY() + (this.getHeight() - 8) / 2, var9, !this.primary);
+        int iconW = icon == null ? 0 : 11;
+        String text = font.plainSubstrByWidth(msg, w - 8 - iconW);
+        int col = this.primary && this.active ? Theme.onAccent() : (this.active ? Ui.blend(0xFFD5DAE5, 0xFFFFFFFF, this.hover) : 0xFF8E95A4);
+        int tw = font.width(text) + iconW;
+        int tx = x + (w - tw) / 2;
+        int ty = y + (h - 8) / 2;
+        g.text(font, text, tx, ty, col, false);
+        if (icon != null) {
+            com.ryclient.gui.render.Icons.draw(g, icon, tx + tw - 8, ty, 8, col);
+        }
     }
 
     @Override

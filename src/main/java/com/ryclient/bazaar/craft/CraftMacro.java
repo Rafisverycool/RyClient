@@ -74,6 +74,9 @@ public class CraftMacro {
     boolean unparking = false;
     boolean unparkStashed = false;
     boolean ordersScanned = false;
+    /** A Manage Orders check while waiting, in case a "was filled" chat message was missed. */
+    boolean fillPoll = false;
+    long nextFillCheck = 0L;
     boolean flipsStashed = false;
     final List<RecipeService.Ingredient> flipQueue = new ArrayList<>();
     RecipeService.Ingredient pendingCancel;
@@ -230,6 +233,8 @@ public class CraftMacro {
                 AltarMacro.say(var1, ChatFormatting.RED, "Your craft queue is empty. Add items in the Craft tab.");
             } else {
                 this.running = true;
+                this.nextFillCheck = 0L;
+                this.fillPoll = false;
                 this.planning = true;
                 this.jobs.clear();
                 this.action = null;
@@ -487,7 +492,11 @@ public class CraftMacro {
                                 this.retries = 0;
                                 switch (this.action) {
                                     case SCAN:
-                                        this.ordersScanned = true;
+                                        if (this.fillPoll) {
+                                            this.fillPoll = false;
+                                        } else {
+                                            this.ordersScanned = true;
+                                        }
                                         this.action = null;
                                         return;
                                     case SWEEP_FLIP:

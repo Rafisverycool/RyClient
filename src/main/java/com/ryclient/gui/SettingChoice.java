@@ -1,87 +1,80 @@
 package com.ryclient.gui;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
 
-/** Settings row: choice. */
+/** Settings row: a label and a segmented control; -1 from {@code get} means nothing is selected (action buttons). */
 public final class SettingChoice extends SettingCtl {
     final String[] options;
     final IntSupplier get;
     final Consumer<Integer> set;
 
-    SettingChoice(String var1, String[] var2, IntSupplier var3, Consumer<Integer> var4) {
-        super(var1);
-        this.options = var2;
-        this.get = var3;
-        this.set = var4;
+    SettingChoice(String label, String[] options, IntSupplier get, Consumer<Integer> set) {
+        super(label);
+        this.options = options;
+        this.get = get;
+        this.set = set;
     }
 
     @Override
     int height() {
-        return 22;
+        return 26;
     }
 
-    int segW(SettingsScreen var1) {
-        int var2 = 0;
-
-        for (String var6 : this.options) {
-            var2 = Math.max(var2, var1.font().width(var6) + 14);
+    int segW(SettingsScreen s, int w) {
+        int m = 40;
+        for (String o : this.options) {
+            m = Math.max(m, s.font().width(o) + 18);
         }
-
-        return var2;
-    }
-
-    @Override
-    void draw(SettingsScreen var1, GuiGraphicsExtractor var2, int var3, int var4, int var5) {
-        var2.text(var1.font(), this.label, var3, var4 + 5, -724230, true);
-        int var6 = this.segW(var1);
-        int var7 = var6 * this.options.length;
-        int var8 = var3 + var5 - var7;
-        GuiUtil.roundedRect(var2, var8, var4 + 1, var7, 15, 7, 1090519039);
-        int var9 = this.get.getAsInt();
-        if (var9 >= 0) {
-            GuiUtil.accentRect(var2, var8 + var9 * var6, var4 + 1, var6, 15, 7);
-        }
-
-        for (int var10 = 0; var10 < this.options.length; var10++) {
-            String var11 = this.options[var10];
-            var2.text(
-                var1.font(),
-                var11,
-                var8 + var10 * var6 + (var6 - var1.font().width(var11)) / 2,
-                var4 + 5,
-                var10 == var9 ? Theme.onAccent() : -724230,
-                var10 != var9
-            );
-        }
+        int lw = this.label.isEmpty() ? 0 : s.font().width(this.label) + 16;
+        return Math.max(24, Math.min(m, (w - lw) / this.options.length));
     }
 
     @Override
-    boolean press(SettingsScreen var1, double var2, double var4, int var6, int var7, int var8) {
-        int var9 = this.segW(var1);
-        int var10 = var6 + var8 - var9 * this.options.length;
-        int var11 = (int)Math.floor((var2 - var10) / var9);
-        if (var2 >= var10 && var11 >= 0 && var11 < this.options.length) {
-            this.set.accept(var11);
+    void draw(SettingsScreen s, GuiGraphicsExtractor g, int x, int y, int w) {
+        int sw = this.segW(s, w);
+        int tw = sw * this.options.length;
+        int sx = x + w - tw;
+        g.text(s.font(), SettingsScreen.fit(s.font(), this.label, sx - x - 10), x, y + 9, SettingsScreen.TEXT, false);
+        GuiUtil.roundedRect(g, sx, y + 4, tw, 18, 9, Theme.well());
+        int sel = this.get.getAsInt();
+        String key = "ch" + System.identityHashCode(this);
+        float vis = s.ui.ease(key + "v", sel >= 0 ? 1.0F : 0.0F);
+        float at = s.ui.ease(key, Math.max(0, sel));
+        for (int i = 0; i < this.options.length; i++) {
+            int ox = sx + i * sw;
+            boolean over = Ui.in(s.mx, s.my, ox, y + 4, sw, 18);
+            float hv = s.ui.ease(key + "h" + i, over ? 1.0F : 0.0F);
+            if (hv > 0.01F && i != sel) {
+                GuiUtil.roundedRect(g, ox, y + 4, sw, 18, 9, SettingsScreen.alpha(Theme.chip(), hv));
+            }
         }
+        if (vis > 0.01F) {
+            GuiUtil.roundedRectF(g, sx + at * sw, y + 4, sw, 18, 9, Theme.accent(Math.round(255 * vis)));
+        }
+        for (int i = 0; i < this.options.length; i++) {
+            int ox = sx + i * sw;
+            float hv = s.ui.ease(key + "h" + i, Ui.in(s.mx, s.my, ox, y + 4, sw, 18) ? 1.0F : 0.0F);
+            float on = sel < 0 ? 0.0F : Math.max(0.0F, 1.0F - Math.abs(at - i)) * vis;
+            int col = Ui.blend(Ui.blend(SettingsScreen.MUTED, SettingsScreen.TEXT, hv), Theme.onAccent(), on);
+            String o = SettingsScreen.fit(s.font(), this.options[i], sw - 8);
+            g.text(s.font(), o, ox + (sw - s.font().width(o)) / 2, y + 9, col, false);
+        }
+    }
 
+    @Override
+    boolean press(SettingsScreen s, double mx, double my, int x, int y, int w) {
+        int sw = this.segW(s, w);
+        int sx = x + w - sw * this.options.length;
+        int i = (int) Math.floor((mx - sx) / sw);
+        if (mx >= sx && i >= 0 && i < this.options.length && my >= y + 2 && my < y + 24) {
+            this.set.accept(i);
+        }
         return false;
     }
 }

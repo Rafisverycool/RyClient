@@ -23,7 +23,10 @@ import com.ryclient.recorder.Recorder;
 import com.ryclient.scheduler.Scheduler;
 import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -38,6 +41,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.sdl.SDLVideo;
 
@@ -164,7 +169,8 @@ public final class Failsafes {
                             var5 = var5 * 31 + Math.round(var1.getYRot()) * 181 + Math.round(var1.getXRot());
                         }
 
-                        boolean var6 = fishing() && AutoFishClient.controller().state() == AutomationState.PAUSED;
+                        boolean var6 = fishing() && AutoFishClient.controller().state() == AutomationState.PAUSED
+                            || Forager.waiting() || Hiccup.holding();
                         if (var6
                             || !gathering() && !fishing() && !going() && !Recorder.playing()
                             || progressPos == null
@@ -186,7 +192,15 @@ public final class Failsafes {
                             hurtAt = var2;
                         }
 
-                        if ((var4.inside || var4.players) && var2 > expectUntil) {
+                        if (var4.blocks) {
+                            if (var2 % 250L < 60L) {
+                                rememberSolid(var0, var1);
+                            }
+                            checkCage(var0, var1);
+                        }
+                        checkMenu(var0);
+
+                        if ((var4.inside || var4.players || var4.invisible) && var2 > expectUntil) {
                             String var7 = nearPlayer(var0, var1, var4);
                             if (var7 != null) {
                                 trip(var0, var7);
@@ -233,8 +247,11 @@ public final class Failsafes {
         }
     }
 
+    /** Player name -> since when they've been within the "Player nearby" distance. */
+    private static final Map<String, Long> nearSince = new HashMap<>();
+
     static String nearPlayer(Minecraft var0, LocalPlayer var1, ModConfig.Failsafe var2) {
-        HashSet var3 = new HashSet();
+        HashSet<String> var3 = new HashSet<>();
 
         for (String var7 : var2.playerWhitelist.split(",")) {
             if (!var7.isBlank()) {
@@ -242,23 +259,41 @@ public final class Failsafes {
             }
         }
 
+        long now = System.currentTimeMillis();
+        Set<String> close = new HashSet<>();
+        String hit = null;
         for (Player var10 : var0.level.players()) {
-            if (var10 != var1 && var10.getUUID().version() != 2 && !var10.isSpectator()) {
-                String var11 = var10.getGameProfile().name();
-                if (!var3.contains(var11.toLowerCase(Locale.ROOT))) {
-                    double var12 = var10.distanceTo(var1);
-                    if (var2.inside && var10.blockPosition().equals(var1.blockPosition())) {
-                        return var11 + " is standing inside you";
-                    }
+            if (var10 == var1 || var10.getUUID().version() == 2) {
+                continue; // NPCs
+            }
+            String var11 = var10.getGameProfile().name();
+            if (var3.contains(var11.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            double var12 = var10.distanceTo(var1);
+            boolean hidden = var10.isSpectator() || var10.isInvisible();
+            if (hidden) {
+                if (var2.invisible && var12 <= var2.invisDist && hit == null) {
+                    hit = String.format(Locale.US, "an invisible player (%s) is %.1f blocks from you", var11, var12);
+                }
+                continue;
+            }
 
-                    if (var2.players && var12 <= var2.playerDist) {
-                        return String.format(Locale.US, "%s is %.1f blocks from you", var11, var12);
-                    }
+            if (var2.inside && var10.blockPosition().equals(var1.blockPosition()) && hit == null) {
+                hit = var11 + " is standing inside you";
+            }
+
+            if (var2.players && var12 <= var2.playerDist) {
+                close.add(var11);
+                long since = nearSince.computeIfAbsent(var11, k -> now);
+                if (now - since >= var2.playerSec * 1000L && hit == null) {
+                    hit = String.format(Locale.US, "%s stayed %.1f blocks from you for %d s", var11, var12, (now - since) / 1000L);
                 }
             }
         }
+        nearSince.keySet().retainAll(close);
 
-        return null;
+        return hit;
     }
 
     static String flagged(String var0, String var1, String var2) {
@@ -280,6 +315,11 @@ public final class Failsafes {
         }
     }
 
+    /** A move of ours (AOTV, warp, command) was announced and is still expected. */
+    public static boolean expecting() {
+        return System.currentTimeMillis() < expectUntil;
+    }
+
     public static void expectMove(long var0) {
         expectUntil = Math.max(expectUntil, System.currentTimeMillis() + var0);
     }
@@ -291,6 +331,7 @@ public final class Failsafes {
 
     public static void onCommand(String var0) {
         Log.log("command", "/" + var0);
+        expectMenu(4000L);
         if (travels(var0)) {
             expectMove(5000L);
         }
@@ -308,9 +349,20 @@ public final class Failsafes {
         return false;
     }
 
+    /**
+     * The macro itself used an item (AOTV hops, etherwarps, silent-aim clicks that skip the normal right click): a
+     * teleport item in hand means the move that follows is ours, so the teleport check doesn't flag it.
+     */
+    public static void ownUse(LocalPlayer p) {
+        if (p != null && teleports(InventoryHelper.name(p.getMainHandItem()))) {
+            expectMove(3000L);
+        }
+    }
+
     public static void onUse(Minecraft var0) {
+        expectMenu(3000L);
         if (var0.player != null && teleports(InventoryHelper.name(var0.player.getMainHandItem()))) {
-            expectMove(2000L);
+            expectMove(3000L);
         }
     }
 
@@ -320,6 +372,7 @@ public final class Failsafes {
     }
 
     public static void afterServerMove() {
+        Hiccup.serverMoved();
         Minecraft var0 = Minecraft.getInstance();
         LocalPlayer var1 = var0.player;
         Failsafes.Pose var2 = before;
@@ -452,16 +505,7 @@ public final class Failsafes {
             var0.player.sendOverlayMessage(Component.literal("§cFAILSAFE: " + var1));
         }
 
-        if (var3.sound) {
-            sound();
-        }
-
-        if (var3.flash) {
-            try {
-                SDLVideo.SDL_FlashWindow(var0.getWindow().handle(), 2);
-            } catch (Throwable var5) {
-            }
-        }
+        Alerts.fire(var0, "RyClient failsafe", var1 + ". Stopped everything.");
 
         if (var2) {
             if (var3.then == 1 && var0.getConnection() != null) {
@@ -480,6 +524,102 @@ public final class Failsafes {
                 );
             }
         }
+    }
+
+    // ---- blocks appearing around you ----------------------------------------------------------------------------
+
+    /** Blocks near you that were solid recently (so one turning solid again is regrowth, not a new block). */
+    private static final Map<BlockPos, Long> solidAt = new HashMap<>();
+    private static final ArrayDeque<Long> appeared = new ArrayDeque<>();
+
+    /** A few times a second: note which blocks around you are solid right now. */
+    private static void rememberSolid(Minecraft mc, LocalPlayer p) {
+        long now = System.currentTimeMillis();
+        BlockPos c = p.blockPosition();
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int x = -5; x <= 5; x++) {
+            for (int y = -3; y <= 5; y++) {
+                for (int z = -5; z <= 5; z++) {
+                    m.set(c.getX() + x, c.getY() + y, c.getZ() + z);
+                    if (!mc.level.getBlockState(m).getCollisionShape(mc.level, m).isEmpty()) {
+                        solidAt.put(m.immutable(), now);
+                    }
+                }
+            }
+        }
+        if (solidAt.size() > 20000) {
+            solidAt.values().removeIf(t -> now - t > 300000L);
+        }
+    }
+
+    /** Blocks around your body last tick: position -> solid. */
+    private static final Map<BlockPos, Boolean> cageBefore = new HashMap<>();
+
+    /** Every tick: a block in the box around your body that was air last tick and is solid now, never mined. */
+    private static void checkCage(Minecraft mc, LocalPlayer p) {
+        long now = System.currentTimeMillis();
+        BlockPos feet = p.blockPosition();
+        Map<BlockPos, Boolean> cage = new HashMap<>();
+        String hit = null;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = 0; dy <= 2; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos pos = feet.offset(dx, dy, dz);
+                    BlockState state = mc.level.getBlockState(pos);
+                    boolean solid = !state.getCollisionShape(mc.level, pos).isEmpty();
+                    cage.put(pos, solid);
+                    Boolean was = cageBefore.get(pos);
+                    if (solid && was != null && !was) {
+                        Long seen = solidAt.get(pos);
+                        if (seen != null && now - seen < 300000L) {
+                            continue; // something solid was here a moment ago: mined and growing back
+                        }
+                        appeared.addLast(now);
+                        Log.log("blocks", "%s appeared next to you at %s", state.getBlock().getName().getString(), Log.p(pos));
+                        hit = state.getBlock().getName().getString();
+                    }
+                }
+            }
+        }
+        cageBefore.clear();
+        cageBefore.putAll(cage);
+        while (!appeared.isEmpty() && now - appeared.peekFirst() > 3000L) {
+            appeared.pollFirst();
+        }
+        if (hit != null && appeared.size() >= 2) {
+            appeared.clear();
+            trip(mc, "blocks appeared around you (" + hit + "): you may be getting boxed in");
+        }
+    }
+
+    // ---- menus the macro didn't open -----------------------------------------------------------------------------
+
+    private static long menuOkUntil;
+
+    /** The macro (or you) did something that can open a menu: a command, a right click. */
+    public static void expectMenu(long ms) {
+        menuOkUntil = Math.max(menuOkUntil, System.currentTimeMillis() + ms);
+    }
+
+    private static net.minecraft.client.gui.screens.Screen lastScreen;
+
+    /** Every tick: a chest-style menu showed up that nothing asked for. Alert only: nothing is stopped. */
+    private static void checkMenu(Minecraft mc) {
+        net.minecraft.client.gui.screens.Screen now = mc.gui.screen();
+        if (now == lastScreen) {
+            return;
+        }
+        lastScreen = now;
+        if (!(now instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)
+            || now instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
+            || now instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
+            || !cfg().menu || System.currentTimeMillis() < menuOkUntil) {
+            return;
+        }
+        String clean = now.getTitle().getString().replaceAll("§.", "").trim();
+        Log.log("FAILSAFE", "a menu opened that the macro didn't open: %s", clean);
+        AltarMacro.say(mc, ChatFormatting.GOLD, "Alert: a menu opened that the macro didn't open (" + clean + "). Still running.");
+        Alerts.fire(mc, "RyClient alert", "A menu opened by itself: " + clean);
     }
 
     record Pose(Vec3 pos, float yaw, float pitch) {

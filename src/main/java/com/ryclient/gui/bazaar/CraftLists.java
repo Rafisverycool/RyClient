@@ -31,6 +31,15 @@ public final class CraftLists {
     private CraftLists() {
     }
 
+    /** An item name without the decorative symbols some have (gemstone icons) that the UI font can't draw. */
+    static String clean(String n) {
+        if (n == null) {
+            return "";
+        }
+        String c = n.replaceAll("[^\\p{L}\\p{N}\\s'()\\[\\]\\-.,&+/:%!?#]", "").replaceAll("\\s{2,}", " ").trim();
+        return c.isEmpty() ? n : c;
+    }
+
     static List<FlipFinder.Flip> shownFlips(CraftScreen s) {
         MacroConfig.CraftFlip var1 = s.cfg().craft;
         boolean var2 = var1.flipVolume == 5;
@@ -59,12 +68,12 @@ public final class CraftLists {
 
     static void drawSearch(CraftScreen s, GuiGraphicsExtractor var1, int var2, int var3) {
         if (s.catalogError != null) {
-            var1.text(s.font(), s.catalogError, s.sx, s.resultsTop + 4, -1863536, true);
+            var1.text(s.font(), s.catalogError, s.sx, s.resultsTop + 4, -1863536, false);
         } else if (s.query.isBlank()) {
-            var1.text(s.font(), "Type to search,", s.sx + 2, s.resultsTop + 4, -5198146, true);
-            var1.text(s.font(), "click to add", s.sx + 2, s.resultsTop + 15, -5198146, true);
+            var1.text(s.font(), "Search any bazaar item,", s.sx + 2, s.resultsTop + 4, -5198146, false);
+            var1.text(s.font(), "then click it to queue it.", s.sx + 2, s.resultsTop + 15, -5198146, false);
         } else if (s.results.isEmpty()) {
-            var1.text(s.font(), BazaarCatalog.products().isEmpty() ? "Loading items…" : "No matches", s.sx, s.resultsTop + 4, -5198146, true);
+            var1.text(s.font(), BazaarCatalog.products().isEmpty() ? "Loading items…" : "No matches", s.sx, s.resultsTop + 4, -5198146, false);
         }
 
         int var4 = s.resultsTop;
@@ -80,9 +89,9 @@ public final class CraftLists {
             }
 
             var1.item(ItemIcons.get(var6.id()), s.sx + 2, var4 + 1);
-            var1.text(s.font(), s.font().plainSubstrByWidth(var6.name(), s.sw - 34), s.sx + 22, var4 + 5, -263170, true);
+            var1.text(s.font(), s.font().plainSubstrByWidth(clean(var6.name()), s.sw - 34), s.sx + 22, var4 + 5, -263170, false);
             if (var7) {
-                var1.text(s.font(), "+", s.sx + s.sw - 10, var4 + 5, -8070750, true);
+                var1.text(s.font(), "+", s.sx + s.sw - 10, var4 + 5, -8070750, false);
             }
 
             var4 += 18;
@@ -91,10 +100,10 @@ public final class CraftLists {
 
     static void drawFlips(CraftScreen s, GuiGraphicsExtractor var1, int var2, int var3) {
         s.hits.clear();
-        var1.text(s.font(), "Best flips", s.fx, s.colTop + 4, s.ACCENT, true);
+        var1.text(s.font(), "Best flips", s.fx, s.colTop + 4, s.ACCENT, false);
         if (s.customBoxes != null) {
-            var1.text(s.font(), "min vol/wk", s.fx, s.customY + 4, -5198146, true);
-            var1.text(s.font(), "max cost", s.customBoxes[0] + 64, s.customY + 4, -5198146, true);
+            var1.text(s.font(), "min vol/wk", s.fx, s.customY + 4, -5198146, false);
+            var1.text(s.font(), "max cost", s.customBoxes[0] + 64, s.customY + 4, -5198146, false);
         }
 
         List<FlipFinder.Flip> var4 = shownFlips(s);
@@ -105,8 +114,8 @@ public final class CraftLists {
                     ? "No data yet (Refresh prices)"
                     : var4.size() + " profitable · buy orders → supercraft → sell offer · click to expand"
             );
-        var1.text(s.font(), s.font().plainSubstrByWidth(var5, s.fw), s.fx, s.flipsTop - 12, -5198146, true);
-        int var6 = s.flipsTop - s.flipScroll;
+        var1.text(s.font(), s.font().plainSubstrByWidth(var5, s.fw), s.fx, s.flipsTop - 12, -5198146, false);
+        int var6 = s.flipsTop - Math.round(s.ui.ease("flipScroll", s.flipScroll));
 
         for (FlipFinder.Flip var8 : var4) {
             int var9 = rowHeight(s, var8);
@@ -120,17 +129,19 @@ public final class CraftLists {
                 boolean var10 = CraftScreen.expanded.contains(var8.id());
                 if (var6 >= s.flipsTop && var6 + 24 <= s.bottom) {
                     boolean var11 = var2 >= s.fx - 2 && var2 < s.fx + s.fw + 2 && var3 >= var6 && var3 < var6 + 24;
-                    if (var11 || var10) {
-                        GuiUtil.roundedRect(
-                            var1, s.fx - 2, var6, s.fw + 4, var10 ? Math.min(var9, s.bottom - var6) : 24, 4, var10 ? 419430399 : 587202559
-                        );
+                    float hv = s.ui.ease("flip:" + var8.id(), var11 ? 1.0F : 0.0F);
+                    if (var10) {
+                        GuiUtil.roundedRect(var1, s.fx - 4, var6, s.fw + 8, Math.min(var9, s.bottom - var6), 6, com.ryclient.gui.Theme.surf(0.2F));
+                    }
+                    if (hv > 0.01F) {
+                        GuiUtil.roundedRect(var1, s.fx - 4, var6, s.fw + 8, 24, 6, com.ryclient.gui.Ui.blend(0x00FFFFFF, 0x14FFFFFF, hv));
                     }
 
                     var1.item(ItemIcons.get(var8.id()), s.fx, var6 + 3);
                     String var12 = DragonCalc.signed(var8.profitPerItem()) + "/item";
                     int var13 = s.font().width(var12);
-                    var1.text(s.font(), s.font().plainSubstrByWidth(var8.name(), s.fw - 30 - var13), s.fx + 20, var6 + 3, -263170, true);
-                    var1.text(s.font(), var12, s.fx + s.fw - 2 - var13, var6 + 3, -8070750, true);
+                    var1.text(s.font(), s.font().plainSubstrByWidth(clean(var8.name()), s.fw - 30 - var13), s.fx + 20, var6 + 3, -263170, false);
+                    var1.text(s.font(), var12, s.fx + s.fw - 2 - var13, var6 + 3, -8070750, false);
                     String var14 = "vol "
                         + DragonCalc.coins(var8.volume())
                         + "/wk · "
@@ -138,8 +149,8 @@ public final class CraftLists {
                         + "/wk · "
                         + Math.round(var8.margin())
                         + "%";
-                    var1.text(s.font(), s.font().plainSubstrByWidth(var14, s.fw - 34), s.fx + 20, var6 + 13, -5198146, true);
-                    var1.text(s.font(), var10 ? "▴" : "▾", s.fx + s.fw - 8, var6 + 13, -5198146, true);
+                    var1.text(s.font(), s.font().plainSubstrByWidth(var14, s.fw - 34), s.fx + 20, var6 + 13, -5198146, false);
+                    com.ryclient.gui.Ui.chevron(var1, s.fx + s.fw - 9, var6 + 13, 8, -5198146, s.ui.tween("open:" + var8.id(), var10, 200), false);
                     s.hits.add(new CraftScreen.Hit(s.fx - 2, var6, s.fw + 4, 24, var8.id(), false));
                 }
 
@@ -192,7 +203,7 @@ public final class CraftLists {
                     if (var17 >= s.flipsTop && var17 + 11 <= s.bottom) {
                         String var22 = "+ Add to queue";
                         boolean var23 = var2 >= s.fx + 18 && var2 < s.fx + 22 + s.font().width(var22) && var3 >= var17 - 1 && var3 < var17 + 11;
-                        var1.text(s.font(), var22, s.fx + 20, var17, var23 ? s.ACCENT : -8070750, true);
+                        var1.text(s.font(), var22, s.fx + 20, var17, var23 ? s.ACCENT : -8070750, false);
                         s.hits.add(0, new CraftScreen.Hit(s.fx + 18, var17 - 1, s.font().width(var22) + 4, 11, var8.id(), true));
                     }
                 }
@@ -224,14 +235,14 @@ public final class CraftLists {
                 String var11 = var9 > var7
                     ? "Raw materials make " + DragonCalc.signed(var9 - var7) + " more per item"
                     : "Buying ingredients makes " + DragonCalc.signed(var7 - var9) + " more per item";
-                var1.text(s.font(), s.font().plainSubstrByWidth(var11, s.qw - 6), s.qx + 2, s.colTop + 42, var9 > var7 ? -8070750 : -5198146, true);
+                var1.text(s.font(), s.font().plainSubstrByWidth(var11, s.qw - 6), s.qx + 2, s.colTop + 42, var9 > var7 ? -8070750 : -5198146, false);
             }
         }
 
         int var26 = s.queueTop - 24;
-        var1.text(s.font(), "Craft queue", s.qx, var26 + 4, s.ACCENT, true);
+        var1.text(s.font(), "Craft queue", s.qx, var26 + 4, s.ACCENT, false);
         if (s.presetNote != null) {
-            var1.text(s.font(), s.font().plainSubstrByWidth(s.presetNote, s.qw - 150), s.qx + 70, var26 + 4, -5198146, true);
+            var1.text(s.font(), s.font().plainSubstrByWidth(s.presetNote, s.qw - 150), s.qx + 70, var26 + 4, -5198146, false);
         }
 
         List var27 = s.cfg().craft.items;
@@ -248,20 +259,20 @@ public final class CraftLists {
                 break;
             }
 
-            GuiUtil.roundedRect(var1, s.qx - 4, var8 - 4, s.qw + 8, 44, 6, 419430399);
+            GuiUtil.roundedRect(var1, s.qx - 4, var8 - 4, s.qw + 8, 44, 7, com.ryclient.gui.Theme.surf(0.2F));
             if (var29.amountMode == 2) {
-                var1.text(s.font(), "%", s.qx + 200, var8 + 19, -5198146, true);
+                var1.text(s.font(), "%", s.qx + 200, var8 + 19, -5198146, false);
             } else if (var29.amountMode == 1) {
-                var1.text(s.font(), "until broke", s.qx + 166, var8 + 19, -5198146, true);
+                var1.text(s.font(), "until broke", s.qx + 166, var8 + 19, -5198146, false);
             } else {
-                var1.text(s.font(), "crafts", s.qx + 222, var8 + 19, -5198146, true);
+                var1.text(s.font(), "crafts", s.qx + 222, var8 + 19, -5198146, false);
             }
 
             RecipeService.Plan var30 = s.planFor(var29);
             RecipeService.Plan var10 = var29.fromRaw ? RecipeService.cached(var29.target) : RecipeService.cachedRaw(var29.target);
             String var31 = var30 != null ? var30.targetName() : BazaarCatalog.pretty(var29.target);
             var1.item(ItemIcons.get(var29.target), s.qx, var8);
-            var1.text(s.font(), s.font().plainSubstrByWidth(var31, s.qw - 110), s.qx + 20, var8 + 2, -263170, true);
+            var1.text(s.font(), s.font().plainSubstrByWidth(clean(var31), s.qw - 110), s.qx + 20, var8 + 2, -263170, false);
             int var13 = -5198146;
             String var12;
             if (s.errors.containsKey(var29.target)) {
@@ -304,7 +315,7 @@ public final class CraftLists {
                 }
             }
 
-            var1.text(s.font(), s.font().plainSubstrByWidth(var12, s.qw - 24), s.qx + 20, var8 + 34, var13, true);
+            var1.text(s.font(), s.font().plainSubstrByWidth(var12, s.qw - 24), s.qx + 20, var8 + 34, var13, false);
         }
     }
 }

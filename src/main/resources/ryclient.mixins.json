@@ -6,6 +6,9 @@
   "client": [
     "MinecraftMixin",
     "MouseHandlerMixin",
+    "GameModeMixin",
+    "MouseScaleMixin",
+    "ScreenScaleMixin",
     "FontMixin",
     "FishPacketMixin",
     "FishingHookAccessor",

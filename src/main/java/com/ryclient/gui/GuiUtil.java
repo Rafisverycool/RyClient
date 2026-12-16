@@ -81,7 +81,7 @@ public final class GuiUtil {
     }
 
     private static double guiScale() {
-        return Minecraft.getInstance().getWindow().getGuiScale();
+        return GuiScale.devicePerUnit();
     }
 
     private static int withAlpha(int var0, float var1) {
@@ -120,6 +120,42 @@ public final class GuiUtil {
         }
     }
 
+    /**
+     * A rounded rectangle placed to the screen pixel rather than the GUI pixel, for things that slide (switch knobs,
+     * selection pills) so they glide smoothly instead of stepping a whole GUI pixel at a time.
+     */
+    public static void roundedRectF(GuiGraphicsExtractor g, float x, float y, float w, float h, float r, int color) {
+        if (w <= 0.0F || h <= 0.0F || color >>> 24 == 0) {
+            return;
+        }
+        int rr = radius(Math.round(r), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+        double s = guiScale();
+        int x0 = (int) Math.round(x * s);
+        int y0 = (int) Math.round(y * s);
+        int x1 = (int) Math.round((x + w) * s);
+        int y1 = (int) Math.round((y + h) * s);
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.scale((float) (1.0 / s), (float) (1.0 / s));
+        if (rr <= 0) {
+            g.fill(x0, y0, x1, y1, color);
+        } else {
+            shapePx(g, x0, y0, x1 - x0, y1 - y0, Math.max(1, Math.min((int) Math.round(rr * s), Math.min(x1 - x0, y1 - y0) / 2)), color, color, false);
+        }
+        pose.popMatrix();
+    }
+
+    /** A line exactly one screen pixel tall, whatever the GUI scale: crisp dividers. */
+    public static void hairline(GuiGraphicsExtractor g, int x0, int x1, int y, int color) {
+        double s = guiScale();
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.scale((float) (1.0 / s), (float) (1.0 / s));
+        int py = (int) Math.round(y * s);
+        g.fill((int) Math.round(x0 * s), py, (int) Math.round(x1 * s), py + 1, color);
+        pose.popMatrix();
+    }
+
     private static void shape(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4, int var5, int var6, int var7, boolean var8) {
         double var9 = guiScale();
         Matrix3x2fStack var11 = var0.pose();
@@ -130,6 +166,12 @@ public final class GuiUtil {
         int var14 = (int)Math.round(var3 * var9);
         int var15 = (int)Math.round(var4 * var9);
         int var16 = Math.max(1, (int)Math.round(var5 * var9));
+        shapePx(var0, var12, var13, var14, var15, var16, var6, var7, var8);
+        var11.popMatrix();
+    }
+
+    /** The corners and body of a rounded rectangle, in screen pixels (the pose is already 1:1). */
+    private static void shapePx(GuiGraphicsExtractor var0, int var12, int var13, int var14, int var15, int var16, int var6, int var7, boolean var8) {
         Identifier var17 = circle(var16);
         RenderPipeline var18 = RenderPipelines.GUI_TEXTURED;
         int var19 = 2 * var16;
@@ -145,8 +187,6 @@ public final class GuiUtil {
         if (!var8 && var14 > 2 * var16) {
             var0.fill(var12 + var16, var13, var12 + var14 - var16, var13 + var15, var6);
         }
-
-        var11.popMatrix();
     }
 
     public static void accentRect(GuiGraphicsExtractor var0, int var1, int var2, int var3, int var4, int var5) {

@@ -106,6 +106,8 @@ final class RyTicks {
                 if (RyClient.config.moduleOn("KEYS")) {
                     KeyHolder.tick(var0);
                 }
+                com.ryclient.core.Hiccup.startTick(var0);
+                com.ryclient.pathfinding.EdgeGuard.tick(var0);
         });
         ClientTickEvents.END_CLIENT_TICK
         .register(
@@ -146,32 +148,37 @@ final class RyTicks {
                 }
                 ChestMenuScreen.tick(var0);
                 StorageSearch.tick(var0);
-                LookAt.tick(var0);
-                GoTo.tick(var0);
-                com.ryclient.pathfinding.training.GotoTrainer.tick(var0);
-                com.ryclient.pathfinding.aotv.AotvCommands.tick(var0);
-                com.ryclient.pathfinding.route.HybridGo.tick(var0);
-                com.ryclient.pathfinding.route.Trip.tick(var0);
-                com.ryclient.pathfinding.training.GotoRunLog.tick(var0);
-                com.ryclient.pathfinding.travel.Travel.tick(var0);
-                NpcFinder.tick(var0);
-                NpcQuest.tick(var0);
-                NpcDialogue.tick(var0);
-                MiningQol.tick(var0);
-                if (RyClient.config.moduleOn("MINING") || Miner.keepFocus()) {
-                    Miner.tick(var0);
+                // the game froze or you tabbed in/out: hold every macro for a moment (core.Hiccup)
+                if (!com.ryclient.core.Hiccup.tick(var0)) {
+                    LookAt.tick(var0);
+                    GoTo.tick(var0);
+                    com.ryclient.pathfinding.training.GotoTrainer.tick(var0);
+                    com.ryclient.pathfinding.aotv.AotvCommands.tick(var0);
+                    com.ryclient.pathfinding.route.HybridGo.tick(var0);
+                    com.ryclient.pathfinding.route.Trip.tick(var0);
+                    com.ryclient.pathfinding.training.GotoRunLog.tick(var0);
+                    com.ryclient.pathfinding.travel.Travel.tick(var0);
+                    NpcFinder.tick(var0);
+                    NpcQuest.tick(var0);
+                    NpcDialogue.tick(var0);
+                    MiningQol.tick(var0);
+                    if (RyClient.config.moduleOn("MINING") || Miner.keepFocus()) {
+                        Miner.tick(var0);
+                    }
+                    Commissions.tick(var0);
+                    Routes.tick(var0);
+                    Forager.tick(var0);
+                    com.ryclient.mining.Excavator.tick(var0);
+                    Hunter.tick(var0);
+                    LushEsp.tick(var0);
+                    Catcher.tick(var0);
+                    Fighter.tick(var0);
+                    WarpTo.tick(var0);
+                    LobbySwap.tick(var0);
+                    Jump.tick(var0.player);
                 }
-                Commissions.tick(var0);
-                Routes.tick(var0);
-                Forager.tick(var0);
-                Hunter.tick(var0);
-                LushEsp.tick(var0);
-                Catcher.tick(var0);
-                Fighter.tick(var0);
-                WarpTo.tick(var0);
-                LobbySwap.tick(var0);
-                Jump.tick(var0.player);
                 Failsafes.tick(var0);
+                com.ryclient.core.BlockBounce.tick(var0);
                 Log.tick(var0);
                 Scheduler.tick(var0);
                 try (TemporaryCollection var2 = var0.collectPerTickGizmos()) {
@@ -219,6 +226,7 @@ final class RyTicks {
                         var0.mouseHandler.grabMouse();
                     }
                 }
+                MouseFree.tick(var0);
                 if (RyClient.mouseFree && var0.gui.screen() == null && var0.mouseHandler.isMouseGrabbed()) {
                     var0.mouseHandler.releaseMouse();
                 }

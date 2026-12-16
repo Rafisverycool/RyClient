@@ -79,6 +79,7 @@ public final class SilentAim {
     public static void useItem(Minecraft client, LocalPlayer player) {
         if (using() && client.gameMode != null) {
             swapIn(player);
+            com.ryclient.core.Failsafes.ownUse(player); // after the swap: the item actually being used
 
             try {
                 client.gameMode.useItem(player, InteractionHand.MAIN_HAND);

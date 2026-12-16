@@ -272,6 +272,14 @@ public final class ModConfig extends ModConfigSections {
         this.mining.waypointOpacity = Math.clamp((long)this.mining.waypointOpacity, 0, 100);
         this.mining.waypointBorder = Math.clamp((long)this.mining.waypointBorder, 0, 100);
         this.mining.scanRange = Math.clamp((long)this.mining.scanRange, 8, 48);
+        this.mining.hubSwapSec = Math.clamp((long)this.mining.hubSwapSec, 5, 120);
+        // the nuker mines exactly the blocks the macro has selected: no separate list, no "all blocks"
+        for (ModConfig.MeteorOptions m : new ModConfig.MeteorOptions[]{this.mining.meteor, this.forage.meteor}) {
+            if (m != null) {
+                m.listMode = 0;
+                m.allBlocks = false;
+            }
+        }
         this.mining.giveUpSec = Math.clamp((long)this.mining.giveUpSec, 3, 60);
         this.rotation.speed = Math.clamp((long)this.rotation.speed, 20, 300);
         this.rotation.fishSpeed = Math.clamp((long)this.rotation.fishSpeed, 20, 300);

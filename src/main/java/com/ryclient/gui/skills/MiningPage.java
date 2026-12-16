@@ -283,12 +283,34 @@ public final class MiningPage {
         );
     }
 
+    /** Excavator macro (glacite powder from the Fossil Excavator with suspicious scrap, port of V5's). */
+    static int mineExcavator(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
+        ModConfig.Mining m = var3.mining;
+        boolean on = com.ryclient.mining.Excavator.running();
+        int h = s.labelCard(var1, "Excavator macro", "Gets glacite powder from the Fossil Excavator using suspicious scrap. Warps to Camp, walks to the excavator, opens it and digs (lime tiles first, else random dirt). "
+            + (on ? "Now: " + com.ryclient.mining.Excavator.status : "Have suspicious scrap in your inventory."), var2, 120);
+        s.ui.button(var1, s.font(), "mExcToggle", on ? "Stop" : "Start", s.cx + s.cw - 106, var2 + (h - 18) / 2, 96, 18, s.pmx, s.pmy, !on,
+            () -> com.ryclient.mining.Excavator.toggle(net.minecraft.client.Minecraft.getInstance()));
+        var2 += h + 4;
+        var2 = s.toggleRow(var1, "mExcNoDelay", "No delay", "Ignores tick delay and clicks as soon as possible.", var2, m.excavatorNoDelay,
+            () -> { m.excavatorNoDelay = !m.excavatorNoDelay; SkillsScreen.save(); });
+        if (!m.excavatorNoDelay) {
+            var2 = s.slider(var1, "mExcDelay", "Tick delay", "Amount of ticks until the player can click again.", var2,
+                () -> m.excavatorDelay, v -> m.excavatorDelay = (int) v, 1.0, 10.0, 1.0, new SkillsScreen.Unit(1.0, " ticks", 0));
+        }
+        return var2;
+    }
+
     static int mineRot(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Mining var4 = var3.mining;
-        var2 = s.dropdown(var1, "mNuke", "Nuker", "Breaks the blocks around you without turning your camera, like RDBT's nuker. No rotate: the server is told you look at each block (only blocks you can see, and the aim turns a limited amount per tick). Nuker: no aim at all, anything in reach, through walls too; easiest for anticheat to spot. While it's breaking, the macro doesn't walk, teleport or turn.", var2, com.ryclient.core.Nuker.MODES, var4.nuke, k -> {
+        var2 = s.dropdown(var1, "mNuke", "Nuker", "Mines the blocks selected in this mining macro (the list below), within normal reach. No rotate: server-side aim, only blocks you can see. Nuker: no aim, everything selected in reach.", var2, com.ryclient.core.Nuker.MODES, var4.nuke, k -> {
             var4.nuke = k;
             SkillsScreen.save();
         });
+        if (var4.nuke == 2) {
+            if (var4.meteor == null) var4.meteor = new ModConfig.MeteorOptions();
+            var2 = MiningPage.meteorOptions(s, var1, var2, var4.meteor, "MiningPage");
+        }
         if (var4.nuke == 1) {
             var2 = s.slider(
                 var1,
@@ -321,7 +343,7 @@ public final class MiningPage {
                 var1,
                 "mNukeMove",
                 "Move while nuking",
-                "Off: you stand still and it only breaks the blocks around you. On: when nothing is left in reach, it goes to the next vein (Movement section). With No rotate the etherwarp is aimed server-side only too; walking always uses your real rotation. It keeps walking while it breaks what it passes (it pauses only to look at a slow block).",
+                "Allow travel between targets. For wheat, enable walking in Movement.",
                 var2,
                 var4.nukeMove,
                 () -> {
@@ -329,7 +351,24 @@ public final class MiningPage {
                     SkillsScreen.save();
                 }
             );
+            var2 = s.toggleRow(
+                var1,
+                "mHubSwap",
+                "Swap lobbies when nothing's left",
+                "When nothing has been mined for the time below (no selected blocks left nearby, e.g. a harvested wheat field), warps to another lobby and back to get fresh blocks, then carries on.",
+                var2,
+                var4.hubSwap,
+                () -> {
+                    var4.hubSwap = !var4.hubSwap;
+                    SkillsScreen.save();
+                }
+            );
+            if (var4.hubSwap) {
+                var2 = s.slider(var1, "mHubSwapSec", "Swap after", "How long without mining anything before it swaps lobbies.", var2,
+                    () -> var4.hubSwapSec, v -> var4.hubSwapSec = (int) v, 5.0, 120.0, 1.0, SkillsScreen.SECS);
+            }
         }
+        var2=s.sub(var1,"Camera settings",var2);
         ModConfig.Profile var5 = Rotator.learned();
         double var6 = var5 != null ? var5.b : 115.0;
         var2 = s.slider(
@@ -386,6 +425,7 @@ public final class MiningPage {
         }
 
         int var15 = s.labelCard(var1, "Feel", "Curve, tremor, overshoot and smoothing are shared with everything else in the Rotations tab.", var2, 90);
+
         s.ui
             .button(
                 var1,
@@ -544,5 +584,45 @@ public final class MiningPage {
             () -> var3.mining.rowStrafe = !var3.mining.rowStrafe
         );
         return var2;
+    }
+
+    static int meteorOptions(SkillsScreen s, GuiGraphicsExtractor g, int y, ModConfig.MeteorOptions c, String id) {
+        y=s.preview.draw(s,g,y,c,id);
+        switch(s.preview.tab){
+            case 0 -> {
+                y=s.dropdown(g,id+"mode","Mode","Flatten preserves the floor. Smash targets zero-hardness blocks only.",y,
+                new String[]{"All","Flatten","Smash"},c.mode,v->c.mode=v);
+                y=s.dropdown(g,id+"shape","Shape","Directional boxes follow your facing direction.",y,
+                new String[]{"Sphere","Uniform cube","Directional box"},c.shape,v->c.shape=v);
+                y=s.dropdown(g,id+"sort","Priority","Order of eligible blocks.",y,
+                new String[]{"None","Closest","Furthest","Top down"},c.sort,v->c.sort=v);
+                if(c.shape!=2)y=s.slider(g,id+"range","Range","Limited by normal interaction reach.",y,()->c.range,v->c.range=(int)v,1,6,1,new SkillsScreen.Unit(1.0,"",0));
+                if (c.shape==2) {
+                y=s.slider(g,id+"up","Up","Distance in blocks.",y,()->c.up,v->c.up=(int)v,0,6,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.slider(g,id+"down","Down","Distance in blocks.",y,()->c.down,v->c.down=(int)v,0,6,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.slider(g,id+"left","Left","Distance in blocks.",y,()->c.left,v->c.left=(int)v,0,6,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.slider(g,id+"right","Right","Distance in blocks.",y,()->c.right,v->c.right=(int)v,0,6,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.slider(g,id+"forward","Forward","Distance in blocks.",y,()->c.forward,v->c.forward=(int)v,0,6,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.slider(g,id+"back","Back","Distance in blocks.",y,()->c.back,v->c.back=(int)v,0,6,1,new SkillsScreen.Unit(1.0,"",0));
+                }
+                y=s.toggleRow(g,id+"suitable","Suitable tools only","Skip blocks that require a different tool.",y,c.suitable,()->c.suitable=!c.suitable);
+            }
+            case 1 -> {
+                y=s.toggleRow(g,id+"load","Low load","One break per batch with a one-tick minimum delay. Hides in-world outlines and fade effects.",y,c.lowLoad,()->c.lowLoad=!c.lowLoad);
+                y=s.slider(g,id+"delay","Delay","Ticks between batches.",y,()->c.delay,v->c.delay=(int)v,0,20,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.slider(g,id+"limit","Blocks per tick","Only instant breaks can share a tick.",y,()->c.limit,v->c.limit=(int)v,1,8,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.toggleRow(g,id+"packet","Packet mining","Sends start and stop together. Servers may reject attempts. Use only where allowed.",y,c.packets,()->c.packets=!c.packets);
+                y=s.toggleRow(g,id+"rotate","Rotate to target","Turn the camera to the selected block. Limits batches to one target.",y,c.rotate,()->c.rotate=!c.rotate);
+            }
+            case 2 -> {
+                if(c.lowLoad)y=s.sub(g,"World effects paused by Low load",y);
+                y=s.toggleRow(g,id+"outline","Target outline","Highlight the current target.",y,c.outline,()->c.outline=!c.outline);
+                y=s.toggleRow(g,id+"animate","Break animation","Fade a box after each break attempt.",y,c.animate,()->c.animate=!c.animate);
+                if(c.animate||c.outline) y=s.slider(g,id+"hue","Highlight hue","Hue in degrees.",y,()->c.hue,v->c.hue=(int)v,0,360,1,new SkillsScreen.Unit(1.0,"",0));
+                if(c.animate) y=s.slider(g,id+"fade","Fade time","Duration in ticks.",y,()->c.duration,v->c.duration=(int)v,1,40,1,new SkillsScreen.Unit(1.0,"",0));
+                y=s.toggleRow(g,id+"swing","Swing hand","Play the hand animation when mining.",y,c.swing,()->c.swing=!c.swing);
+            }
+        }
+        return y;
     }
 }

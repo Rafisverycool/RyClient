@@ -152,11 +152,26 @@ public final class Theme {
         return argb(var0, accentRgb());
     }
 
-    // The dashboard palette: flat dark surfaces, no outlines. Depth comes from shade alone.
+    // Surfaces. Every dark surface of the GUI is one shade of the theme's background tint (bgHue, bgSat), scaled by
+    // its lightness (bgLight), so a theme recolours the whole menu, not just the accent.
+
+    /** A surface colour (opaque, RGB only) at brightness {@code v} of the theme's background tint. */
+    public static int surfRgb(float v) {
+        return hsv(bgHue(), Math.max(0.0F, Math.min(1.0F, bgSat())), Math.max(0.0F, Math.min(1.0F, v * bgLight())));
+    }
+
+    public static int surf(float v) {
+        return argb(255, surfRgb(v));
+    }
+
+    /** A surface lightly tinted toward the accent. */
+    public static int surfAccent(float v, float t) {
+        return argb(255, mix(surfRgb(v), accentRgb(), t));
+    }
 
     /** Big page panels (the dashboard's frame colour). */
     public static int panel() {
-        return 0xFA161A23;
+        return argb(0xFA, surfRgb(0.135F));
     }
 
     /** Outlines are gone: anything still drawn in this colour is invisible. */
@@ -165,34 +180,88 @@ public final class Theme {
     }
 
     public static int header() {
-        return 0xFF1C2130;
+        return surf(0.19F);
     }
 
     /** Dims the world behind RyClient pages. */
     public static int backdrop() {
-        return 0xA00E1117;
+        return argb(0xA0, surfRgb(0.07F));
     }
 
     public static int sidebar() {
-        return 0xFF12151D;
+        return surf(0.11F);
     }
 
     public static int active() {
-        return 0xFF2E3650;
+        return surfAccent(0.31F, 0.08F);
     }
 
     public static int tabStrip() {
-        return 0xFF12151D;
+        return surf(0.11F);
     }
 
     /** Pop-up menus. */
     public static int toolbar() {
-        return 0xFF232939;
+        return surf(0.22F);
     }
 
     /** Cards and text fields. */
     public static int field() {
-        return 0xFF1C2130;
+        return surf(0.19F);
+    }
+
+    /** Main menu frame. */
+    public static int frame() {
+        return argb(0xFA, surfRgb(0.13F));
+    }
+
+    /** Main menu sidebar. */
+    public static int nav() {
+        return surf(0.10F);
+    }
+
+    /** Cards sitting on a panel. */
+    public static int card() {
+        return surf(0.17F);
+    }
+
+    /** Icon tiles and raised chips. */
+    public static int tile() {
+        return surf(0.25F);
+    }
+
+    /** Divider lines. */
+    public static int rule() {
+        return surf(0.215F);
+    }
+
+    /** Recessed tracks: segmented controls, value pills, text boxes. */
+    public static int well() {
+        return surf(0.095F);
+    }
+
+    /** Switch and slider tracks when off. */
+    public static int track() {
+        return surf(0.32F);
+    }
+
+    /** Buttons. */
+    public static int chip() {
+        return surf(0.235F);
+    }
+
+    public static int chipHover() {
+        return surfAccent(0.31F, 0.08F);
+    }
+
+    /** The selected sidebar row. */
+    public static int navSel() {
+        return surfAccent(0.24F, 0.16F);
+    }
+
+    /** The page banner. */
+    public static int banner() {
+        return surfAccent(0.2F, 0.07F);
     }
 
     public static int hsvArgb(float var0, float var1, float var2) {

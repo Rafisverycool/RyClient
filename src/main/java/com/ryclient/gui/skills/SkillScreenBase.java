@@ -56,9 +56,9 @@ public abstract class SkillScreenBase extends BrowserScreen {
     static final String[] FISH_SECTIONS = new String[]{"Overview", "Fishing", "Combat", "Rotations", "Safety", "HUD", "Sounds"};
     static final String[] FISH_FEATURES = new String[]{null, "fFish", "fCombat", "fRot", "fSafety", "fHud", "fSounds"};
     static final String[] ROT_SECTIONS = new String[]{"Speed", "Feel", "Self-learning", "Blatant", "Walking", "Etherwarp travel", "Travel modes"};
-    static final String[] ROT_FEATURES = new String[]{null, "rFeel", "rLearnF", "rBlat", "rWalk", "rEther"};
+    static final String[] ROT_FEATURES = new String[]{null, "rFeel", "rLearnF", "rBlat", "rWalk", "rEther", "rTravel"};
     static final String[] MINE_SECTIONS = new String[]{
-        "Overview", "Mithril", "Custom blocks", "Commissions", "Routes", "Tick gliding", "Rotations", "Movement", "Mining QoL"
+        "Overview", "Mithril", "Custom blocks", "Commissions", "Routes", "Tick gliding", "Nuker & aim", "Movement", "Mining QoL"
     };
     static final String[] MINE_FEATURES = new String[]{null, "mBlocks", "mCustom", "mComm", "mRoute", "mGlide", "mRot", "mWalk", "mQol"};
     static final String[] FORAGE_SECTIONS = new String[]{"Overview", "Custom route", "Trees", "Selected trees", "Throw axe", "Moving", "Stopping"};
@@ -162,10 +162,22 @@ public abstract class SkillScreenBase extends BrowserScreen {
         return this.fold(var1, var2, var3, var4, var5, var6, var7, false);
     }
 
+    /** Sections with nothing matching the search (key: section | search), hidden while that search is typed. */
+    private static final java.util.Set<String> NO_MATCH = new java.util.HashSet<>();
+
     int fold(GuiGraphicsExtractor var1, String var2, String var3, String var4, boolean var5, int var6, SkillsScreen.Body var7, boolean var8) {
-        float var9 = this.ui.ease("dd:" + var2, OPEN.contains(var2) ? 1.0F : 0.0F);
+        boolean srch = BrowserScreen.searching();
+        boolean titleHit = srch && BrowserScreen.hit(var3); // the section's own name matches: show all of it
+        String nmKey = var2 + "|" + BrowserScreen.query();
+        if (srch && !titleHit && NO_MATCH.contains(nmKey)) {
+            return var6; // nothing in it has the words: leave the whole section out
+        }
+        float var9 = this.ui.tween("dd:" + var2, OPEN.contains(var2) || BrowserScreen.searching(), 240);
         int var10 = this.foldH.getOrDefault(var2, 0);
         int var11 = 26 + Math.round((var10 + 4) * var9);
+        // Measure once before skipping a fully clipped section. Recheck on reveal.
+        if (!srch && (var9==0 || var9==1 && foldH.containsKey(var2)) && (var6>=clipBot || var6+var11<=clipTop))
+            return var6+var11;
         if (var8) {
             GuiUtil.roundedPanel(var1, this.cx, var6, this.cw, var11, 7, 1077936128, -1593882038);
         } else {
@@ -173,12 +185,14 @@ public abstract class SkillScreenBase extends BrowserScreen {
         }
 
         boolean var12 = Ui.in(this.pmx, this.pmy, this.cx, var6, this.cw, 26);
-        if (var12) {
-            GuiUtil.roundedRect(var1, this.cx + 2, var6 + 2, this.cw - 4, 22, 6, var8 ? 419383882 : 285212671);
+        float hov = this.ui.ease("ddh:" + var2, var12 ? 1.0F : 0.0F);
+        if (hov > 0.01F) {
+            int hc = var8 ? 419383882 : 285212671;
+            GuiUtil.roundedRect(var1, this.cx + 2, var6 + 2, this.cw - 4, 22, 6, Math.round((hc >>> 24) * hov) << 24 | hc & 0xFFFFFF);
         }
 
         var1.text(this.font, var8 ? "⚠ " + var3 : var3, this.cx + 10, var6 + 9, var8 ? -46518 : -724230, false);
-        var1.text(this.font, OPEN.contains(var2) ? "▾" : "▸", this.cx + this.cw - 16, var6 + 9, var12 ? -724230 : -6382936, false);
+        Ui.chevron(var1, this.cx + this.cw - 18, var6 + 9, 8, Ui.blend(-6382936, -724230, hov), var9, true);
         this.ui.hit(this.cx, var6, this.cw, 26, () -> {
             if (!OPEN.remove(var2)) {
                 OPEN.add(var2);
@@ -204,7 +218,24 @@ public abstract class SkillScreenBase extends BrowserScreen {
             int var16 = this.cw;
             this.cx += 8;
             this.cw -= 16;
-            int var17 = var7.draw(var6 + 28);
+            int before = BrowserScreen.matched;
+            if (titleHit) {
+                BrowserScreen.suspend++;
+            }
+            int var17;
+            try {
+                var17 = var7.draw(var6 + 28);
+            } finally {
+                if (titleHit) {
+                    BrowserScreen.suspend--;
+                }
+            }
+            if (srch && !titleHit && BrowserScreen.matched == before) {
+                if (NO_MATCH.size() > 500) {
+                    NO_MATCH.clear();
+                }
+                NO_MATCH.add(nmKey);
+            }
             this.cx = var15;
             this.cw = var16;
             this.foldH.put(var2, var17 - (var6 + 28));
@@ -244,6 +275,7 @@ public abstract class SkillScreenBase extends BrowserScreen {
         int var6 = this.cw - var5 - 20;
         List<String> var7 = var3 == null ? List.of() : this.wrap(var3, var6);
         int var8 = Math.max(36, 19 + var7.size() * 10 + 6);
+        if(var4>=clipBot || var4+var8<=clipTop)return var8;
         Ui.card(var1, this.cx, var4, this.cw, var8);
         var1.text(this.font, this.font.plainSubstrByWidth(var2, var6), this.cx + 10, var4 + 7, -724230, false);
         int var9 = var4 + 19;
@@ -257,7 +289,11 @@ public abstract class SkillScreenBase extends BrowserScreen {
     }
 
     int toggleRow(GuiGraphicsExtractor var1, String var2, String var3, String var4, int var5, boolean var6, Runnable var7) {
+        if (!BrowserScreen.shows(var3, var4)) {
+            return var5; // page search: not a match
+        }
         int var8 = this.labelCard(var1, var3, var4, var5, 50);
+        if(var5>=clipBot || var5+var8<=clipTop)return var5+var8+4;
         this.ui.toggle(var1, var2, this.cx + this.cw - 36, var5 + (var8 - 13) / 2, var6, () -> {
             var7.run();
             save();
@@ -302,14 +338,19 @@ public abstract class SkillScreenBase extends BrowserScreen {
     }
 
     int dropdown(GuiGraphicsExtractor var1, String var2, String var3, String var4, int var5, String[] var6, int var7, IntConsumer var8) {
+        if (!BrowserScreen.shows(var3, var4)) {
+            return var5; // page search: not a match
+        }
         int var9 = Math.min(170, this.cw / 2);
         boolean var10 = var2.equals(this.openDrop);
-        float var11 = this.ui.ease("drop:" + var2, var10 ? 1.0F : 0.0F);
+        float var11 = this.ui.tween("drop:" + var2, var10, 200);
         int var12 = Math.round((var6.length * 17 + 4) * var11);
         int var13 = this.cw - var9 - 40;
         List<String> var14 = this.wrap(var4, var13);
         int var15 = Math.max(36, 19 + var14.size() * 10 + 6);
-        Ui.card(var1, this.cx, var5, this.cw, var15 + (var12 > 0 ? var12 + 4 : 0));
+        int height=var15+(var12>0?var12+4:0);
+        if(var5>=clipBot || var5+height<=clipTop)return var5+height+4;
+        Ui.card(var1, this.cx, var5, this.cw, height);
         var1.text(this.font, this.font.plainSubstrByWidth(var3, var13), this.cx + 10, var5 + 7, -724230, false);
         int var16 = var5 + 19;
 
@@ -321,24 +362,36 @@ public abstract class SkillScreenBase extends BrowserScreen {
         int var25 = this.cx + this.cw - 10 - var9;
         int var26 = var5 + (var15 - 18) / 2;
         boolean var19 = Ui.in(this.pmx, this.pmy, var25, var26, var9, 18);
-        GuiUtil.roundedRect(var1, var25, var26, var9, 18, 6, var10 ? Theme.accent() : (var19 ? 822083583 : 419430399));
+        float bh = this.ui.ease("droph:" + var2, var19 ? 1.0F : 0.0F);
+        GuiUtil.roundedRect(var1, var25, var26, var9, 18, 6, Ui.blend(Ui.blend(419430399, 822083583, bh), Theme.accent(), var11));
         GuiUtil.roundedRect(var1, var25 + 1, var26 + 1, var9 - 2, 16, 5, Theme.field());
         var1.text(this.font, this.font.plainSubstrByWidth(var6[Math.clamp((long)var7, 0, var6.length - 1)], var9 - 22), var25 + 7, var26 + 5, -724230, false);
-        var1.text(this.font, var10 ? "▴" : "▾", var25 + var9 - 12, var26 + 5, -6382936, false);
+        Ui.chevron(var1, var25 + var9 - 14, var26 + 5, 8, Ui.blend(-6382936, -724230, Math.max(bh, var11)), var11, false);
         this.ui.hit(var25, var26, var9, 18, () -> this.openDrop = var10 ? null : var2);
         if (var12 > 0) {
             int var20 = var5 + var15;
+            // the list unrolls: everything is drawn, clipped to the part that has opened so far, sliding and fading in
+            int lt = this.clipTop;
+            int lb = this.clipBot;
+            int ct = Math.max(lt, var20);
+            int cb = Math.max(ct, Math.min(lb, var20 + var12 + 2));
+            var1.enableScissor(this.cx, ct, this.cx + this.cw, cb);
+            this.ui.clip(ct, cb);
+            int slide = Math.round((1.0F - var11) * -8.0F);
+            int fade = Math.round(255 * var11);
 
-            for (int var21 = 0; var21 < var6.length && (var21 + 1) * 17 <= var12 + 4; var21++) {
-                int var22 = var20 + var21 * 17;
+            for (int var21 = 0; var21 < var6.length; var21++) {
+                int var22 = var20 + var21 * 17 + slide;
                 boolean var23 = Ui.in(this.pmx, this.pmy, this.cx + 6, var22, this.cw - 12, 16);
+                float ih = this.ui.ease("dropi:" + var2 + var21, var23 && var10 ? 1.0F : 0.0F);
                 if (var21 == var7) {
-                    GuiUtil.roundedRect(var1, this.cx + 6, var22, this.cw - 12, 16, 5, Theme.accent(112));
-                } else if (var23) {
-                    GuiUtil.roundedRect(var1, this.cx + 6, var22, this.cw - 12, 16, 5, 352321535);
+                    GuiUtil.roundedRect(var1, this.cx + 6, var22, this.cw - 12, 16, 5, Theme.accent(Math.round(112 * var11)));
+                } else if (ih > 0.01F) {
+                    GuiUtil.roundedRect(var1, this.cx + 6, var22, this.cw - 12, 16, 5, Math.round(0x15 * ih * var11) << 24 | 0xFFFFFF);
                 }
 
-                var1.text(this.font, var6[var21], this.cx + 14, var22 + 4, var21 == var7 ? -724230 : -6382936, false);
+                int tc = var21 == var7 ? -724230 : Ui.blend(-6382936, -724230, ih);
+                var1.text(this.font, var6[var21], this.cx + 14, var22 + 4, Math.max(4, fade) << 24 | tc & 0xFFFFFF, false);
                 int var24 = var21;
                 if (var10) {
                     this.ui.hit(this.cx + 6, var22, this.cw - 12, 16, () -> {
@@ -348,6 +401,8 @@ public abstract class SkillScreenBase extends BrowserScreen {
                     });
                 }
             }
+            var1.disableScissor();
+            this.ui.clip(lt, lb);
         }
 
         return var5 + var15 + 4 + (var12 > 0 ? var12 + 4 : 0);
@@ -453,8 +508,12 @@ public abstract class SkillScreenBase extends BrowserScreen {
         double var12,
         SkillsScreen.Unit var14
     ) {
+        if (!BrowserScreen.shows(var3, var4)) {
+            return var5; // page search: not a match
+        }
         int var15 = Math.min(this.cw - 140, Math.max(150, this.cw / 2));
         int var16 = this.labelCard(var1, var3, var4, var5, var15);
+        if(var5>=clipBot || var5+var16<=clipTop)return var5+var16+4;
         double var17 = var6.getAsDouble();
         int var19 = var5 + (var16 - 15) / 2;
         byte var20 = 58;
@@ -511,6 +570,9 @@ public abstract class SkillScreenBase extends BrowserScreen {
     }
 
     int textRow(GuiGraphicsExtractor var1, String var2, String var3, String var4, int var5, String var6, String var7, int var8, Consumer<String> var9) {
+        if (!BrowserScreen.shows(var3, var4)) {
+            return var5; // page search: not a match
+        }
         int var10 = Math.min(150, this.cw / 2 - 20);
         int var11 = this.labelCard(var1, var3, var4, var5, var10 + 20);
         int var12 = this.cx + this.cw - 10 - var10;
@@ -578,7 +640,21 @@ public abstract class SkillScreenBase extends BrowserScreen {
         }
     }
 
+    private record WrapKey(String text,int width,float size) {}
+    private final Map<WrapKey,List<String>> wrapped=new HashMap<>();
+    private Object lastFont;
     List<String> wrap(String var1, int var2) {
+        Object currentFont=com.ryclient.gui.render.UiFonts.current();
+        if(lastFont!=currentFont || wrapped.size()>=256){wrapped.clear();lastFont=currentFont;}
+        var key=new WrapKey(var1,var2,com.ryclient.gui.render.UiFonts.size());
+        var cached=wrapped.get(key);
+        if(cached!=null)return cached;
+        var lines=measureLines(var1,var2);
+        wrapped.put(key,lines);
+        return lines;
+    }
+
+    private List<String> measureLines(String var1,int var2) {
         ArrayList var3 = new ArrayList();
         StringBuilder var4 = new StringBuilder();
 

@@ -1,26 +1,14 @@
 package com.ryclient.gui;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
 
-/** Settings row: slider. */
+/** Settings row: a label, its value, and a slider underneath. */
 public final class SettingSlider extends SettingCtl {
     final double min;
     final double max;
@@ -29,45 +17,64 @@ public final class SettingSlider extends SettingCtl {
     final Consumer<Double> set;
     final Function<Double, String> fmt;
 
-    SettingSlider(String var1, double var2, double var4, double var6, DoubleSupplier var8, Consumer<Double> var9, Function<Double, String> var10) {
-        super(var1);
-        this.min = var2;
-        this.max = var4;
-        this.step = var6;
-        this.get = var8;
-        this.set = var9;
-        this.fmt = var10;
+    SettingSlider(String label, double min, double max, double step, DoubleSupplier get, Consumer<Double> set, Function<Double, String> fmt) {
+        super(label);
+        this.min = min;
+        this.max = max;
+        this.step = step;
+        this.get = get;
+        this.set = set;
+        this.fmt = fmt;
     }
 
     @Override
     int height() {
-        return 30;
+        return 36;
     }
 
     @Override
-    void draw(SettingsScreen var1, GuiGraphicsExtractor var2, int var3, int var4, int var5) {
-        var2.text(var1.font(), this.label, var3, var4 + 2, -724230, true);
-        String var6 = this.fmt.apply(this.get.getAsDouble());
-        var2.text(var1.font(), var6, var3 + var5 - var1.font().width(var6), var4 + 2, -5198146, true);
-        int var7 = var4 + 16;
-        double var8 = (this.get.getAsDouble() - this.min) / (this.max - this.min);
-        int var10 = var3 + (int)Math.round(Math.max(0.0, Math.min(1.0, var8)) * var5);
-        GuiUtil.roundedRect(var2, var3, var7, var5, 4, 2, 1090519039);
-        GuiUtil.accentRect(var2, var3, var7, Math.max(4, var10 - var3), 4, 2);
-        GuiUtil.roundedRect(var2, var10 - 4, var7 - 3, 9, 10, 4, -724230);
+    void draw(SettingsScreen s, GuiGraphicsExtractor g, int x, int y, int w) {
+        String v = this.fmt.apply(this.get.getAsDouble());
+        int vw = s.font().width(v) + 12;
+        g.text(s.font(), SettingsScreen.fit(s.font(), this.label, w - vw - 8), x, y + 7, SettingsScreen.TEXT, false);
+        GuiUtil.roundedRect(g, x + w - vw, y + 3, vw, 15, 7, Theme.well());
+        g.text(s.font(), v, x + w - vw + 6, y + 7, SettingsScreen.MUTED, false);
+        int ty = y + 26;
+        double f = Math.max(0.0, Math.min(1.0, (this.get.getAsDouble() - this.min) / (this.max - this.min)));
+        String key = "sl" + System.identityHashCode(this);
+        boolean active = s.dragging == this;
+        float pos = s.ui.ease(key, (float) f);
+        if (active) {
+            pos = (float) f;
+        }
+        // the knob stays inside the track
+        float kx = x + 6 + pos * (w - 12);
+        boolean over = active || Ui.in(s.mx, s.my, x - 2, ty - 7, w + 4, 18);
+        float hv = s.ui.ease(key + "h", over ? 1.0F : 0.0F);
+        GuiUtil.roundedRect(g, x, ty, w, 4, 2, Theme.track());
+        GuiUtil.roundedRectF(g, x, ty, Math.max(4.0F, kx - x), 4, 2, Theme.accent());
+        float k = 5.0F + 1.0F * hv;
+        if (hv > 0.01F) {
+            GuiUtil.roundedRectF(g, kx - k - 3, ty + 2 - k - 3, (k + 3) * 2, (k + 3) * 2, k + 3, Theme.accent(Math.round(55 * hv)));
+        }
+        GuiUtil.roundedRectF(g, kx - k, ty + 2 - k, k * 2, k * 2, k, 0xFFFFFFFF);
     }
 
+    /** Only the slider line grabs the mouse, so the row label can't jump the value. */
     @Override
-    boolean press(SettingsScreen var1, double var2, double var4, int var6, int var7, int var8) {
-        this.drag(var2, var6, var8);
+    boolean press(SettingsScreen s, double mx, double my, int x, int y, int w) {
+        if (my < y + 17) {
+            return false;
+        }
+        this.drag(mx, x, w);
         return true;
     }
 
     @Override
-    void drag(double var1, int var3, int var4) {
-        double var5 = Math.max(0.0, Math.min(1.0, (var1 - var3) / var4));
-        double var7 = this.min + var5 * (this.max - this.min);
-        var7 = Math.round(var7 / this.step) * this.step;
-        this.set.accept(Math.max(this.min, Math.min(this.max, var7)));
+    void drag(double mx, int x, int w) {
+        double f = Math.max(0.0, Math.min(1.0, (mx - x - 6) / Math.max(1, w - 12)));
+        double v = this.min + f * (this.max - this.min);
+        v = Math.round(v / this.step) * this.step;
+        this.set.accept(Math.max(this.min, Math.min(this.max, v)));
     }
 }

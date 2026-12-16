@@ -296,7 +296,7 @@ public final class NpcQuest {
     }
 
     /** The NPC standing at a wiki spot: matched by its name tag, else whatever stands closest to the spot. */
-    static Entity npcEntity(Minecraft mc, NpcWiki.Place p) {
+    public static Entity npcEntity(Minecraft mc, NpcWiki.Place p) {
         if (mc.level == null) {
             return null;
         }

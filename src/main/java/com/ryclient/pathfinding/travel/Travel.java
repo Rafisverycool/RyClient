@@ -208,9 +208,30 @@ public final class Travel {
 
     /** Every tick: if the module that started a flight/warp stopped asking for it, stop it too. */
     public static void tick(Minecraft mc) {
-        if (owner != null && System.currentTimeMillis() - lastPoll > 500L) {
-            stopOwned(mc, "the module stopped");
+        if (owner == null) {
+            return;
         }
+        if (!AirGo.running() && !WarpTo.running()) {
+            // the flight/warp already finished: hand it back quietly. This used to wait 500 ms and then count as a
+            // "drop", so two normal warps in a row (the macro went on chopping straight after) made it walk for 20 s
+            done = goal;
+            owner = null;
+            return;
+        }
+        long idle = System.currentTimeMillis() - lastPoll;
+        // a macro that's still on can skip asking for a few ticks (nuker owning the tick, a phase change mid-warp):
+        // only drop its warp if it's really stopped, or it hasn't asked for 5 s
+        if (idle > 500L && (!moduleRunning(owner) || idle > 5000L)) {
+            stopOwned(mc, moduleRunning(owner) ? "the module stopped asking for it" : "the module stopped");
+        }
+    }
+
+    private static boolean moduleRunning(TravelModes.Module m) {
+        return switch (m) {
+            case FORAGING -> com.ryclient.foraging.Forager.running();
+            case MINING -> com.ryclient.mining.Miner.running();
+            default -> false;
+        };
     }
 
     /** Until when not to start warps/flights (after they kept being dropped and started again). */

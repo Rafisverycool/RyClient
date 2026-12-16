@@ -111,6 +111,14 @@ public final class AirGo {
             lastChoice = "boxed in: no way up from here";
             return false;
         }
+        // the flight check below takes ~75 ms (up to a second) on the game thread: if it just said there's no
+        // airspace between these two areas, don't redo it for a minute
+        long key = noAirKey(pos, goal);
+        Long until = NO_AIR.get(key);
+        if (until != null && until > System.currentTimeMillis()) {
+            lastChoice = "no airspace here a moment ago (not checking again for a bit)";
+            return false;
+        }
         // no open lane low down just means flying higher: the flight check below tries heights up to the sky
         double lane = AirPlan.openLane(mc.level, pos, goal);
         double startY = Double.isNaN(lane) ? AirPlan.cruiseHeight(mc.level, pos, goal) : lane + TERRAIN_GAP;
@@ -119,6 +127,10 @@ public final class AirGo {
         lastPlan = plan;
         lastPlanFor = to;
         if (!plan.ok()) {
+            if (NO_AIR.size() > 256) {
+                NO_AIR.clear();
+            }
+            NO_AIR.put(key, System.currentTimeMillis() + 60000L);
             lastChoice = plan.describe();
             Log.log("goto", "air: %s", lastChoice);
             return false;
@@ -134,6 +146,15 @@ public final class AirGo {
             planCurve(mc.level, pos, goal);
         }
         return yes;
+    }
+
+    /** Start area (16-block cells) + target area (8-block cells) -> until when flying there is known not to fit. */
+    private static final java.util.Map<Long, Long> NO_AIR = new java.util.HashMap<>();
+
+    private static long noAirKey(Vec3 from, Vec3 to) {
+        long a = ((long) Math.floorDiv((int) Math.floor(from.x), 16) & 0xFFFL) << 36 | ((long) Math.floorDiv((int) Math.floor(from.z), 16) & 0xFFFL) << 24;
+        long b = ((long) Math.floorDiv((int) Math.floor(to.x), 8) & 0xFFFL) << 12 | ((long) Math.floorDiv((int) Math.floor(to.z), 8) & 0xFFFL);
+        return a | b;
     }
 
     /** Why the last {@link #worthFlying} call decided what it did, for the chat message. */

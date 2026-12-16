@@ -66,7 +66,19 @@ public final class Miner {
     public static final int CUSTOM = 4;
     static Miner.Mode mode = Miner.Mode.MITHRIL;
     static List<Block> customList = List.of();
+    static final java.util.Map<Block,Integer> priorities=new java.util.IdentityHashMap<>();
+    private static boolean allSession;
+    private static long samples,total,peak;
+    public static String timing="No mining samples";
+    private static boolean wheatMode(ModConfig.Mining c){
+        return mode==Mode.CUSTOM && !allSession && customList.size()==1 && customList.get(0)==Blocks.WHEAT
+            && !stayPut && anchor==null && phase!=Phase.MSB && c.nuke==Nuker.NUKER && c.nukeMove && c.walk;
+    }
     static IntPredicate allow = var0 -> true;
+    private static WheatWalk wheatWalk;
+    /** Hub switcher: the nuker's mined count last seen, and since when it hasn't changed. */
+    private static int hubMined;
+    private static long hubMinedAt;
     private static boolean nuking;
     private static boolean nukerOff;
     static BlockPos anchor;
@@ -88,6 +100,11 @@ public final class Miner {
     static long startedAt;
     static BlockPos walkTarget;
     static final Map<BlockPos, Long> skip = new HashMap<>();
+
+    /** Leave this block alone for a while (it came straight back after breaking it). */
+    public static void avoid(BlockPos pos, long ms) {
+        skip.put(pos.immutable(), System.currentTimeMillis() + ms);
+    }
     static boolean attackHeld;
     static String status = "Ready when you are";
     static boolean msbActive;
@@ -227,12 +244,14 @@ public final class Miner {
         switch (var1.mode) {
             case 1:
                 List var2 = MinerTargets.blocks(var1.customBlocks);
-                if (var2.isEmpty()) {
+                boolean all=var1.nuke==Nuker.NUKER && var1.meteor!=null && var1.meteor.allBlocks;
+                if (var2.isEmpty() && !all) {
                     AltarMacro.say(var0, ChatFormatting.RED, "Pick some blocks first (Mining tab, Custom blocks).");
                     return;
                 }
 
                 drive(var0, Miner.Mode.CUSTOM, var2, var0x -> true, null, 0.0, false, false);
+                allSession=all && running;
                 break;
             case 2:
                 Commissions.start(var0);
@@ -251,7 +270,11 @@ public final class Miner {
         }
 
         mode = var1;
+        travelScan.reset();
+        allSession=false;
         customList = List.copyOf(var2);
+        priorities.clear();
+        for(int i=0;i<customList.size();i++)priorities.putIfAbsent(customList.get(i),i);
         InstaSnake.load(customList);
         allow = var3;
         anchor = var4;
@@ -276,6 +299,7 @@ public final class Miner {
             }
 
             NpcFinder.stop(var0, null);
+            wheatWalk = null;
             running = true;
             phase = Miner.Phase.PICK;
             target = null;
@@ -331,6 +355,7 @@ public final class Miner {
             activeMs = activeMs + (System.currentTimeMillis() - sessionStart);
             attack(var0, false);
             var0.options.keyAttack.setDown(false);
+            wheatWalk = null;
             Nuker.stop(var0);
             sneak(var0, false);
             InstaSnake.stop(var0);
@@ -369,6 +394,19 @@ public final class Miner {
     }
 
     public static void tick(Minecraft var0) {
+        if(!running || var0.gui.screen()!=null || cfg().nuke!=Nuker.NUKER){runTick(var0);return;}
+        long start=System.nanoTime();
+        try {runTick(var0);} finally {
+            long cost=System.nanoTime()-start;
+            total+=cost;peak=Math.max(peak,cost);
+            if(++samples>=20){
+                timing=String.format(java.util.Locale.ROOT,"Miner %.2f ms / peak %.2f",total/2e7,peak/1e6);
+                samples=total=peak=0;
+            }
+        }
+    }
+
+    private static void runTick(Minecraft var0) {
         ModConfig.Mining var1 = cfg();
         boolean var2 = var0.gui.screen() == null && var0.player != null;
         boolean var3 = var1.toggleKey >= 0 && InputConstants.isKeyDown(var1.toggleKey);
@@ -405,9 +443,50 @@ public final class Miner {
             tickNo++;
             skip.values().removeIf(var2x -> var2x < var5);
             watchStuck(var4, var5);
-            if (phase != Miner.Phase.MSB && nukeTick(var0, var4, var1)) {
+            if (com.ryclient.pathfinding.LobbySwap.active()) {
+                // swapping lobbies: stand still, then carry on in the fresh lobby
+                Walker.halt();
+                attack(var0, false);
+                status = com.ryclient.pathfinding.LobbySwap.status();
+                hubMinedAt = var5;
+                wheatWalk = null;
                 return;
             }
+            if (var1.hubSwap && var1.nuke != Nuker.OFF) {
+                int done = Nuker.mined();
+                if (done != hubMined || hubMinedAt == 0L) {
+                    hubMined = done;
+                    hubMinedAt = var5;
+                } else if (var5 - hubMinedAt > var1.hubSwapSec * 1000L) {
+                    hubMinedAt = var5;
+                    com.ryclient.core.Log.log("miner", "nothing mined for %d s: swapping lobbies", var1.hubSwapSec);
+                    if (com.ryclient.pathfinding.LobbySwap.begin(var0, "Nothing left to mine nearby")) {
+                        Walker.stop();
+                        return;
+                    }
+                }
+            }
+            boolean busy = phase != Phase.MSB && nukeTick(var0, var4, var1);
+            if (wheatMode(var1) && var0.getConnection()!=null) {
+                if (wheatWalk==null) {
+                    VeinTravel.stop(var0);
+                    Walker.stop();
+                    phase=Phase.PICK;
+                    wheatWalk=new WheatWalk();
+                }
+                if (!Nuker.permitted(var1.meteor,"minecraft:wheat") || Nuker.looking()) {
+                    Walker.halt();
+                    if (!busy) status="Wheat excluded by filter";
+                } else {
+                    status=wheatWalk.tick(var0,Math.clamp(var1.scanRange,8,48),tickNo,busy);
+                }
+                return;
+            }
+            if (wheatWalk!=null) {
+                Walker.stop();
+                wheatWalk=null;
+            }
+            if (busy) return;
             TickGlide.checkLeft(var0, var5);
             TickGlide.checkPending(var0, var5);
             if (var1.autoMsb && !msbActive() && var5 >= msbReadyAt && (phase == Miner.Phase.MINE || phase == Miner.Phase.WAIT)) {
@@ -477,6 +556,32 @@ public final class Miner {
         }
     }
 
+    // Walk outward in square rings, keeping a cursor across client ticks.
+    static final class TravelScan {
+        BlockPos origin;
+        int ring,edge,layer;
+        final BlockPos.MutableBlockPos cursor=new BlockPos.MutableBlockPos();
+        void reset(){origin=null;ring=edge=layer=0;}
+        BlockPos next(BlockPos center,int range){
+            if(origin==null)origin=center;
+            while(ring<=range){
+                int r=ring;
+                int a=r==0?0:edge/(2*r), b=r==0?0:edge%(2*r)-r;
+                int dx=switch(a){case 0->b;case 1->r;case 2->-b;default->-r;};
+                int dz=switch(a){case 0->-r;case 1->b;case 2->r;default->-b;};
+                int dy=(layer%2==0?1:-1)*((layer+1)/2);
+                if(dx*dx+dz*dz>range*range)layer=24;
+                if(++layer==25){
+                    layer=0;
+                    if(++edge>=Math.max(1,8*r)){edge=0;ring++;}
+                }
+                if(dx*dx+dz*dz<=range*range)
+                    return cursor.set(origin.getX()+dx,origin.getY()+dy,origin.getZ()+dz);
+            }
+            return null;
+        }
+    }
+    private static final TravelScan travelScan=new TravelScan();
     private static BlockPos nukeWaitPos;
     private static int nukeWaitTicks;
 
@@ -496,12 +601,14 @@ public final class Miner {
         nuking = Nuker.tick(
             mc,
             (pos, s) -> {
+                if(allSession && c.nuke==Nuker.NUKER)return !skip.containsKey(pos);
                 int k = MinerTargets.kind(s);
                 return k >= 0 && allow.test(k) && !skip.containsKey(pos);
             },
             s -> InstaSnake.is(s) || TickGlide.insta(MinerTargets.kind(s)),
-            c.nukeMove
+            c.nukeMove && !allSession
         );
+        if (nuking)travelScan.reset();
         if (nuking && !wasOn) {
             // the nuker takes over: let go of everything the macro was holding
             attack(mc, false);
@@ -521,7 +628,8 @@ public final class Miner {
             status = Nuker.status;
             // moving allowed: keep the walk going (keys stay held) instead of stopping and pressing them again,
             // except while the camera is turned onto a slow block
-            if (!c.nukeMove || Nuker.looking() || !Walker.keepWalking(mc, p)) {
+            if(wheatMode(c))return true;
+            if (allSession || !c.nukeMove || Nuker.looking() || !Walker.keepWalking(mc, p)) {
                 Walker.halt();
             }
         }
@@ -530,7 +638,7 @@ public final class Miner {
 
     static void pick(Minecraft var0, LocalPlayer var1) {
         Miner.Target var2 = null;
-        if (again != null) {
+        if (again != null && cfg().nuke!=Nuker.NUKER) {
             BlockPos var3 = again;
             again = null;
             int var4 = MinerTargets.kind(var0.level.getBlockState(var3));
@@ -539,7 +647,7 @@ public final class Miner {
             }
         }
 
-        if (var2 == null) {
+        if (var2 == null && cfg().nuke!=Nuker.NUKER) {
             var2 = MinerTargets.bestInReach(var0, var1);
         }
 
@@ -824,7 +932,7 @@ public final class Miner {
                 pick(var0, var1);
             }
         } else {
-            if (walkTicks % 5 == 0 && walkTarget != null && !VeinTravel.busy()) {
+            if (cfg().nuke!=Nuker.NUKER && walkTicks % 5 == 0 && walkTarget != null && !VeinTravel.busy()) {
                 Miner.Target var2 = MinerTargets.bestInReach(var0, var1);
                 if (var2 != null) {
                     Walker.stop();
@@ -837,7 +945,35 @@ public final class Miner {
 
             if (walkTarget == null || walkTicks % 200 == 0 && VeinTravel.how == VeinTravel.How.WALK) {
                 BlockPos was = walkTarget;
-                walkTarget = VeinTravel.find(var0, var1);
+                var options=cfg().meteor;
+                if (cfg().nuke==Nuker.NUKER && options!=null && options.lowLoad && walkTarget==null && anchor==null) {
+                    int range=Math.clamp(cfg().scanRange,8,48);
+                    BlockPos center=var1.blockPosition();
+                    if(travelScan.origin!=null && travelScan.origin.distSqr(center)>16)travelScan.reset();
+                    boolean complete=false;
+                    long deadline=System.nanoTime()+1_000_000L;
+                    for(int i=0;i<2048;i++){
+                        if(i>0 && i%64==0 && System.nanoTime()>=deadline)break;
+                        BlockPos next=travelScan.next(center,range);
+                        if(next==null){complete=true;break;}
+                        if(skip.containsKey(next)||!var0.level.hasChunkAt(next))continue;
+                        var state=var0.level.getBlockState(next);
+                        if(state.isAir())continue;
+                        int k=MinerTargets.kind(state);
+                        if(k<0 || !allow.test(k) || !MinerTargets.exposed(var0,next))continue;
+                        float hard=state.getDestroySpeed(var0.level,next);
+                        if((hard<0&&!var1.isCreative()) || (options.mode==2 && hard!=0)
+                            || (options.mode==1 && next.getY()+.5<var1.getY()) || state.getShape(var0.level,next).isEmpty())continue;
+                        if(options.suitable && state.requiresCorrectToolForDrops() && !var1.getMainHandItem().isCorrectToolForDrops(state))continue;
+                        walkTarget=next.immutable();
+                        break;
+                    }
+                    if(!complete && walkTarget==null){Walker.halt();status="Finding nearby blocks";return;}
+                    travelScan.reset();
+                } else {
+                    travelScan.reset();
+                    walkTarget=VeinTravel.find(var0,var1);
+                }
                 if (walkTarget == null) {
                     VeinTravel.stop(var0);
                     Walker.stop();
@@ -868,7 +1004,7 @@ public final class Miner {
                 } else if (var7 == Walker.Status.ARRIVED) {
                     VeinTravel.stop(var0);
                     Walker.halt();
-                    Miner.Target var3 = MinerTargets.bestInReach(var0, var1);
+                    Miner.Target var3 = cfg().nuke==Nuker.NUKER?null:MinerTargets.bestInReach(var0, var1);
                     if (var3 == null) {
                         com.ryclient.core.Log.log("mine", "reached vein %s but nothing minable in reach from %s: skipping it for 30 s", com.ryclient.core.Log.p(walkTarget), com.ryclient.core.Log.p(var1.position()));
                         skip.put(walkTarget, System.currentTimeMillis() + 30000L);
@@ -939,6 +1075,7 @@ public final class Miner {
     }
 
     public static void draw() {
+        Nuker.drawTargets();
         if (running) {
             if (phase == Miner.Phase.MINE && target != null) {
                 Gizmos.cuboid(target, GizmoStyle.strokeAndFill(-9508952, 2.0F, 544139176));

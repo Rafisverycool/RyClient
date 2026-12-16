@@ -1,49 +1,44 @@
 package com.ryclient.gui;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
 
-/** Settings row: header. */
+/** Settings row: a section title that folds its rows away when clicked. */
 public final class SettingHeader extends SettingCtl {
-    SettingHeader(String var1) {
-        super(var1);
+    SettingHeader(String label) {
+        super(label);
     }
 
     @Override
     int height() {
-        return 22;
+        return 30;
     }
 
     @Override
-    void draw(SettingsScreen var1, GuiGraphicsExtractor var2, int var3, int var4, int var5) {
-        boolean var6 = !SettingsScreen.COLLAPSED.contains(this.label);
-        String var7 = (var6 ? "▾ " : "▸ ") + this.label.toUpperCase(Locale.ROOT);
-        var2.text(var1.font(), var7, var3, var4 + 9, Theme.accent(), true);
+    void draw(SettingsScreen s, GuiGraphicsExtractor g, int x, int y, int w) {
+        boolean open = !SettingsScreen.COLLAPSED.contains(this.label);
+        float t = s.ui.tween("hdr" + this.label, open, 200);
+        boolean over = Ui.in(s.mx, s.my, x, y + 6, w, 20);
+        int col = over ? Theme.accent() : Ui.blend(SettingsScreen.MUTED, Theme.accent(), 0.65F);
+        Ui.chevron(g, x, y + 12, 8, col, t, true);
+        String t2 = this.label.toUpperCase(Locale.ROOT);
+        g.text(s.font(), t2, x + 13, y + 12, col, false);
+        int tx = x + 13 + s.font().width(t2) + 8;
+        if (tx < x + w) {
+            GuiUtil.hairline(g, tx, x + w, y + 16, Theme.rule());
+        }
     }
 
     @Override
-    boolean press(SettingsScreen var1, double var2, double var4, int var6, int var7, int var8) {
+    boolean press(SettingsScreen s, double mx, double my, int x, int y, int w) {
         if (!SettingsScreen.COLLAPSED.remove(this.label)) {
             SettingsScreen.COLLAPSED.add(this.label);
         }
-
         GuiUtil.clickSound();
         return false;
     }

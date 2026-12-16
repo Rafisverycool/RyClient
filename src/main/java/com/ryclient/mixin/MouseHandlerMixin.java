@@ -32,7 +32,7 @@ public abstract class MouseHandlerMixin {
         cancellable = true
     )
     private void ryclient$releaseWithoutWarp(CallbackInfo var1) {
-        if (HandsOff.active()) {
+        if (HandsOff.active() || com.ryclient.MouseFree.quiet) {
             if (this.mouseGrabbed) {
                 this.mouseGrabbed = false;
                 SDLMouse.SDL_SetWindowRelativeMouseMode(this.minecraft.getWindow().handle(), false);

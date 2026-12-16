@@ -171,6 +171,12 @@ public final class HuntEther {
         return Math.clamp((long)ModConfig.get().hunt.etherRange, 8, 61);
     }
 
+    /** The next hop of the current plan, or null (read only). */
+    public static BlockPos nextHop() {
+        List<BlockPos> p = plan;
+        return p == null || p.isEmpty() ? null : p.get(0);
+    }
+
     public static int hopsLeft() {
         return plan == null ? -1 : plan.size();
     }
@@ -264,6 +270,10 @@ public final class HuntEther {
                         Log.log("ether", "aim missed hop %s (crosshair: %s), re-aiming", Log.p(hop), Log.hit(client));
                         if (hunting) {
                             HuntWarps.rememberWarp(client, player.position(), hop, range(), false);
+                        } else if (tries >= 1) {
+                            // missed it twice: the replan kept picking this same hop with the same aim and missed
+                            // it all 4 tries. Skip it for a minute so the plan lands somewhere it can actually hit
+                            EtherRay.dead(hop);
                         }
 
                         if (++tries >= 4) {

@@ -85,6 +85,8 @@ public class CraftScreen extends BrowserScreen {
     static final Set<String> expanded = new HashSet<>();
     int flipScroll = 0;
     final List<CraftScreen.Hit> hits = new ArrayList<>();
+    /** Hover, scroll and chevron animations. */
+    final com.ryclient.gui.Ui ui = new com.ryclient.gui.Ui();
     static final int FROW = 24;
     static final int LINE = 11;
 
@@ -132,7 +134,7 @@ public class CraftScreen extends BrowserScreen {
         this.customY = this.colTop + (var2 ? 34 : 20);
         this.flipsTop = this.colTop + (var2 ? 46 : 32) + (var3 ? 18 : 0);
         this.modeButtons.clear();
-        this.search = new EditBox(this.font, this.sx + 6, this.colTop + 5, this.sw - 12, 12, Component.literal("Search"));
+        this.search = new EditBox(this.font, this.sx + 20, this.colTop + 6, this.sw - 26, 12, Component.literal("Search"));
         this.search.setHint(Component.literal("Search bazaar items…"));
         this.search.setBordered(false);
         this.search.setValue(this.query);
@@ -295,14 +297,18 @@ public class CraftScreen extends BrowserScreen {
         int var27 = this.w - 324;
         int var28 = Math.max(60, Math.min(100, (var27 - 10) / 3));
         int var29 = var25 + (var27 - (3 * var28 + 10)) / 2;
-        this.addRenderableWidget(FlatButton.builder(Component.literal("Start crafting"), var1x -> {
+        boolean busy = RyClient.anyRunning();
+        this.addRenderableWidget(FlatButton.builder(Component.literal(busy ? "Stop macro" : "Start crafting"), var1x -> {
+            Minecraft var2x = Minecraft.getInstance();
+            if (RyClient.anyRunning()) {
+                RyClient.stopAll(var2x);
+                this.rebuildWidgets();
+                return;
+            }
             this.cfg().mode = "craft";
             this.cfg().save();
-            Minecraft var2x = Minecraft.getInstance();
             var2x.gui.setScreen(null);
-            if (!RyClient.anyRunning()) {
-                RyClient.toggleSelected(var2x);
-            }
+            RyClient.toggleSelected(var2x);
         }).bounds(var29, var23, var28, 18).primary().build());
         int var30 = RyClient.craft().parkedCount();
         this.addRenderableWidget(
@@ -511,12 +517,12 @@ public class CraftScreen extends BrowserScreen {
     @Override
     public void extractBackground(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
         BrowserScreen.background(var1, this.width, this.height);
-        GuiUtil.roundedPanel(var1, this.left, this.top, this.w, this.h, 8, this.BG, this.EDGE);
-        GuiUtil.roundedRect(var1, this.sx - 4, this.colTop - 4, this.sw + 8, this.bottom - this.colTop + 8, 6, 352321535);
-        GuiUtil.roundedRect(var1, this.fx - 6, this.colTop - 4, this.fw + 12, this.bottom - this.colTop + 8, 6, 805306368);
-        GuiUtil.roundedRect(var1, this.qx - 6, this.colTop - 4, this.qw + 12, this.bottom - this.colTop + 8, 6, 352321535);
-        GuiUtil.roundedRect(var1, this.sx, this.colTop, this.sw, 20, 6, 822083583);
-        GuiUtil.roundedRect(var1, this.left + 86, this.top + this.h - 26, 30, 18, 6, 822083583);
+        GuiUtil.roundedRect(var1, this.left, this.top, this.w, this.h, 10, Theme.frame());
+        GuiUtil.roundedRect(var1, this.sx - 6, this.colTop - 6, this.sw + 12, this.bottom - this.colTop + 10, 8, Theme.card());
+        GuiUtil.roundedRect(var1, this.fx - 8, this.colTop - 6, this.fw + 16, this.bottom - this.colTop + 10, 8, Theme.card());
+        GuiUtil.roundedRect(var1, this.qx - 8, this.colTop - 6, this.qw + 16, this.bottom - this.colTop + 10, 8, Theme.card());
+        GuiUtil.roundedRect(var1, this.sx, this.colTop, this.sw, 22, 7, Theme.well());
+        GuiUtil.roundedRect(var1, this.left + 86, this.top + this.h - 26, 30, 18, 6, Theme.well());
         List var5 = this.cfg().craft.items;
 
         for (int var6 = 0; var6 < var5.size(); var6++) {
@@ -528,7 +534,7 @@ public class CraftScreen extends BrowserScreen {
             MacroConfig.CraftItem var8 = (MacroConfig.CraftItem)var5.get(var6);
             if (var8.amountMode != 1) {
                 int var9 = var8.amountMode == 2 ? 32 : 54;
-                GuiUtil.roundedRect(var1, this.qx + 164, var7 + 15, var9, 16, 6, 822083583);
+                GuiUtil.roundedRect(var1, this.qx + 164, var7 + 15, var9, 16, 6, Theme.well());
             }
         }
 
@@ -537,8 +543,8 @@ public class CraftScreen extends BrowserScreen {
         }
 
         if (this.customBoxes != null) {
-            GuiUtil.roundedRect(var1, this.customBoxes[0], this.customY, 58, 16, 6, 822083583);
-            GuiUtil.roundedRect(var1, this.customBoxes[1], this.customY, 68, 16, 6, 822083583);
+            GuiUtil.roundedRect(var1, this.customBoxes[0], this.customY, 58, 16, 6, Theme.well());
+            GuiUtil.roundedRect(var1, this.customBoxes[1], this.customY, 68, 16, 6, Theme.well());
         }
 
         for (int var10 = 0; var10 < var5.size(); var10++) {
@@ -547,17 +553,27 @@ public class CraftScreen extends BrowserScreen {
                 break;
             }
 
-            GuiUtil.roundedRect(var1, this.qx + this.qw - 82, var11 - 1, 56, 13, 5, 822083583);
+            GuiUtil.roundedRect(var1, this.qx + this.qw - 82, var11 - 1, 56, 13, 5, Theme.well());
         }
     }
 
     @Override
     protected void extractPage(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
-        GuiUtil.roundedRect(var1, this.left + 4, this.top + 4, this.w - 8, 22, 6, this.HEADER);
-        var1.text(this.font, "Craft flips", this.left + 12, this.top + 11, this.ACCENT, true);
-        String var5 = "Orders ≥" + String.format(Locale.ROOT, "%,d", this.cfg().craft.flipThreshold) + " flip+cancel into sacks, smaller ones are claimed";
-        int var6 = Math.min(this.font.width(var5), this.w - 250);
-        var1.text(this.font, this.font.plainSubstrByWidth(var5, this.w - 250), this.left + this.w - 128 - var6, this.top + 11, -5198146, true);
+        this.ui.begin();
+        var1.text(this.font, "Craft flips", this.left + 14, this.top + 11, TEXT, false);
+        int px = this.left + 14 + this.font.width("Craft flips") + 10;
+        boolean noCookie = com.ryclient.core.inventory.BazaarAccess.knownNoCookie();
+        String pill = noCookie ? "No Booster Cookie: walks to the Bazaar" : "Opens with /bz";
+        int pw = this.font.width(pill) + 18;
+        GuiUtil.roundedRect(var1, px, this.top + 7, pw, 15, 7, Theme.well());
+        GuiUtil.roundedRect(var1, px + 6, this.top + 12, 5, 5, 2, noCookie ? 0xFFFFC83D : GOOD);
+        var1.text(this.font, pill, px + 14, this.top + 11, MUTED, false);
+        String var5 = "Orders \u2265" + String.format(Locale.ROOT, "%,d", this.cfg().craft.flipThreshold) + " flip+cancel into sacks, smaller ones are claimed";
+        int room = this.left + this.w - 128 - (px + pw + 12);
+        String rule = this.font.plainSubstrByWidth(var5, Math.max(0, room));
+        var1.text(this.font, rule, this.left + this.w - 128 - this.font.width(rule), this.top + 11, MUTED, false);
+        GuiUtil.hairline(var1, this.left + 10, this.left + this.w - 10, this.top + 27, Theme.rule());
+        com.ryclient.gui.render.Icons.draw(var1, "search", this.sx + 6, this.colTop + 6, 10, MUTED);
         CraftLists.drawSearch(this, var1, var2, var3);
         CraftLists.drawFlips(this, var1, var2, var3);
         CraftLists.drawQueue(this, var1, var2, var3);

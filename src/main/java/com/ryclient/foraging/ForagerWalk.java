@@ -102,6 +102,7 @@ public final class ForagerWalk {
 
     /** The stand spot whose walkability was last checked (so the check runs once per spot). */
     private static BlockPos checkedSpot;
+    private static long checkedAt;
 
     /**
      * Before heading for a stand spot (and looking up at the tree on the way), make sure you can actually walk there.
@@ -174,13 +175,16 @@ public final class ForagerWalk {
         Vec3 at = p.position();
         double d = at.distanceTo(to);
         long now = System.currentTimeMillis();
-        if (d < 6.0 || now - closeWarpAt < 5000L || now - warpedAt < 8000L || !Safety.mayWarpClose()
+        if (d < (to.y - at.y >= 2.0 ? 4.0 : 6.0) || now - closeWarpAt < 3000L || now - warpedAt < 3000L || !Safety.mayWarpClose()
             || !com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER)
             || com.ryclient.hunting.HuntWarps.etherSlot(p) < 0 || com.ryclient.pathfinding.LobbySwap.lowMana()
             || com.ryclient.pathfinding.route.NoAbilityZones.blocked(at)
-            || com.ryclient.pathfinding.PathSmoother.straight(mc.level, at, to)) {
+            || to.y - at.y < 2.0 && com.ryclient.pathfinding.PathSmoother.straight(mc.level, at, to)) {
             return false;
         }
+        // a climb of 3+ blocks (several jumps up) is always worth one warp: jumping up step after step is slow and
+        // looks silly
+        double rise = to.y - at.y;
         java.util.List<BlockPos> path = com.ryclient.pathfinding.PathSearch.find(mc.level, at, to, 0.35);
         boolean gets = path != null && !Walker.partialPath();
         String why = "no way to walk there";
@@ -195,7 +199,7 @@ public final class ForagerWalk {
                 last = v;
             }
             double straight = Math.hypot(to.x - at.x, to.z - at.z);
-            if (len + ups * com.ryclient.pathfinding.PathSearch.jumpCost(1.0) < straight + 4.0) {
+            if (ups < 2 && rise < 2.0 && len + ups * com.ryclient.pathfinding.PathSearch.jumpCost(1.0) < straight + 4.0) {
                 return false; // hardly longer than straight there: walking is quicker than a warp
             }
             why = String.format(java.util.Locale.ROOT, "%.0f blocks to walk, %d jumps", len, ups);
@@ -255,16 +259,33 @@ public final class ForagerWalk {
             warpedAt = System.currentTimeMillis();
             return true; // a warp up to the tree is on its way
         }
-        if (Forager.spot == null || Forager.spot.equals(checkedSpot)) {
+        if (Forager.spot == null) {
+            return false;
+        }
+        // a stand spot 3+ blocks up: keep checking every second on the way (it checked once, at a moment it
+        // couldn't warp, then jumped all the way round the outside instead of warping straight up)
+        boolean climb = Forager.spot.getY() - p.getY() >= 2.0; // two blocks up is already worth a warp
+        long nowMs = System.currentTimeMillis();
+        if (Forager.spot.equals(checkedSpot) && !(climb && nowMs - checkedAt > 1000L)) {
             return false;
         }
         if (!p.onGround()) {
             return false; // look at it once it has landed
         }
         checkedSpot = Forager.spot;
+        checkedAt = nowMs;
         Vec3 to = Vec3.atBottomCenterOf(Forager.spot);
-        // within 15 blocks it walks, unless something is in the way and walking round it takes a good while longer
-        if (p.position().distanceTo(to) <= 15.0) {
+        // within 10 blocks it walks, unless something is in the way or it climbs a lot; a climb further away warps
+        // straight up too (the shortest way, as a player would)
+        // a tree 8-12 blocks off at about your height with nothing but air in between: one AOTV hop (the walker
+        // does it, ~50 mana) instead of an etherwarp (180)
+        double dTo = p.position().distanceTo(to);
+        if (!climb && dTo >= 8.0 && dTo <= 12.0 && com.ryclient.fish.config.ModConfig.get().rotation.walkAotv
+            && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.GROUND)
+            && Math.abs(to.y - p.getY()) <= 1.5 && com.ryclient.pathfinding.AotvTravel.clearLine(mc.level, p.position(), to)) {
+            return false;
+        }
+        if (dTo <= 10.0 || climb && dTo <= 40.0) {
             return closeWarp(mc, p, to);
         }
         if (Forager.perched
@@ -273,6 +294,12 @@ public final class ForagerWalk {
             return false;
         }
         // far from the tree: etherwarp onto the ground a few blocks from it, then walk the last bit
+        // open ground straight to the tree: the walker's AOTV hops get there for ~50 mana instead of 180 a warp
+        if (com.ryclient.fish.config.ModConfig.get().rotation.walkAotv && p.onGround()
+            && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.GROUND)
+            && Math.abs(to.y - p.getY()) <= 1.5 && com.ryclient.pathfinding.AotvTravel.clearLine(mc.level, p.position(), to)) {
+            return false;
+        }
         if (System.currentTimeMillis() > approachRetry && System.currentTimeMillis() - warpedAt > 3000L && p.onGround() && Safety.mayWarp()) {
             BlockPos near = approachLand(mc, p, Forager.spot);
             if (near != null) {
@@ -328,10 +355,53 @@ public final class ForagerWalk {
             notNearer = 0;
             return false;
         }
-        return ++notNearer > 100;
+        return ++notNearer > 50;
+    }
+
+    /** Where you were the last 2 s of this walk (to see it going back and forth on one spot). */
+    private static final java.util.ArrayDeque<Vec3> recent = new java.util.ArrayDeque<>();
+
+    /**
+     * Walking back and forth: in the last 2 s it moved 3+ blocks in total but never left a 1.2 block patch
+     * (overshooting the stand spot, turning, overshooting again). Moving counted as progress, so this went on.
+     */
+    private static boolean pacing(LocalPlayer p) {
+        recent.addLast(p.position());
+        if (recent.size() > 40) {
+            recent.removeFirst();
+        }
+        if (recent.size() < 40) {
+            return false;
+        }
+        double walked = 0.0;
+        double span = 0.0;
+        Vec3 prev = null;
+        for (Vec3 v : recent) {
+            if (prev != null) {
+                walked += Math.hypot(v.x - prev.x, v.z - prev.z);
+            }
+            prev = v;
+            for (Vec3 w : recent) {
+                span = Math.max(span, Math.hypot(v.x - w.x, v.z - w.z));
+            }
+        }
+        return walked > 3.0 && span < 1.2;
     }
 
     static void walk(Minecraft var0, LocalPlayer var1) {
+        // head toward the tree, not to one exact spot: as soon as the closest log is within 3 blocks and in sight,
+        // stop and start chopping from right here
+        long nowCl = System.currentTimeMillis();
+        if (nowCl - closeStopAt < 1500L && closeStopFrom != null && var1.position().distanceTo(closeStopFrom) < 1.0) {
+            closeStopBlockUntil = nowCl + 3000L; // stopped here a moment ago and it walked again: it can't chop from here
+        }
+        if (nowCl > closeStopBlockUntil && var1.onGround() && !com.ryclient.pathfinding.WarpTo.running() && closeEnoughToChop(var1)) {
+            Log.log("forager", "a log is within 3 blocks: chopping from here");
+            closeStopAt = nowCl;
+            closeStopFrom = var1.position();
+            endWalk(var0);
+            return;
+        }
         if (warpIfNoPath(var0, var1)) {
             Forager.ticks = 0; // the warp is the walk: don't count it as stuck
             nearingSpot = null;
@@ -375,10 +445,14 @@ public final class ForagerWalk {
         // Looking at every log it passed on the way swung the camera left and right
         if (!Forager.walkLog.equals(lookFor)) {
             lookFor = Forager.walkLog;
-            lookSpot = !Forager.logsHere && !Forager.toThrow ? foot(Forager.trunk, Forager.walkLog) : Vec3.atCenterOf(Forager.walkLog);
+            lookSpot = (!Forager.logsHere && !Forager.toThrow ? foot(Forager.trunk, Forager.walkLog) : Vec3.atCenterOf(Forager.walkLog)).add(0.0, 1.5, 0.0); // look up a bit more
         }
-        var2 = lookSpot;
-        if (Forager.onWay != null && Chopper.angle(var1.getEyePosition(), lookSpot, Forager.onWay.aim()) < 15.0) {
+        // look where it walks (the walker's own view along the path, down at drops) and only turn to the tree for
+        // the last few blocks; looking at the tree the whole way made it walk sideways/backwards and overshoot
+        boolean nearEnd = var1.position().distanceTo(Vec3.atBottomCenterOf(Forager.spot)) < 6.0;
+        var2 = nearEnd ? lookSpot : null;
+        if (Forager.onWay != null && (nearEnd ? Chopper.angle(var1.getEyePosition(), lookSpot, Forager.onWay.aim()) < 15.0
+            : Chopper.angle(var1.getEyePosition(), var1.getEyePosition().add(var1.getLookAngle()), Forager.onWay.aim()) < 15.0)) {
             var2 = Forager.onWay.aim(); // nearly the same way: chop it in passing
         }
 
@@ -403,6 +477,18 @@ public final class ForagerWalk {
             }
         }
 
+        if (var6 == Walker.Status.WALKING && pacing(var1)) {
+            recent.clear();
+            if (var1.position().distanceTo(Vec3.atBottomCenterOf(Forager.spot)) < 1.3) {
+                // pacing right next to the spot: that's close enough to chop from
+                Log.log("forager", "going back and forth at %s: close enough, stopping here", Log.p(Forager.spot));
+                var6 = Walker.Status.ARRIVED;
+            } else {
+                Log.log("forager", "going back and forth on the way to %s: giving that spot up", Log.p(Forager.spot));
+                var6 = Walker.Status.FAILED;
+            }
+        }
+
         if (var6 == Walker.Status.WALKING && goingNowhere(var1)) {
             Log.log("forager", "walking to %s for log %s: not getting any closer, giving that spot up", Log.p(Forager.spot), Log.p(Forager.walkLog));
             var6 = Walker.Status.FAILED;
@@ -410,6 +496,7 @@ public final class ForagerWalk {
 
         if (var6 != Walker.Status.WALKING) {
             nearingSpot = null;
+            recent.clear();
         }
 
         if (var6 == Walker.Status.FAILED && var1.onGround() && var1.getY() - Forager.spot.getY() > 4.0 && unsafeFloor(var1.position())) {
@@ -727,6 +814,28 @@ public final class ForagerWalk {
         return var2 / 32.0;
     }
 
+    private static long closeStopAt;
+    private static long closeStopBlockUntil;
+    private static Vec3 closeStopFrom;
+
+    /** The closest log of the tree is within 3 blocks of your eyes and you can hit it from here. */
+    static boolean closeEnoughToChop(LocalPlayer p) {
+        Vec3 eye = p.getEyePosition();
+        BlockPos best = null;
+        double bestD = 3.0;
+        for (BlockPos b : TreeScanner.remaining(p)) {
+            double dx = Math.max(0.0, Math.abs(b.getX() + 0.5 - eye.x) - 0.5);
+            double dy = Math.max(0.0, Math.abs(b.getY() + 0.5 - eye.y) - 0.5);
+            double dz = Math.max(0.0, Math.abs(b.getZ() + 0.5 - eye.z) - 0.5);
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d <= bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        return best != null && Chopper.aimAt(p, eye, best) != null;
+    }
+
     static BlockPos findSpot(Minecraft var0, LocalPlayer var1, BlockPos var2) {
         ArrayList<Forager.Spot> var3 = new ArrayList<>();
         Vec3 var4 = var1.position();
@@ -760,7 +869,19 @@ public final class ForagerWalk {
                             // stand on the ground within about 4 blocks of the trunk, not wherever is nearest to each log
                             // (that walked it round and round the tree)
                             double fromTrunk = Math.hypot(var13.x - trunkX, var13.z - trunkZ);
-                            var18 += Math.max(0.0, fromTrunk - 4.0) * 6.0;
+                            boolean sameLevel = Math.abs(var13.y - var4.y) <= 1.0;
+                            // up on a ledge/branch already: staying at this height may be further from the trunk
+                            var18 += Math.max(0.0, fromTrunk - (sameLevel ? 6.0 : 4.0)) * (sameLevel ? 3.0 : 6.0);
+                            // going down costs a lot more than across: it dropped to the ground, then had to jump
+                            // (or warp) all the way back up for the next logs
+                            if (var13.y < var4.y - 1.0 && !base) {
+                                var18 += (var4.y - var13.y) * 3.0;
+                            }
+                            // standing on leaves or a branch: only if no spot on real ground is anywhere near as good
+                            net.minecraft.world.level.block.state.BlockState under = Forager.level.getBlockState(var12.below());
+                            if (under.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock || under.is(net.minecraft.tags.BlockTags.LOGS)) {
+                                var18 += 10.0;
+                            }
                             var3.add(new Forager.Spot(var12, var18));
                         }
                     }
@@ -799,6 +920,8 @@ public final class ForagerWalk {
     static boolean standable(Minecraft var0, LocalPlayer var1, Vec3 var2) {
         AABB var3 = var1.getDimensions(var1.getPose()).makeBoundingBox(var2).deflate(0.01);
         return var0.level.noCollision(var1, var3) && !var0.level.noCollision(var1, var3.move(0.0, -0.1, 0.0)) && !unsafeFloor(var2)
+            // never right next to a void edge (fell off one twice at the same tree)
+            && !com.ryclient.pathfinding.PathSearch.nearVoid(var0.level, var2, 1.5)
             && !com.ryclient.pathfinding.PathSearch.byPad(var0.level, BlockPos.containing(var2.x, var2.y + 0.01, var2.z));
     }
 

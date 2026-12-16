@@ -273,7 +273,9 @@ public final class Chopper {
                 if (var7 && (Forager.ticks <= 1 || !Forager.wasGround)) {
                     Forager.roof = ForagerJumps.room(var0, var1, var1.position());
                     Forager.shot = ForagerJumps.steady(var1, var1.position(), Forager.roof, Forager.shot);
-                    Forager.drift = Forager.fails.getOrDefault(Forager.shot.pos(), 0) <= 0 && !(Forager.dwell < Math.max(8.0, Forager.breakTicks)) ? null : ForagerJumps.driftTo(var0, var1);
+                    // always look for a better spot to jump from and drift to it mid-air (it was only done after a
+                    // missed jump or a slow log, so most jumps went straight up from a so-so spot)
+                    Forager.drift = ForagerJumps.driftTo(var0, var1);
                     Forager.unseen = 0;
                 }
 
@@ -343,6 +345,11 @@ public final class Chopper {
             earlyFor = null;
         }
         int lead = Forager.breakTicks < 6.0 ? 1 : 2;
+        if (!on(mc, at) && at.equals(earlyFor) && earlyTicks > 0) {
+            // the early turn took the crosshair off this log: finish it first and don't turn away again (it went
+            // next log, this log, next log... a 70 degree whip several times a second with fast rotations)
+            early = null;
+        }
         if (Forager.breakTicks < 3.0 || Forager.hitTicks < Math.round(Forager.breakTicks) - lead || !on(mc, at)) {
             return false;
         }
@@ -357,6 +364,10 @@ public final class Chopper {
             Forager.Shot next = logs.isEmpty() ? null : ForagerWalk.fromHere(p, p.position(), logs, logs.get(0).getY(), 0.0, plan.nearest());
             Forager.lastBroke = was;
             early = next == null ? null : next.aim();
+            // only when the next log is nearly the same way: a big turn can't start "slowly while still on this log"
+            if (early != null && angle(p.getEyePosition(), mc.hitResult.getLocation(), early) > 25.0) {
+                early = null;
+            }
         }
         if (early == null) {
             return false;
@@ -496,6 +507,18 @@ public final class Chopper {
         return aimAt(var0, var1, var2, var3, false, var3 > var0.blockInteractionRange());
     }
 
+    /** Side faces first, the top face last: aiming straight down at a log's top stared at the floor/air below. */
+    private static final Direction[] AIM_ORDER = {
+        Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.DOWN, Direction.UP
+    };
+
+    /** Prefer a level look: the top face and steep downward pitches cost extra. */
+    static double downCost(Vec3 eye, Vec3 point, Direction face) {
+        Vec3 d = point.subtract(eye);
+        double pitch = Math.toDegrees(Math.atan2(-d.y, Math.hypot(d.x, d.z)));
+        return (face == Direction.UP ? 25.0 : 0.0) + Math.max(0.0, pitch - 35.0) * 1.5;
+    }
+
     static Vec3 aimAt(LocalPlayer var0, Vec3 var1, BlockPos var2, double var3, boolean var5, boolean var6) {
         Vec3 var7 = null;
         double var8 = Double.MAX_VALUE;
@@ -507,7 +530,7 @@ public final class Chopper {
                 double var12 = Forager.POINTS[var11][0];
                 double var14 = Forager.POINTS[var11][1];
 
-                for (Direction var19 : Direction.values()) {
+                for (Direction var19 : AIM_ORDER) {
                     Vec3 var20 = Vec3.atLowerCornerOf(var19.getUnitVec3i());
                     if (!(var1.subtract(var10).dot(var20) <= 0.55)) {
                         Vec3 var21 = var10.add(var20.scale(0.5));
@@ -518,7 +541,7 @@ public final class Chopper {
                             case Z -> var21.add(var12, var14, 0.0);
                         };
                         if (!(var22.distanceTo(var1) > var3) && (var6 || !Forager.badAims.contains(var22))) {
-                            double var23 = var5 ? turn(var0, var1, var22) + 60.0 * Math.hypot(var12, var14) : 0.0;
+                            double var23 = var5 ? turn(var0, var1, var22) + 60.0 * Math.hypot(var12, var14) + downCost(var1, var22, var19) : 0.0;
                             if (!(var23 >= var8)) {
                                 BlockHitResult var25 = Forager.level.clip(
                                     new ClipContext(
@@ -543,8 +566,30 @@ public final class Chopper {
         }
     }
 
+    /** A big new turn waits until it has been asked for this many ticks in a row (no flick away and back). */
+    private static float[] lastGoal;
+    private static float[] wanted;
+    private static int wantedTicks;
+
     static void look(Vec3 var0, Vec3 var1) {
         float[] var2 = Rotator.anglesTo(var0, var1);
+        if (lastGoal != null && Math.abs(Rotator.wrap(var2[0] - lastGoal[0])) + Math.abs(var2[1] - lastGoal[1]) > 35.0F) {
+            // somewhere far from where it's looking now: only go once it still wants it 3 ticks later (the target
+            // switched to another log for a moment and straight back: the camera flicked away and back)
+            if (wanted != null && Math.abs(Rotator.wrap(var2[0] - wanted[0])) + Math.abs(var2[1] - wanted[1]) < 12.0F) {
+                wantedTicks++;
+            } else {
+                wanted = var2;
+                wantedTicks = 1;
+            }
+            if (wantedTicks < 3) {
+                Rotator.lookAt(lastGoal[0], lastGoal[1], 1.15F); // hold the current aim meanwhile
+                return;
+            }
+        }
+        wanted = null;
+        wantedTicks = 0;
+        lastGoal = var2;
         Rotator.lookAt(var2[0], var2[1], 1.15F);
     }
 

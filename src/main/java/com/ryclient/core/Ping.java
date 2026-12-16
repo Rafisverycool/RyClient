@@ -46,6 +46,28 @@ public final class Ping {
         }
     }
 
+    /** Age of the oldest block action the server hasn't confirmed yet, in ms (0 if none). */
+    public static long oldestPendingMs() {
+        long oldest = Long.MAX_VALUE;
+        for (Long t : sent.values()) {
+            if (t < oldest) {
+                oldest = t;
+            }
+        }
+        return oldest == Long.MAX_VALUE ? 0L : (System.nanoTime() - oldest) / 1000000L;
+    }
+
+    /** Block actions sent that the server hasn't confirmed yet. */
+    public static int pending() {
+        return sent.size();
+    }
+
+    /** Forget unconfirmed actions older than this (leftovers from another world never get confirmed). */
+    public static void dropOlderThan(long ms) {
+        long cut = System.nanoTime() - ms * 1000000L;
+        sent.values().removeIf(t -> t < cut);
+    }
+
     public static boolean measured() {
         return rtt > 0.0;
     }

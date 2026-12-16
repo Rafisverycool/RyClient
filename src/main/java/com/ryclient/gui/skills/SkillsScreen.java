@@ -55,6 +55,36 @@ public class SkillsScreen extends SkillScreenBase {
         this(var1 ? 1 : 0);
     }
 
+    /** Section to scroll to once the page has laid itself out (-1: none). */
+    public static java.util.List<String> sectionNames(int kind) {
+        return java.util.List.of(switch(kind){
+            case 0 -> FISH_SECTIONS;
+            case 1 -> ROT_SECTIONS;
+            case 2 -> MINE_SECTIONS;
+            case 3 -> FORAGE_SECTIONS;
+            case 4 -> SAFE_SECTIONS;
+            case 5 -> HUNT_SECTIONS;
+            case 6 -> CATCH_SECTIONS;
+            case 7 -> FIGHT_SECTIONS;
+            default -> new String[0];
+        });
+    }
+
+    private int jump = -1;
+    final NukerPreview preview = new NukerPreview();
+
+    /** Opens a skills page (same numbers as the int constructor) scrolled to one of its sections, unfolded. */
+    public static SkillsScreen at(int kind, int section) {
+        SkillsScreen s = new SkillsScreen(kind);
+        if (section >= 0 && section < s.SECTIONS.length) {
+            s.jump = section;
+            if (s.FEATURES[section] != null) {
+                OPEN.add(s.FEATURES[section]);
+            }
+        }
+        return s;
+    }
+
     public SkillsScreen(int var1) {
         super(
             Component.literal(
@@ -319,7 +349,8 @@ public class SkillsScreen extends SkillScreenBase {
                 var1.fill(this.left + 6, var13 - 3, this.left + 8, var13 + 11, Theme.accent());
             }
 
-            var1.text(this.font, this.SECTIONS[var26], this.left + 14, var13, var16 ? Theme.accent() : -724230, false);
+            com.ryclient.gui.render.Icons.draw(var1, com.ryclient.gui.render.Icons.forSection(this.SECTIONS[var26]), this.left + 14, var13 - 1, 10, var16 ? Theme.accent() : -6382936);
+            var1.text(this.font, this.font.plainSubstrByWidth(this.SECTIONS[var26], this.catW - 44), this.left + 29, var13, var16 ? Theme.accent() : -724230, false);
             final int fi = var26;
             this.ui.hit(this.left + 6, var13 - 4, this.catW - 12, 16, () -> {
                 if (this.FEATURES[fi] != null) {
@@ -334,7 +365,9 @@ public class SkillsScreen extends SkillScreenBase {
         var1.enableScissor(this.cx - 4, this.viewTop, this.cx + this.cw + 6, this.viewBottom);
         this.ui.clip(this.viewTop, this.viewBottom);
         this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll()));
-        int var27 = this.viewTop + 4 - this.scroll;
+        // the wheel moves the target; the page glides to it
+        int shown = Math.round(this.ui.ease("scroll", this.scroll));
+        int var27 = this.viewTop + 4 - shown;
         this.pmx = var2;
         this.pmy = var3;
         if (this.editId != null != this.textOn) {
@@ -347,9 +380,9 @@ public class SkillsScreen extends SkillScreenBase {
         ModConfig var66 = cfg();
         if (this.fight) {
             ModConfig.Fighting var67 = var66.fight;
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = CombatPage.fightOverview(this, var1, var27, var66) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "kWhich",
@@ -360,12 +393,12 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> CombatPage.fightWhich(this, var1, var3x, var67)
                 )
                 + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(
                     var1, "kHow", "Fighting", var67.walk ? (var67.useLeash ? var67.leash + " bl leash" : "No leash") : "Stands still", false, var27, var3x -> CombatPage.fightHow(this, var1, var3x, var67)
                 )
                 + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "kRot",
@@ -381,17 +414,17 @@ public class SkillsScreen extends SkillScreenBase {
                 + 6;
         } else if (this.hunt) {
             ModConfig.Hunting var68 = var66.hunt;
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = HuntingPage.huntOverview(this, var1, var27, var66) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             var27 = this.fold(var1, "hMud", "Mudworm", var68.mode == 0 ? "Selected" : null, var68.mode == 0, var27, var3x -> HuntingPage.huntMud(this, var1, var3x, var68))
                 + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(
                     var1, "hLilac", "Lushlilac", var68.mode == 1 ? "Selected" : null, var68.mode == 1, var27, var3x -> HuntingPage.huntLilac(this, var1, var3x, var68)
                 )
                 + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "hRoute",
@@ -402,9 +435,9 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> HuntingPage.huntRoute(this, var1, var3x, var68)
                 )
                 + 6;
-            this.sectionY[4] = var27 + this.scroll;
+            this.sectionY[4] = var27 + shown;
             var27 = this.fold(var1, "hEther", "Etherwarp", var68.etherRange + " blocks", false, var27, var3x -> HuntingPage.huntEther(this, var1, var3x, var68)) + 6;
-            this.sectionY[5] = var27 + this.scroll;
+            this.sectionY[5] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "hRot",
@@ -424,7 +457,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var68.blatant
                 )
                 + 6;
-            this.sectionY[6] = var27 + this.scroll;
+            this.sectionY[6] = var27 + shown;
             ModConfig.Catching var72 = var66.katch;
             long var19 = var72.targets.stream().filter(var0 -> var0.on).count();
             var27 = this.fold(
@@ -451,14 +484,14 @@ public class SkillsScreen extends SkillScreenBase {
                 + 6;
         } else if (this.katch) {
             ModConfig.Catching var69 = var66.katch;
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = CatchPage.catchOverview(this, var1, var27, var66) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             long var73 = var69.targets.stream().filter(var0 -> var0.on).count();
             var27 = this.fold(var1, "cMobs", "Mobs", var73 + " on", var73 > 0L, var27, var3x -> CatchPage.catchMobs(this, var1, var3x, var69)) + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(var1, "cHow", "Catching", null, false, var27, var3x -> CatchPage.catchHow(this, var1, var3x, var69)) + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "cRot",
@@ -472,15 +505,15 @@ public class SkillsScreen extends SkillScreenBase {
                     var69.blatant
                 )
                 + 6;
-            this.sectionY[4] = var27 + this.scroll;
+            this.sectionY[4] = var27 + shown;
             var27 = this.fold(var1, "cHelp", "Helpers", var69.autoReel ? "Auto reel" : null, var69.autoReel, var27, var3x -> CatchPage.catchHelp(this, var1, var3x, var69))
                 + 6;
         } else if (this.safe) {
             var27 = SafetyPage.failsafes(this, var1, var27, var66);
         } else if (this.mine) {
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = MiningPage.mineOverview(this, var1, var27, var66) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mBlocks",
@@ -491,7 +524,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> MiningPage.mineBlocks(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mCustom",
@@ -502,7 +535,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> MiningPage.mineCustom(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mComm",
@@ -513,7 +546,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> MiningListsPage.mineComm(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[4] = var27 + this.scroll;
+            this.sectionY[4] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mRoute",
@@ -524,7 +557,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> MiningListsPage.mineRoutes(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[5] = var27 + this.scroll;
+            this.sectionY[5] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mGlide",
@@ -535,18 +568,28 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> MiningPage.mineGlide(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[6] = var27 + this.scroll;
+            this.sectionY[6] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mRot",
-                    "Rotations",
-                    (var66.mining.learn ? "Learning, " : "") + TIMES.fmt(var66.mining.speed),
-                    var66.mining.learn,
+                    "Nuker & aim",
+                    com.ryclient.core.Nuker.MODES[Math.clamp(var66.mining.nuke,0,2)],
+                    var66.mining.nuke!=0,
                     var27,
                     var3x -> MiningPage.mineRot(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[7] = var27 + this.scroll;
+            var27 = this.fold(
+                    var1,
+                    "mExcavator",
+                    "Excavator",
+                    com.ryclient.mining.Excavator.running() ? "Running" : "Off",
+                    com.ryclient.mining.Excavator.running(),
+                    var27,
+                    var3x -> MiningPage.mineExcavator(this, var1, var3x, var66)
+                )
+                + 6;
+            this.sectionY[7] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mWalk",
@@ -560,7 +603,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> MiningPage.mineWalk(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[8] = var27 + this.scroll;
+            this.sectionY[8] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "mQol",
@@ -573,9 +616,9 @@ public class SkillsScreen extends SkillScreenBase {
                 + 6;
         } else if (this.forage) {
             ModConfig.Foraging var70 = var66.forage;
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = ForagingPage.forageOverview(this, var1, var27, var66) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "foRouteF",
@@ -586,9 +629,9 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> ForagingPage.forageRoute(this, var1, var3x, var70)
                 )
                 + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(var1, "foTreesF", "Trees", Forager.TREES[var70.trees], true, var27, var3x -> ForagingPage.forageTrees(this, var1, var3x, var70)) + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             boolean var74 = var70.treeMode != 0 && !var70.treeMarks.isEmpty();
             var27 = this.fold(
                     var1,
@@ -602,7 +645,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> ForagingPage.forageLists(this, var1, var3x, var70)
                 )
                 + 6;
-            this.sectionY[4] = var27 + this.scroll;
+            this.sectionY[4] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "foThrowS",
@@ -613,10 +656,10 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> ForagingPage.forageThrow(this, var1, var3x, var70)
                 )
                 + 6;
-            this.sectionY[5] = var27 + this.scroll;
+            this.sectionY[5] = var27 + shown;
             var27 = this.fold(var1, "foMoveS", "Moving", var70.jump ? "Jumps" : "No jumping", var70.jump, var27, var3x -> ForagingPage.forageMove(this, var1, var3x, var70))
                 + 6;
-            this.sectionY[6] = var27 + this.scroll;
+            this.sectionY[6] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "foStopS",
@@ -628,11 +671,11 @@ public class SkillsScreen extends SkillScreenBase {
                 )
                 + 6;
         } else if (this.rot) {
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = RotationsPage.rotSpeed(this, var1, var27, var66) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             var27 = this.fold(var1, "rFeel", "Feel", null, false, var27, var3x -> RotationsPage.rotFeel(this, var1, var3x, var66)) + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "rLearnF",
@@ -643,7 +686,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> RotationsPage.rotLearn(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "rBlat",
@@ -655,7 +698,7 @@ public class SkillsScreen extends SkillScreenBase {
                     true
                 )
                 + 6;
-            this.sectionY[4] = var27 + this.scroll;
+            this.sectionY[4] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "rWalk",
@@ -666,7 +709,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> RotationsPage.rotWalk(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[5] = var27 + this.scroll;
+            this.sectionY[5] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "rEther",
@@ -677,7 +720,7 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> RotationsPage.rotEther(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[6] = var27 + this.scroll;
+            this.sectionY[6] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "rTravel",
@@ -689,11 +732,11 @@ public class SkillsScreen extends SkillScreenBase {
                 )
                 + 6;
         } else {
-            this.sectionY[0] = var27 + this.scroll;
+            this.sectionY[0] = var27 + shown;
             var27 = FishingPage.overview(this, var1, var27) + 6;
-            this.sectionY[1] = var27 + this.scroll;
+            this.sectionY[1] = var27 + shown;
             var27 = this.fold(var1, "fFish", "Fishing", null, false, var27, var3x -> FishingPage.fishingBody(this, var1, var3x, var66)) + 6;
-            this.sectionY[2] = var27 + this.scroll;
+            this.sectionY[2] = var27 + shown;
             var27 = this.fold(
                     var1,
                     "fCombat",
@@ -704,23 +747,28 @@ public class SkillsScreen extends SkillScreenBase {
                     var3x -> CombatPage.combatBody(this, var1, var3x, var66)
                 )
                 + 6;
-            this.sectionY[3] = var27 + this.scroll;
+            this.sectionY[3] = var27 + shown;
             var27 = this.fold(var1, "fRot", "Rotations", TIMES.fmt(var66.rotation.fishSpeed), false, var27, var3x -> RotationsPage.rotationBody(this, var1, var3x, var66)) + 6;
-            this.sectionY[4] = var27 + this.scroll;
+            this.sectionY[4] = var27 + shown;
             var27 = this.fold(var1, "fSafety", "Safety", null, false, var27, var3x -> SafetyPage.safetyBody(this, var1, var3x, var66)) + 6;
-            this.sectionY[5] = var27 + this.scroll;
+            this.sectionY[5] = var27 + shown;
             var27 = this.fold(var1, "fHud", "HUD", var66.showHud ? "Shown" : "Hidden", var66.showHud, var27, var3x -> SafetyPage.hudBody(this, var1, var3x, var66)) + 6;
-            this.sectionY[6] = var27 + this.scroll;
+            this.sectionY[6] = var27 + shown;
             var27 = this.fold(var1, "fSounds", "Sounds", null, false, var27, var3x -> SafetyPage.soundsBody(this, var1, var3x, var66)) + 6;
         }
 
-        this.contentH = var27 + this.scroll - this.viewTop;
+        this.contentH = var27 + shown - this.viewTop;
+        if (this.jump >= 0) {
+            this.scroll = Math.max(0, Math.min(this.maxScroll(), this.sectionY[this.jump] - this.viewTop - 2));
+            this.ui.snap("scroll", this.scroll); // opening straight at a section: no glide
+            this.jump = -1;
+        }
         this.ui.unclip();
         var1.disableScissor();
         if (this.maxScroll() > 0) {
             int var71 = this.viewBottom - this.viewTop;
             int var75 = Math.max(20, var71 * var71 / (this.contentH + 10));
-            int var76 = this.viewTop + (var71 - var75) * this.scroll / this.maxScroll();
+            int var76 = this.viewTop + (var71 - var75) * Math.min(shown, this.maxScroll()) / this.maxScroll();
             GuiUtil.roundedRect(var1, this.cx + this.cw + 3, var76, 3, var75, 1, 1358954495);
         }
     }
@@ -836,6 +884,7 @@ public class SkillsScreen extends SkillScreenBase {
         }
 
         this.textOn = false;
+        preview.release();
         super.removed();
     }
 }

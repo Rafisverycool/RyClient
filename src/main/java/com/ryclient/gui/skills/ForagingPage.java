@@ -321,8 +321,8 @@ public final class ForagingPage {
             () -> var3.range,
             var1x -> var3.range = (int)var1x,
             8.0,
-            96.0,
-            1.0,
+            256.0,
+            4.0,
             SkillsScreen.BLOCKS_U
         );
         var2 = s.slider(
@@ -504,10 +504,14 @@ public final class ForagingPage {
     }
 
     static int forageMove(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig.Foraging var3) {
-        var2 = s.dropdown(var1, "foNuke", "Nuker", "Breaks the blocks around you without turning your camera, like RDBT's nuker. No rotate: the server is told you look at each log (only blocks you can see, and the aim turns a limited amount per tick). Nuker: no aim at all, anything in reach, through walls too; easiest for anticheat to spot. While it's breaking, the macro doesn't walk, teleport or turn.", var2, com.ryclient.core.Nuker.MODES, var3.nuke, k -> {
+        var2 = s.dropdown(var1, "foNuke", "Nuker", "Mines the logs this foraging macro is after, within normal game reach. Only use automation where allowed.", var2, com.ryclient.core.Nuker.MODES, var3.nuke, k -> {
             var3.nuke = k;
             SkillsScreen.save();
         });
+        if (var3.nuke == 2) {
+            if (var3.meteor == null) var3.meteor = new ModConfig.MeteorOptions();
+            var2 = MiningPage.meteorOptions(s, var1, var2, var3.meteor, "ForagingPage");
+        }
         if (var3.nuke == 1) {
             var2 = s.slider(
                 var1,

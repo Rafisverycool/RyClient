@@ -108,6 +108,8 @@ public abstract class MacroConfigSections {
         public String uiFont = "auto";
         /** UI font size in GUI pixels (em). */
         public float uiFontSize = 9.0F;
+        /** RyClient menu size in percent of the game's GUI scale. */
+        public int uiScalePct = 100;
     }
 
     public static class BzFlip {
@@ -146,6 +148,10 @@ public abstract class MacroConfigSections {
         public int defaultAmount = 1000;
         public int orderSize = 71680;
         public boolean checkPurse = true;
+        /** Where to walk to open the Bazaar without a Booster Cookie (x, y, z); null uses the Hub's Bazaar NPC. */
+        public double[] bazaarNpc = null;
+    /** While waiting for buy orders, look in Manage Orders this often (seconds; 0 = only trust chat). */
+    public int fillCheckSeconds = 60;
         public int maxOpenOrders = 6;
         public String target = null;
         public int amount = 0;

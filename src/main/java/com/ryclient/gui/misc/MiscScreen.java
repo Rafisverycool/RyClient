@@ -117,7 +117,8 @@ public class MiscScreen extends BrowserScreen {
                 var1.fill(this.left + 6, var23 - 3, this.left + 8, var23 + 11, Theme.accent());
             }
 
-            var1.text(this.font, SECTIONS[var16], this.left + 14, var23, var17 ? Theme.accent() : -724230, false);
+            com.ryclient.gui.render.Icons.draw(var1, com.ryclient.gui.render.Icons.forSection(SECTIONS[var16]), this.left + 14, var23 - 1, 10, var17 ? Theme.accent() : -6382936);
+            var1.text(this.font, SECTIONS[var16], this.left + 29, var23, var17 ? Theme.accent() : -724230, false);
             int var20 = var16;
             this.ui.hit(this.left + 6, var23 - 4, var9 - 12, 16, () -> this.scroll = Math.max(0, Math.min(this.maxScroll, this.sectionY[var20] - var12 - 2)));
             var23 += 18;
