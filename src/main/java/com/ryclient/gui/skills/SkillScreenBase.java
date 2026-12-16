@@ -129,7 +129,7 @@ public abstract class SkillScreenBase extends BrowserScreen {
     static final SkillsScreen.Unit MINS = new SkillsScreen.Unit(1.0, " min", 0);
     static final SkillsScreen.Unit BL1 = new SkillsScreen.Unit(1.0, " bl", 1);
     static final String[] MINE_STYLES = new String[]{"Self-learning (copies how you mine)", "Default"};
-    static final String[] MODE_OPTS = new String[]{"Mithril", "Custom blocks", "Commissions", "Route"};
+    static final String[] MODE_OPTS = new String[]{"Mithril", "Custom blocks", "Commissions", "Route", "Excavator"};
     static List<Block> ALL_BLOCKS;
     static final String SEARCH_ID = "mBlkSearch";
     static final int[] SWATCHES = new int[]{7268264, 6333946, 10980346, 16020150, 16281969, 16486972, 16436245, 16777215};

@@ -243,7 +243,7 @@ public class DashboardScreen extends Screen {
         );
         ModConfig mc = ModConfig.get();
         List<Entry> mining = List.of(
-            section("Overview", "Mining mode, hotkey and session stats.", "pick", 2, 0, Tabs.Tab.MINING, "mining miner mithril mode hotkey stats"),
+            section("Overview", "Mining mode, hotkey and session stats.", "pick", 2, 0, Tabs.Tab.MINING, "mining miner mithril mode hotkey stats excavator fossil glacite"),
             section("Custom blocks", "Choose blocks and set their priority.", "box", 2, 2, null, "blocks wheat crops priority ores gemstone"),
             section("Nuker & aim", "Preview the break order and adjust targeting.", "target", 2, 6, null, "meteor nuker nuke bps rotations aim preview delay packet shape filter smash flatten whitelist blacklist highlights animation"),
             section("Tick gliding", "Adjust tick timing and instant mining.", "bolt", 2, 5, null, "glide insta timing"),
@@ -265,11 +265,17 @@ public class DashboardScreen extends Screen {
             quick("Foraging: walk to more trees while nuking", () -> mc.forage.nukeMove, () -> mc.forage.nukeMove = !mc.forage.nukeMove),
             quick("Hunting: always crouched", () -> mc.hunt.alwaysCrouched, () -> mc.hunt.alwaysCrouched = !mc.hunt.alwaysCrouched)
         );
+        // mining lives under Skills now: its sections first, then the other skill pages
+        List<Entry> skillEntries = new ArrayList<>(mining);
+        skillEntries.add(page(Tabs.Tab.FISHING));
+        skillEntries.add(page(Tabs.Tab.FORAGING));
+        skillEntries.add(page(Tabs.Tab.HUNTING));
+        List<Quick> skillQuicks = new ArrayList<>(miningQuick);
+        skillQuicks.addAll(skillsQuick);
         List<Cat> cats = new ArrayList<>();
         List<Cat> rest = List.of(
             new Cat("Combat", "sword", "Mobs, dungeons and fighting", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS)), combatQuick),
-            new Cat("Mining", "pick", "Blocks, routes and abilities", mining, miningQuick),
-            new Cat("Skills", "tree", "Fishing, foraging and hunting", List.of(page(Tabs.Tab.FISHING), page(Tabs.Tab.FORAGING), page(Tabs.Tab.HUNTING)), skillsQuick),
+            new Cat("Skills", "tree", "Mining, fishing, foraging and hunting", skillEntries, skillQuicks),
             new Cat("Visuals", "eye", "How the game looks", visuals, Tabs.Tab.VISUALS),
             new Cat("Bazaar", "coin", "Money makers and flips", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),

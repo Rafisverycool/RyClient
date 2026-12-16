@@ -266,7 +266,7 @@ public final class ModConfig extends ModConfigSections {
             this.mining.route = "";
         }
 
-        this.mining.mode = Math.clamp((long)this.mining.mode, 0, 3);
+        this.mining.mode = Math.clamp((long)this.mining.mode, 0, 4);
         this.mining.pickaxeSlot = Math.clamp((long)this.mining.pickaxeSlot, 0, 8);
         this.mining.weaponSlot = Math.clamp((long)this.mining.weaponSlot, 0, 8);
         this.mining.waypointOpacity = Math.clamp((long)this.mining.waypointOpacity, 0, 100);

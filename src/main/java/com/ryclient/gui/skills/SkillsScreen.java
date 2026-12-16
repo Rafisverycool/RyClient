@@ -583,8 +583,8 @@ public class SkillsScreen extends SkillScreenBase {
                     var1,
                     "mExcavator",
                     "Excavator",
-                    com.ryclient.mining.Excavator.running() ? "Running" : "Off",
-                    com.ryclient.mining.Excavator.running(),
+                    com.ryclient.mining.Excavator.running() ? "Running" : (var66.mining.mode == 4 ? "Selected" : "Off"),
+                    var66.mining.mode == 4 || com.ryclient.mining.Excavator.running(),
                     var27,
                     var3x -> MiningPage.mineExcavator(this, var1, var3x, var66)
                 )

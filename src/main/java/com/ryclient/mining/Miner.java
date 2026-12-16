@@ -216,6 +216,8 @@ public final class Miner {
     public static void toggle(Minecraft var0) {
         if (Forager.running()) {
             Forager.stop(var0, "Stopped.");
+        } else if (com.ryclient.mining.Excavator.running()) {
+            com.ryclient.mining.Excavator.stop(var0, "Stopped.");
         } else if (Commissions.running() || Routes.running()) {
             Commissions.stop(var0, "Stopped.");
             Routes.stop(var0, "Stopped.");
@@ -229,6 +231,7 @@ public final class Miner {
 
     public static boolean keepFocus() {
         return running
+            || com.ryclient.mining.Excavator.running()
             || Forager.running()
             || Commissions.running()
             || Routes.running()
@@ -258,6 +261,11 @@ public final class Miner {
                 break;
             case 3:
                 Routes.start(var0);
+                break;
+            case 4:
+                if (!com.ryclient.mining.Excavator.running()) {
+                    com.ryclient.mining.Excavator.toggle(var0);
+                }
                 break;
             default:
                 drive(var0, Miner.Mode.MITHRIL, List.of(), var0x -> true, null, 0.0, false, false);

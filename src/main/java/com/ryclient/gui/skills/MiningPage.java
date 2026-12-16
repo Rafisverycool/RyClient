@@ -288,7 +288,7 @@ public final class MiningPage {
         ModConfig.Mining m = var3.mining;
         boolean on = com.ryclient.mining.Excavator.running();
         int h = s.labelCard(var1, "Excavator macro", "Gets glacite powder from the Fossil Excavator using suspicious scrap. Warps to Camp, walks to the excavator, opens it and digs (lime tiles first, else random dirt). "
-            + (on ? "Now: " + com.ryclient.mining.Excavator.status : "Have suspicious scrap in your inventory."), var2, 120);
+            + (on ? "Now: " + com.ryclient.mining.Excavator.status : "Pick Excavator as the mining mode and use the mining key, or press Start. Have suspicious scrap in your inventory."), var2, 120);
         s.ui.button(var1, s.font(), "mExcToggle", on ? "Stop" : "Start", s.cx + s.cw - 106, var2 + (h - 18) / 2, 96, 18, s.pmx, s.pmy, !on,
             () -> com.ryclient.mining.Excavator.toggle(net.minecraft.client.Minecraft.getInstance()));
         var2 += h + 4;
