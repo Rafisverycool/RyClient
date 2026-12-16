@@ -61,10 +61,15 @@ public final class Hiccup {
         if (hiccups && gap > FREEZE_MS) {
             hold(now, Math.min(MAX_HOLD_MS, 500L + gap), "the game froze for " + gap + " ms");
         }
-        if (hiccups && focusChanged) {
-            hold(now, TAB_HOLD_MS, active ? "you tabbed back in" : "you tabbed out");
+        // tabbing in / out no longer holds anything: the game keeps running in the background (MinecraftMixin)
+        if (focusChanged) {
+            Log.log("hiccup", active ? "you tabbed back in" : "you tabbed out");
         }
 
+        if (com.ryclient.misc.AutoSell.busy()) {
+            holdUntil = Math.max(holdUntil, now + 100L); // selling: the macro waits
+            reason = "selling the inventory";
+        }
         boolean hold = now < holdUntil;
         if (hold && !held) {
             Walker.halt();

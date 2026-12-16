@@ -67,8 +67,8 @@ public final class EtherRay {
 
     public static boolean landing(BlockGetter var0, BlockPos var1) {
         BlockState var2 = var0.getBlockState(var1);
-        if (var2.getBlock() instanceof LeavesBlock) {
-            return false; // never warp onto leaves: they're hollow underneath and you get stuck in the canopy
+        if (var2.getBlock() instanceof LeavesBlock || var2.is(net.minecraft.tags.BlockTags.LOGS) && !com.ryclient.hunting.Hunter.running()) {
+            return false; // never warp onto leaves or tree branches (logs): they're hollow underneath and you get stuck in the canopy
         }
         return !var2.getCollisionShape(var0, var1).isEmpty() && var2.getFluidState().isEmpty()
             ? var0.getBlockState(var1.above()).getCollisionShape(var0, var1.above()).isEmpty()

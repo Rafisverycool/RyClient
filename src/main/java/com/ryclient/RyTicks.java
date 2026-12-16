@@ -149,6 +149,7 @@ final class RyTicks {
                 ChestMenuScreen.tick(var0);
                 StorageSearch.tick(var0);
                 // the game froze or you tabbed in/out: hold every macro for a moment (core.Hiccup)
+                com.ryclient.misc.AutoSell.tick(var0);
                 if (!com.ryclient.core.Hiccup.tick(var0)) {
                     LookAt.tick(var0);
                     GoTo.tick(var0);
@@ -160,6 +161,8 @@ final class RyTicks {
                     com.ryclient.pathfinding.travel.Travel.tick(var0);
                     NpcFinder.tick(var0);
                     NpcQuest.tick(var0);
+                    com.ryclient.npc.QuestRunner.tick(var0);
+                    com.ryclient.npc.QuestRunner.offerResume(var0);
                     NpcDialogue.tick(var0);
                     MiningQol.tick(var0);
                     if (RyClient.config.moduleOn("MINING") || Miner.keepFocus()) {
@@ -172,6 +175,8 @@ final class RyTicks {
                     com.ryclient.farming.PestDestroyer.tick(var0);
                     com.ryclient.farming.PlotMaker.tick(var0);
                     com.ryclient.pathfinding.fly.FlyGo.tick(var0);
+                    com.ryclient.pathfinding.PathUnstick.tick(var0);
+                    com.ryclient.misc.UpdateCheck.tick(var0);
                     com.ryclient.visuals.Freecam.tick(var0);
                     com.ryclient.bazaar.BookCombiner.tick(var0);
                     com.ryclient.misc.Carnival.tick(var0);

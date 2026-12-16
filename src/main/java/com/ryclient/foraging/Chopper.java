@@ -318,7 +318,22 @@ public final class Chopper {
                         double eyeY = Math.clamp(var11.y, lowEye, highEye);
                         Vec3 jumpEye = new Vec3(var11.x, eyeY, var11.z);
                         look(jumpEye, Forager.shot.aim());
-                        ForagerWalk.move(var0, var1, var7 ? null : Forager.drift);
+                        // jumping on a ledge: if the way it's drifting runs off a drop, stop drifting and brake (it
+                        // jumped for high logs on a cliff-edge tree, slid a block sideways and fell 27 blocks)
+                        Vec3 vel = var1.getDeltaMovement();
+                        boolean offEdge = Forager.drift != null && overDrop(var0, Forager.drift)
+                            || overDrop(var0, var1.position().add(vel.x * 4.0, 0.0, vel.z * 4.0));
+                        if (offEdge) {
+                            Forager.drift = null;
+                            var0.options.keyUp.setDown(false);
+                            var0.options.keyLeft.setDown(false);
+                            var0.options.keyRight.setDown(false);
+                            var0.options.keyDown.setDown(false);
+                            var0.options.keyShift.setDown(var7);
+                        } else {
+                            var0.options.keyShift.setDown(false);
+                            ForagerWalk.move(var0, var1, var7 ? null : Forager.drift);
+                        }
                         if (var7 && !Forager.jumpHeld && (Rotator.near(3.0F) && !Rotator.busy() || Forager.ticks >= 30)) { // look at the log first, then jump
                             ForagerJumps.jump(var0, true);
                         }
@@ -328,6 +343,19 @@ public final class Chopper {
                 }
             }
         }
+    }
+
+    /** No ground within 3 blocks under this point (below where it stands to jump from). */
+    static boolean overDrop(Minecraft mc, Vec3 at) {
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        int top = (int) Math.floor(Forager.groundY - 0.01);
+        for (int y = top; y >= top - 3; y--) {
+            m.set(Mth.floor(at.x), y, Mth.floor(at.z));
+            if (!mc.level.getBlockState(m).getCollisionShape(mc.level, m).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The log it starts turning to just before the current one breaks, for which log, and for how many ticks. */
@@ -358,7 +386,7 @@ public final class Chopper {
             earlyTicks = 0;
             Forager.Plan plan = TreePicker.plan(p, at);
             List<BlockPos> logs = plan.logs();
-            // choose as if this log were gone already (the next one is rather on another branch)
+            // choose as if this log were gone already (the next one along the same branch is preferred)
             BlockPos was = Forager.lastBroke;
             Forager.lastBroke = at;
             Forager.Shot next = logs.isEmpty() ? null : ForagerWalk.fromHere(p, p.position(), logs, logs.get(0).getY(), 0.0, plan.nearest());
@@ -470,7 +498,7 @@ public final class Chopper {
     }
 
     static void wrongAim(Minecraft var0, boolean var1) {
-        if (var1 && Rotator.aimed(2.0F)) {
+        if (var1 && !holding && Rotator.aimed(2.0F)) {
             Forager.off = onLog(var0) ? 0 : Forager.off + 1;
             if (Forager.off >= 5) {
                 Forager.badAims.add(Forager.shot.aim());
@@ -571,9 +599,30 @@ public final class Chopper {
     private static float[] wanted;
     private static int wantedTicks;
 
+    /** Holding the old aim this tick (see look): the crosshair being off the log then isn't a bad aim. */
+    static boolean holding;
+    private static long lookedAt;
+
     static void look(Vec3 var0, Vec3 var1) {
         float[] var2 = Rotator.anglesTo(var0, var1);
-        if (lastGoal != null && Math.abs(Rotator.wrap(var2[0] - lastGoal[0])) + Math.abs(var2[1] - lastGoal[1]) > 35.0F) {
+        holding = false;
+        // compare with where the camera is now, not the last chop aim: that was often from the last tree (looking
+        // level), so a log above was "far away", it held the old level look, and the hold counted as missing the
+        // log until the aim was thrown out and it walked off mid-tree
+        // ...but only when the last chop aim is stale (not looked at for half a second: a new tree, after walking).
+        // Doing it every tick (the camera always trails a turn) kept resetting it and held the camera in place:
+        // tiny twitches and no turn at all
+        net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
+        long nowMs = System.currentTimeMillis();
+        if (me != null && (lastGoal == null || nowMs - lookedAt > 500L)) {
+            lastGoal = new float[]{me.getYRot(), me.getXRot()};
+            wanted = null;
+            wantedTicks = 0;
+        }
+        lookedAt = nowMs;
+        // a log well above or below: no waiting, turn now (that's the turn it got stuck not making)
+        boolean vertical = lastGoal != null && Math.abs(var2[1] - lastGoal[1]) > 25.0F && Math.abs(Rotator.wrap(var2[0] - lastGoal[0])) < 30.0F;
+        if (!vertical && lastGoal != null && Math.abs(Rotator.wrap(var2[0] - lastGoal[0])) + Math.abs(var2[1] - lastGoal[1]) > 35.0F) {
             // somewhere far from where it's looking now: only go once it still wants it 3 ticks later (the target
             // switched to another log for a moment and straight back: the camera flicked away and back)
             if (wanted != null && Math.abs(Rotator.wrap(var2[0] - wanted[0])) + Math.abs(var2[1] - wanted[1]) < 12.0F) {
@@ -583,6 +632,7 @@ public final class Chopper {
                 wantedTicks = 1;
             }
             if (wantedTicks < 3) {
+                holding = true;
                 Rotator.lookAt(lastGoal[0], lastGoal[1], 1.15F); // hold the current aim meanwhile
                 return;
             }

@@ -24,7 +24,7 @@ public class MiscScreen extends BrowserScreen {
     private int w;
     private EditBox nameBox;
     private boolean textOn;
-    private static final String[] SECTIONS = new String[]{"Player", "Storage"};
+    private static final String[] SECTIONS = new String[]{"Player", "Storage", "Quests"};
     private final int[] sectionY = new int[SECTIONS.length];
     private int scroll;
     private int maxScroll;
@@ -38,6 +38,15 @@ public class MiscScreen extends BrowserScreen {
         this.textOn = false;
         super.removed();
     }
+
+    /** Open the Misc page scrolled to the Quests section. */
+    public static void openQuests() {
+        MiscScreen m = new MiscScreen();
+        m.jumpQuests = true;
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(m);
+    }
+
+    private boolean jumpQuests;
 
     public MiscScreen() {
         super(Component.literal("Misc"), Tabs.Tab.MISC);
@@ -187,8 +196,43 @@ public class MiscScreen extends BrowserScreen {
             var24 += 40;
         }
 
+        var24 += 10;
+        this.sectionY[2] = var24 + this.scroll;
+        Ui.section(var1, this.font, "Quests", var10, var24, var11);
+        var24 += 16;
+        Ui.card(var1, var10, var24, var11, 36);
+        Ui.label(var1, this.font, "Go back after dying", "Respawns and carries on with the step instead of stopping.", var10 + 10, var24 + 7, var11 - 60);
+        this.ui.toggle(var1, "qresp", var10 + var11 - 36, var24 + 12, var5.questRespawn, () -> {
+            var5.questRespawn = !var5.questRespawn;
+            save();
+        });
+        var24 += 40;
+        String[][] slots = {{"Weapon slot", "Held for kill steps."}, {"Pickaxe slot", "Held for mining steps."},
+            {"Axe slot", "Held for chopping steps."}, {"Hoe slot", "Held for farming / collecting steps."}};
+        for (int qi = 0; qi < slots.length; qi++) {
+            final int fq = qi;
+            int cur = switch (qi) { case 0 -> var5.questWeaponSlot; case 1 -> var5.questPickSlot; case 2 -> var5.questAxeSlot; default -> var5.questHoeSlot; };
+            Ui.card(var1, var10, var24, var11, 36);
+            Ui.label(var1, this.font, slots[qi][0], slots[qi][1] + " Click to change, Auto finds it by name.", var10 + 10, var24 + 7, var11 - 80);
+            this.ui.button(var1, this.font, "qslot" + qi, cur == 0 ? "Auto" : "Slot " + cur, var10 + var11 - 64, var24 + 10, 54, 16, var2, var3, cur != 0, () -> {
+                int n = (switch (fq) { case 0 -> var5.questWeaponSlot; case 1 -> var5.questPickSlot; case 2 -> var5.questAxeSlot; default -> var5.questHoeSlot; } + 1) % 10;
+                switch (fq) {
+                    case 0 -> var5.questWeaponSlot = n;
+                    case 1 -> var5.questPickSlot = n;
+                    case 2 -> var5.questAxeSlot = n;
+                    default -> var5.questHoeSlot = n;
+                }
+                save();
+            });
+            var24 += 40;
+        }
+
         int var22 = var24 + this.scroll - var12;
         this.maxScroll = Math.max(0, var22 + 10 - (var13 - var12));
+        if (this.jumpQuests) {
+            this.jumpQuests = false;
+            this.scroll = Math.max(0, Math.min(this.maxScroll, this.sectionY[2] - var12 - 2));
+        }
         this.ui.unclip();
         var1.disableScissor();
     }

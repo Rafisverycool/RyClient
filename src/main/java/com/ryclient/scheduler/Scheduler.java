@@ -18,6 +18,7 @@ import com.ryclient.recorder.Playback;
 import com.ryclient.recorder.Recorder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -133,6 +134,11 @@ public final class Scheduler {
     }
 
     public static String name(MacroConfig.ScheduleItem var0) {
+        String base = name0(var0);
+        return var0.island == null || var0.island.isBlank() || var0.island.equals("Stay here") ? base : base + " @ " + var0.island;
+    }
+
+    private static String name0(MacroConfig.ScheduleItem var0) {
         Scheduler.Type var1 = type(var0);
 
         return switch (var1) {
@@ -460,8 +466,24 @@ public final class Scheduler {
                                         ChatFormatting.GRAY,
                                         index + 1 + "/" + var1.size() + " " + name(var2) + (runTime(var2) > 0 ? " for " + time(runTime(var2)) : "") + "."
                                     );
+                                    if (var2.island != null && !var2.island.isBlank() && !var2.island.equals("Stay here") && !onIsland(var0, var2.island)) {
+                                        Failsafes.expectMove(8000L);
+                                        var0.getConnection().sendCommand("warp " + warpFor(var2.island));
+                                        go(Scheduler.Phase.WARP);
+                                        break;
+                                    }
                                     go(Scheduler.Phase.RUN);
                                     begin(var0, var2, var3);
+                                    break;
+                                case WARP:
+                                    Failsafes.expectMove(3000L);
+                                    if (onIsland(var0, var2.island) && ticks > 60 || ticks > 400) {
+                                        if (!onIsland(var0, var2.island)) {
+                                            say(var0, ChatFormatting.YELLOW, "couldn't warp to " + var2.island + " (unlocked?), starting it here.");
+                                        }
+                                        go(Scheduler.Phase.RUN);
+                                        begin(var0, var2, var3);
+                                    }
                                     break;
                                 case RUN:
                                     if (runTime(var2) > 0 && var4 >= runTime(var2) * 1000L) {
@@ -633,6 +655,21 @@ public final class Scheduler {
                     var4.toggle(var0);
                 }
                 break;
+            case FARMING:
+                com.ryclient.farming.Farmer.start(var0);
+                break;
+            case HUNTING:
+                com.ryclient.hunting.Hunter.start(var0);
+                break;
+            case CATCHING:
+                com.ryclient.hunting.Catcher.start(var0);
+                break;
+            case COMBAT:
+                com.ryclient.combat.Fighter.start(var0);
+                break;
+            case QUESTS:
+                com.ryclient.npc.QuestRunner.start(var0);
+                break;
             case ALTAR:
                 RyClient.macro().start(var0);
                 break;
@@ -697,6 +734,11 @@ public final class Scheduler {
             case MINING -> mode(var0).equals("Commissions") ? Commissions.running() : (mode(var0).startsWith("Route: ") ? Routes.running() : Miner.running());
             case FORAGE -> Forager.running();
             case FISHING -> AutoFishClient.controller() != null && AutoFishClient.controller().isEnabled();
+            case FARMING -> com.ryclient.farming.Farmer.running();
+            case HUNTING -> com.ryclient.hunting.Hunter.running();
+            case CATCHING -> com.ryclient.hunting.Catcher.running();
+            case COMBAT -> com.ryclient.combat.Fighter.running();
+            case QUESTS -> com.ryclient.npc.QuestRunner.running();
             case ALTAR -> RyClient.macro().running();
             case CRAFT, AUTOFLIP, UNPARK, STASH -> RyClient.craft().running();
             case RECORDING -> Recorder.playing();
@@ -726,6 +768,21 @@ public final class Scheduler {
             case FISHING:
                 AutoFishClient.controller().stop(var0, "scheduler");
                 break;
+            case FARMING:
+                com.ryclient.farming.Farmer.stop(var0, null);
+                break;
+            case HUNTING:
+                com.ryclient.hunting.Hunter.stop(var0, null);
+                break;
+            case CATCHING:
+                com.ryclient.hunting.Catcher.stop(var0, null);
+                break;
+            case COMBAT:
+                com.ryclient.combat.Fighter.stop(var0, null);
+                break;
+            case QUESTS:
+                com.ryclient.npc.QuestRunner.stop(var0, null);
+                break;
             case ALTAR:
                 RyClient.macro().stop(var0, var2);
                 break;
@@ -746,6 +803,7 @@ public final class Scheduler {
 
     private static enum Phase {
         BEGIN,
+        WARP,
         RUN,
         PAUSE,
         BREAK,
@@ -753,27 +811,85 @@ public final class Scheduler {
         SETTLE;
     }
 
+    /** Listed by island type in the + Add menu (Mining islands, Foraging islands...). */
     public static enum Type {
-        MINING("Mining", "MINING", true),
-        FORAGE("Foraging", "FORAGING", true),
-        FISHING("Fishing", "FISHING", true),
-        ALTAR("Altar macro", "ALTAR", false),
-        CRAFT("Craft", "CRAFT", false),
-        AUTOFLIP("Auto flip", "CRAFT", false),
-        UNPARK("Unpark orders", "CRAFT", false),
-        STASH("Empty stash", "CRAFT", false),
-        RECORDING("Play recording", "RECORDER", false),
-        COMMAND("Command", null, false),
-        WAIT("Wait", null, true);
+        MINING("Mining", "MINING", true, "Mining islands"),
+        FORAGE("Foraging", "FORAGING", true, "Foraging islands"),
+        FARMING("Farming", null, true, "Farming islands"),
+        FISHING("Fishing", "FISHING", true, "Fishing spots"),
+        HUNTING("Hunting", null, true, "Hunting & combat"),
+        CATCHING("Catching", null, true, "Hunting & combat"),
+        COMBAT("Combat", null, true, "Hunting & combat"),
+        QUESTS("Quest runner", null, true, "Quests"),
+        ALTAR("Altar macro", "ALTAR", false, "Bazaar & crafting"),
+        CRAFT("Craft", "CRAFT", false, "Bazaar & crafting"),
+        AUTOFLIP("Auto flip", "CRAFT", false, "Bazaar & crafting"),
+        UNPARK("Unpark orders", "CRAFT", false, "Bazaar & crafting"),
+        STASH("Empty stash", "CRAFT", false, "Bazaar & crafting"),
+        RECORDING("Play recording", "RECORDER", false, "Other"),
+        COMMAND("Command", null, false, "Other"),
+        WAIT("Wait", null, true, "Other");
 
         public final String title;
         public final String module;
         public final boolean endless;
+        public final String group;
 
-        private Type(String nullxx, String nullxxx, boolean nullxxxx) {
-            this.title = nullxx;
-            this.module = nullxxx;
-            this.endless = nullxxxx;
+        private Type(String title, String module, boolean endless, String group) {
+            this.title = title;
+            this.module = module;
+            this.endless = endless;
+            this.group = group;
         }
+    }
+
+    /** Islands a task of this type can be sent to (first: stay where you are). */
+    public static List<String> islands(Scheduler.Type t) {
+        return switch (t) {
+            case MINING -> List.of("Stay here", "Dwarven Mines", "Crystal Hollows", "Gold Mine", "Deep Caverns", "Glacite Mineshafts", "The End", "Hub");
+            case FORAGE -> List.of("Stay here", "Galatea", "The Park", "Hub", "Private Island");
+            case FARMING -> List.of("Stay here", "Garden", "The Farming Islands", "Private Island");
+            case FISHING -> List.of("Stay here", "Hub", "Backwater Bayou", "Crimson Isle", "Galatea", "Private Island");
+            case HUNTING, CATCHING -> List.of("Stay here", "Galatea", "Hub", "The Park", "Spider's Den", "Crimson Isle", "The End");
+            case COMBAT -> List.of("Stay here", "Hub", "Spider's Den", "The End", "Crimson Isle", "Dwarven Mines");
+            default -> List.of();
+        };
+    }
+
+    /** The /warp for an island name. */
+    static String warpFor(String island) {
+        Map<String, String> m = com.ryclient.core.data.Sheet.map("npc_warps");
+        String w = m.get(island);
+        if (w != null) {
+            return w;
+        }
+        return switch (island) {
+            case "Dwarven Mines" -> "forge";
+            case "Crystal Hollows" -> "ch";
+            case "Gold Mine" -> "gold";
+            case "Deep Caverns" -> "deep";
+            case "Glacite Mineshafts" -> "camp";
+            case "The End" -> "end";
+            case "Galatea" -> "galatea";
+            case "The Park" -> "park";
+            case "Garden" -> "garden";
+            case "The Farming Islands" -> "barn";
+            case "Private Island" -> "home";
+            case "Backwater Bayou" -> "bayou";
+            case "Crimson Isle" -> "crimson";
+            case "Spider's Den" -> "spider";
+            default -> "hub";
+        };
+    }
+
+    /** On that island already (tab list "Area:"; Dwarven Mines covers the Forge, etc.). */
+    static boolean onIsland(Minecraft mc, String island) {
+        String a = com.ryclient.npc.NpcFinder.area(mc);
+        if (a == null) {
+            return false;
+        }
+        String x = a.toLowerCase(java.util.Locale.ROOT).replaceFirst("^the ", "");
+        String y = island.toLowerCase(java.util.Locale.ROOT).replaceFirst("^the ", "");
+        return x.equals(y) || x.contains(y) || y.contains(x) || y.equals("private island") && x.equals("private island");
     }
 }

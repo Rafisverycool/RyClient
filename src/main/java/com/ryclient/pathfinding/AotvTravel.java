@@ -145,7 +145,7 @@ public final class AotvTravel {
             && var7 == null
             && !Walker.watching
             && !var0.options.keyShift.isDown()
-            && !(var4 - Walker.routeS < (open || stairs ? (stairs ? 3.0 : 6.0) : 24.0))
+            && !(var4 - Walker.routeS < (open || stairs ? (stairs ? 3.0 : 6.0) : 14.0))
             && var1.onGround()
             && !var1.isInWater()
             && !var1.isInLava()
@@ -173,7 +173,7 @@ public final class AotvTravel {
             if (var9 >= 0) {
                 for (double var21 = 4.0; var21 <= climbEnd; var21 += (stairs ? 2.0 : 4.0)) {
                     Vec3 var13 = PathSmoother.pointAt(Math.min(var4, Walker.routeS + var21));
-                    if (!open && (Math.abs(Rotator.wrap(Rotator.anglesTo(var3, var13)[0] - var6)) > 25.0F
+                    if (!open && (Math.abs(Rotator.wrap(Rotator.anglesTo(var3, var13)[0] - var6)) > 32.0F
                         || (stairs ? var13.y - Walker.groundY > 4.5 || var13.y < Walker.groundY - 0.5 : Math.abs(var13.y - Walker.groundY) > 1.5))) {
                         return;
                     }
@@ -237,6 +237,9 @@ public final class AotvTravel {
         if (!ModConfig.get().rotation.walkAotv || Walker.aotvCool > 0 || Hunter.mana() < hopCost(p) || LobbySwap.lowMana()) {
             return false;
         }
+        if (roofed(level, p.blockPosition(), 4)) {
+            return false; // indoors (a staircase under a ceiling): walk it, a teleport just hits the roof
+        }
         BlockPos next = path.get(idx);
         double rise = PathSearch.floorOr(level, next) - Walker.groundY;
         if (rise < 0.5 || rise > 1.3) {
@@ -297,12 +300,27 @@ public final class AotvTravel {
         return true;
     }
 
+    public static boolean roofedAt(BlockGetter level, BlockPos feet) {
+        return roofed(level, feet, 5);
+    }
+
+    /** A solid block within n blocks over your head. */
+    static boolean roofed(BlockGetter level, BlockPos feet, int n) {
+        for (int i = 2; i <= n + 1; i++) {
+            BlockPos b = feet.above(i);
+            if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The block you'd stand on here (or just below) is leaves. */
     static boolean onLeaves(BlockGetter level, BlockPos b) {
         for (int i = 0; i <= 1; i++) {
             net.minecraft.world.level.block.state.BlockState st = level.getBlockState(b.below(i));
-            if (st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
-                return true;
+            if (st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock || st.is(net.minecraft.tags.BlockTags.LOGS)) {
+                return true; // leaves or a branch
             }
             if (!st.getCollisionShape(level, b.below(i)).isEmpty()) {
                 return false;

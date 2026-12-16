@@ -138,7 +138,7 @@ public final class PathSearch {
         BlockPos under = feet.below();
         net.minecraft.world.level.block.state.BlockState st = level.getBlockState(under);
         if (st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock || st.is(net.minecraft.tags.BlockTags.LOGS)) {
-            return 25.0;
+            return 200.0; // walking over branches/leaves only when there's truly no other way
         }
         return 0.0;
     }
@@ -183,13 +183,15 @@ public final class PathSearch {
         var7.put(var5.asLong(), var10);
         var10.g = 0.0;
         double var11 = h(var5, var2, var3);
-        double var13 = var11;
+        double var13 = partialScore(var5, var2, var3);
         var6.add(new Walker.Node(var10, 0.0, var11));
+        // a goal on another floor (upstairs, a ledge): the way up can be a long way round, search further
+        int budget = Math.abs(var1.y - var2.y) > 3.0 ? 40000 : 14000;
         Walker.partial = false;
         Walker.Cell var15 = var10;
         int var16 = 0;
 
-        while (!var6.isEmpty() && var16 < 14000) {
+        while (!var6.isEmpty() && var16 < budget) {
             Walker.Node var17 = var6.poll();
             Walker.Cell var18 = var17.c();
             if (!var18.done && !(var17.g() > var18.g)) {
@@ -199,7 +201,7 @@ public final class PathSearch {
                     return rebuild(var18);
                 }
 
-                double var19 = h(var18.pos, var2, var3);
+                double var19 = partialScore(var18.pos, var2, var3);
                 if (var19 < var13) {
                     var13 = var19;
                     var15 = var18;
@@ -323,6 +325,16 @@ public final class PathSearch {
             var2.dz = var4;
             var0.add(new Walker.Node(var2, var10, var10 + h(var2.pos, var7, var8)));
         }
+    }
+
+    /**
+     * Which dead end to walk to when there's no full path: height counts as much as distance, so it doesn't settle
+     * right under a goal on the floor above (the stairs up are what's wanted, even if they're further off sideways).
+     */
+    static double partialScore(BlockPos var0, Vec3 var1, double var2) {
+        double dx = Math.abs(var0.getX() + 0.5 - var1.x);
+        double dz = Math.abs(var0.getZ() + 0.5 - var1.z);
+        return Math.max(0.0, Math.max(dx, dz) + 0.414 * Math.min(dx, dz) - var2 * 1.083) + Math.abs(var0.getY() - var1.y) * 2.0;
     }
 
     static double h(BlockPos var0, Vec3 var1, double var2) {

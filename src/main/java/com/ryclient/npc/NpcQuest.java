@@ -90,6 +90,24 @@ public final class NpcQuest {
             })
             .then(ClientCommands.literal("stop").executes(ctx -> {
                 stop(Minecraft.getInstance(), "Stopped.");
+                QuestRunner.stop(Minecraft.getInstance(), "Stopped.");
+                return 1;
+            }))
+            .then(ClientCommands.literal("skip").executes(ctx -> {
+                QuestRunner.skip(Minecraft.getInstance());
+                return 1;
+            }))
+            .then(ClientCommands.literal("dry").executes(ctx -> {
+                QuestRunner.dry(Minecraft.getInstance());
+                return 1;
+            }))
+            .then(ClientCommands.literal("run").executes(ctx -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (QuestRunner.running()) {
+                    QuestRunner.stop(mc, "Stopped.");
+                } else {
+                    QuestRunner.start(mc);
+                }
                 return 1;
             }))
             .then(ClientCommands.argument("npc", StringArgumentType.greedyString()).suggests((ctx, b) -> {
@@ -199,6 +217,96 @@ public final class NpcQuest {
             }
         }
         return null;
+    }
+
+    /** All sidebar lines, top to bottom. */
+    public static List<String> sidebar(Minecraft mc) {
+        List<String> out = new ArrayList<>();
+        if (mc.level == null) {
+            return out;
+        }
+        Scoreboard sb = mc.level.getScoreboard();
+        Objective obj = sb.getDisplayObjective(DisplaySlot.SIDEBAR);
+        if (obj == null) {
+            return out;
+        }
+        List<PlayerScoreEntry> entries = new ArrayList<>(sb.listPlayerScores(obj));
+        entries.sort(Comparator.comparingInt(PlayerScoreEntry::value).reversed());
+        for (PlayerScoreEntry e : entries) {
+            out.add(line(sb, e).trim());
+        }
+        return out;
+    }
+
+    /** Every line under "Objective" up to the next blank line (long objectives wrap onto two or three). */
+    public static List<String> objectives(Minecraft mc) {
+        List<String> out = new ArrayList<>();
+        boolean in = false;
+        for (String l : sidebar(mc)) {
+            if (in) {
+                if (l.isEmpty() || l.contains("www.hypixel") || l.toLowerCase(java.util.Locale.ROOT).startsWith("objective")) {
+                    break;
+                }
+                out.add(l);
+            } else if (l.equalsIgnoreCase("Objective") || l.equalsIgnoreCase("Objectives")) {
+                in = true;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The arrow after "Objective" on the sidebar (which way to go, relative to where you face), as degrees to turn
+     * right (0 ahead, 90 right, 180 behind, -90 left), or NaN when there's no arrow.
+     */
+    public static float objectiveArrow(Minecraft mc) {
+        if (mc.level == null) {
+            return Float.NaN;
+        }
+        Scoreboard sb = mc.level.getScoreboard();
+        Objective obj = sb.getDisplayObjective(DisplaySlot.SIDEBAR);
+        if (obj == null) {
+            return Float.NaN;
+        }
+        for (PlayerScoreEntry e : sb.listPlayerScores(obj)) {
+            PlayerTeam t = sb.getPlayersTeam(e.owner());
+            String raw = t != null ? t.getPlayerPrefix().getString() + t.getPlayerSuffix().getString() : e.ownerName().getString();
+            String c = ChatFormatting.stripFormatting(raw);
+            if (c == null || !c.trim().toLowerCase(java.util.Locale.ROOT).startsWith("objective")) {
+                continue;
+            }
+            String a = "\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196"; // ↑↗→↘↓↙←↖
+            float[] deg = {0F, 45F, 90F, 135F, 180F, -135F, -90F, -45F};
+            for (int i = 0; i < c.length(); i++) {
+                int k = a.indexOf(c.charAt(i));
+                if (k >= 0) {
+                    return deg[k];
+                }
+            }
+            return Float.NaN;
+        }
+        return Float.NaN;
+    }
+
+    /** The zone line of the sidebar (the one with the zone symbol, stripped to plain text), or "". */
+    public static String zoneLine(Minecraft mc) {
+        if (mc.level == null) {
+            return "";
+        }
+        Scoreboard sb = mc.level.getScoreboard();
+        Objective obj = sb.getDisplayObjective(DisplaySlot.SIDEBAR);
+        if (obj == null) {
+            return "";
+        }
+        for (PlayerScoreEntry e : sb.listPlayerScores(obj)) {
+            PlayerTeam t = sb.getPlayersTeam(e.owner());
+            String raw = t != null ? t.getPlayerPrefix().getString() + t.getPlayerSuffix().getString() : e.ownerName().getString();
+            if (raw.contains("\u23E3") || raw.contains("\u0444")) { // ⏣ (or ф in the Rift)
+                String c = ChatFormatting.stripFormatting(raw);
+                return (c == null ? raw : c).replaceAll("[^\\x20-\\x7E]", "").trim();
+            }
+        }
+        return "";
     }
 
     private static String line(Scoreboard sb, PlayerScoreEntry e) {

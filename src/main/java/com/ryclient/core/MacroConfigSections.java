@@ -64,6 +64,10 @@ public abstract class MacroConfigSections {
     }
 
     public static class VisualsCfg {
+        /** Misc: sell the inventory when it fills up during a macro (bazaar + /trade, or the Hub Builder with no cookie). */
+        public boolean autoSell = true;
+        /** Key that turns the quest runner on and off (-1: none), like the fighter / hunter keys. */
+        public int questKey = -1;
         public boolean packDisabler = false;
         /** Profit / rates tracker on the HUD. */
         public boolean rateTracker = false;
@@ -491,6 +495,13 @@ public abstract class MacroConfigSections {
         public boolean hideServerId = false;
         public boolean storageSearch = true;
         public boolean searchEveryChest = false;
+        /** Quest runner: after dying, respawn and go back to the step instead of stopping. */
+        public boolean questRespawn = true;
+        /** Hotbar slot (1-9) for each quest job's tool; 0 = find it by name. */
+        public int questWeaponSlot = 0;
+        public int questPickSlot = 0;
+        public int questAxeSlot = 0;
+        public int questHoeSlot = 0;
     }
 
     public static class PetList {
@@ -523,6 +534,8 @@ public abstract class MacroConfigSections {
     public static class ScheduleItem {
         public String type = "WAIT";
         public String arg = "";
+        /** Island to warp to before the task starts ("" = wherever you are). */
+        public String island = "";
         public int run = 0;
         public int pause = 0;
         public int times = 0;

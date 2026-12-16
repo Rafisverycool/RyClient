@@ -26,7 +26,7 @@ public abstract class MinecraftMixin {
         cancellable = true
     )
     private void ryclient$keepRunningInBackground(CallbackInfo var1) {
-        if (HandsOff.macroRunning() || Miner.keepFocus() || Scheduler.running()) {
+        if (HandsOff.macroRunning() || Miner.keepFocus() || Scheduler.running() || com.ryclient.npc.QuestRunner.running() || com.ryclient.misc.AutoSell.busy()) {
             this.lastActiveTime = Util.getMillis();
             var1.cancel();
         }
@@ -38,7 +38,7 @@ public abstract class MinecraftMixin {
         cancellable = true
     )
     private void ryclient$noPauseMenu(boolean var1, CallbackInfo var2) {
-        if ((HandsOff.macroRunning() || Miner.keepFocus() || Scheduler.running()) && !((Minecraft)(Object)this).isWindowActive()) {
+        if ((HandsOff.macroRunning() || Miner.keepFocus() || Scheduler.running() || com.ryclient.npc.QuestRunner.running() || com.ryclient.misc.AutoSell.busy()) && !((Minecraft)(Object)this).isWindowActive()) {
             var2.cancel();
         }
     }

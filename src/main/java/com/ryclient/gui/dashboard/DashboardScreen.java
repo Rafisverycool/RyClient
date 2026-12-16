@@ -248,10 +248,12 @@ public class DashboardScreen extends Screen {
                 () -> v.chatMessages, () -> v.chatMessages = !v.chatMessages, null, "chat messages debug logs spam"),
             feature("Debug log files", "Writes what macros do to ryclient/logs (for bug reports).", "folder",
                 () -> v.fileLogs, () -> v.fileLogs = !v.fileLogs, null, "debug logs files log"),
-            feature("Freecam", "Fly the camera around while your player stays put (/h freecam).", "eye",
-                com.ryclient.visuals.Freecam::on, () -> com.ryclient.visuals.Freecam.toggle(this.minecraft), null, "freecam free camera spectate fly"),
-            feature("Picture-in-picture", "Small always-on-top window to watch a macro (/h pip).", "layers",
-                com.ryclient.visuals.Pip::on, () -> com.ryclient.visuals.Pip.toggle(this.minecraft), null, "pip picture in picture window small always on top")
+            feature("Freecam", "Fly the camera around while your player stays put (/h freecam). Click to set its key, Esc for none.", "eye",
+                com.ryclient.visuals.Freecam::on, () -> com.ryclient.visuals.Freecam.toggle(this.minecraft),
+                () -> this.listenKey(com.ryclient.RyClient.freecamBind, "Freecam"), "freecam free camera spectate fly key bind"),
+            feature("Picture-in-picture", "Small always-on-top window to watch a macro (/h pip). Click to set its key, Esc for none.", "layers",
+                com.ryclient.visuals.Pip::on, () -> com.ryclient.visuals.Pip.toggle(this.minecraft),
+                () -> this.listenKey(com.ryclient.RyClient.pipBind, "Picture-in-picture"), "pip picture in picture window small always on top key bind")
         );
         ModConfig mc = ModConfig.get();
         // one Mining entry opens the whole page (custom blocks, nuker, QoL... are folds on it, and still searchable)
@@ -290,6 +292,10 @@ public class DashboardScreen extends Screen {
                 page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
             new Cat("Misc", "spark", "Small extras", List.of(discord(),
+                feature("Quest runner", "Reads your objective and does it (/h quest run). Settings: weapon / tool slots, respawning. Key button: on/off key.", "scan",
+                    null, null, () -> this.bindingInt = true, "quest runner objective auto complete talk npc key bind"),
+                feature("Auto sell", "Full inventory during a macro: sells to the Bazaar and /trade. No cookie: the Builder in the Hub (/h autosell).", "chart",
+                () -> v.autoSell, () -> v.autoSell = !v.autoSell, null, "auto sell bazaar trade npc builder full inventory cookie"),
                 feature("Storage Search", "Search box on ender chest and backpack menus; matches light up (Ctrl+F).", "search",
                     () -> RyClient.config().misc.storageSearch, () -> RyClient.config().misc.storageSearch = !RyClient.config().misc.storageSearch,
                     () -> Tabs.open(Tabs.Tab.MISC, RyClient.macro()), "storage search ender chest backpack find ctrl f"),
@@ -1225,8 +1231,38 @@ public class DashboardScreen extends Screen {
         int iy = y + (ROW - 22) / 2;
         GuiUtil.roundedRect(g, ix, iy, 22, 22, 6, Ui.blend(TILE, 0xFF30374E, hv));
         Icons.draw(g, e.icon(), ix + 5, iy + 5, 12, iconColor());
-        // right side: switch, then chevron
+        // right side: switch, then chevron (a key-bind row: just its key button)
         int right = x + w - 6;
+        net.minecraft.client.KeyMapping bind = bindOf(e);
+        boolean questRow = e.name().equals("Quest runner");
+        if (bind != null || questRow) {
+            boolean waiting = questRow ? this.bindingInt : bind == this.bindingKey;
+            int qk = vis().questKey;
+            String label = waiting ? "Press a key..." : questRow ? (qk < 0 ? "None" : Ui.keyName(qk))
+                : bind.isUnbound() ? "None" : bind.getTranslatedKeyMessage().getString();
+            if (questRow) {
+                // the row opens the quest settings (Misc → Quests); the key button binds
+                int cxp = right - 9 + Math.round(hv * 2.0F);
+                Icons.draw(g, "chevronRight", cxp, y + (ROW - 9) / 2, 9, Ui.blend(NAV_TEXT, TEXT, hv));
+                right -= 18;
+            }
+            int bw = Math.max(54, this.font.width(label) + 16);
+            int by = y + (ROW - 16) / 2;
+            boolean bo = this.over(right - bw, by, bw, 16);
+            GuiUtil.roundedRect(g, right - bw, by, bw, 16, 5, waiting ? 0xFF6D5BD0 : Ui.blend(TILE, 0xFF30374E, bo ? 1.0F : 0.0F));
+            g.text(this.font, label, right - bw + (bw - this.font.width(label)) / 2, by + 4, TEXT, false);
+            if (questRow) {
+                this.ui.hit(x, y, w, ROW, () -> com.ryclient.gui.misc.MiscScreen.openQuests());
+                this.ui.hit(right - bw, by, bw, 16, e.open());
+            } else {
+                this.ui.hit(x, y, w, ROW, e.open());
+            }
+            right -= bw + 8;
+            int tx = ix + 30;
+            g.text(this.font, this.font.plainSubstrByWidth(e.name(), right - tx), tx, y + 7, TEXT, false);
+            g.text(this.font, this.font.plainSubstrByWidth(e.desc(), right - tx), tx, y + 19, DESC, false);
+            return;
+        }
         boolean chevron = e.open() != null && !esp;
         if (chevron) {
             int cxp = right - 9 + Math.round(hv * 2.0F); // nudges right on hover
@@ -1722,6 +1758,10 @@ public class DashboardScreen extends Screen {
         if (this.welcomeAt != 0L) {
             return true;
         }
+        if (this.eatChar || this.bindingInt || this.bindingKey != null) {
+            this.eatChar = false;
+            return true;
+        }
         if (this.focus == 3) {
             String c = e.codepointAsString();
             if (c.matches("[0-9.]") && this.numBuf.length() < 6) {
@@ -1741,8 +1781,57 @@ public class DashboardScreen extends Screen {
         return true;
     }
 
+    /** A key bind waiting for its key (the gear on Freecam / Picture-in-picture). */
+    private net.minecraft.client.KeyMapping bindingKey;
+    private String bindingName;
+
+    private static net.minecraft.client.KeyMapping bindOf(Entry e) {
+        return switch (e.name()) {
+            case "Freecam" -> com.ryclient.RyClient.freecamBind;
+            case "Picture-in-picture" -> com.ryclient.RyClient.pipBind;
+            default -> null;
+        };
+    }
+
+    private void listenKey(net.minecraft.client.KeyMapping km, String name) {
+        this.bindingKey = km;
+        this.bindingName = name;
+        if (this.minecraft.player != null) {
+            this.minecraft.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
+                "§ePress a key for " + name + " §7(Esc: no key, now " + km.getTranslatedKeyMessage().getString() + ")"));
+        }
+    }
+
+    /** Waiting for the quest runner's key. */
+    private boolean bindingInt;
+    /** The key just bound also arrives as a typed character: don't let it into the search bar. */
+    private boolean eatChar;
+
     @Override
     public boolean keyPressed(KeyEvent e) {
+        this.eatChar = false; // a key with no character (F5, arrows) must not eat the next letter you type
+        if (this.bindingInt) {
+            this.bindingInt = false;
+            this.eatChar = true;
+            vis().questKey = e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE ? -1 : e.key();
+            save();
+            return true;
+        }
+        if (this.bindingKey != null) {
+            com.mojang.blaze3d.platform.InputConstants.Key key = e.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE
+                ? com.mojang.blaze3d.platform.InputConstants.UNKNOWN
+                : com.mojang.blaze3d.platform.InputConstants.getKey(e);
+            this.eatChar = true;
+            this.bindingKey.setKey(key);
+            net.minecraft.client.KeyMapping.resetMapping();
+            this.minecraft.options.save();
+            if (this.minecraft.player != null) {
+                this.minecraft.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
+                    "§a" + this.bindingName + " key: " + this.bindingKey.getTranslatedKeyMessage().getString()));
+            }
+            this.bindingKey = null;
+            return true;
+        }
         if (this.welcomeAt != 0L) {
             // locked for 5 seconds; after that Esc / Enter close the welcome (not the menu)
             int k = e.key();

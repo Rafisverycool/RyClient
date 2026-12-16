@@ -289,18 +289,34 @@ public class SchedulerScreen extends BrowserScreen {
                 });
             }
         });
+        // island to warp to first (Mining islands, Foraging islands...): a small button, the rest of the row after it
+        List<String> isl = Scheduler.islands(var14);
+        int off = 0;
+        if (!isl.isEmpty() && var9 > 150) {
+            int iw = 96;
+            String il = var13.island == null || var13.island.isBlank() ? "Stay here" : var13.island;
+            int bx = var8;
+            this.ui.button(var1, this.font, "isl" + var2, this.font.plainSubstrByWidth(il, iw - 16) + " \u25be", bx, var15, iw, 16, var5, var6, false, () -> {
+                if (!locked()) {
+                    this.openMenu(bx, var15 + 17, 130, isl, k -> var13.island = k == 0 ? "" : isl.get(k));
+                }
+            });
+            off = iw + 4;
+        }
+        final int ax = var8 + off;
+        final int aw = var9 - off;
         if (var14 == Scheduler.Type.RECORDING) {
             this.ui
                 .button(
-                    var1, this.font, "arg" + var2, var13.arg.isEmpty() ? "Pick a recording ▾" : var13.arg, var8, var15, var9, 16, var5, var6, false, () -> {
+                    var1, this.font, "arg" + var2, var13.arg.isEmpty() ? "Pick a recording ▾" : var13.arg, ax, var15, aw, 16, var5, var6, false, () -> {
                         List var5x = RecordingFiles.names();
                         if (!locked() && !var5x.isEmpty()) {
-                            this.openMenu(var8, var15 + 17, var9, var5x, var2xx -> var13.arg = (String)var5x.get(var2xx));
+                            this.openMenu(ax, var15 + 17, aw, var5x, var2xx -> var13.arg = (String)var5x.get(var2xx));
                         }
                     }
                 );
         } else if (var14 == Scheduler.Type.COMMAND) {
-            this.field(var1, "arg" + var2, var13.arg, "/warp ...", var8, var15, var9, var5, var6, var1x -> var13.arg = var1x.trim());
+            this.field(var1, "arg" + var2, var13.arg, "/warp ...", ax, var15, aw, var5, var6, var1x -> var13.arg = var1x.trim());
         } else if (var14.module != null && RyClient.config().moduleOn(var14.module) && !Scheduler.modes(var14).isEmpty()) {
             String var17 = Scheduler.problem(var13);
             this.ui
@@ -308,10 +324,10 @@ public class SchedulerScreen extends BrowserScreen {
                     var1,
                     this.font,
                     "arg" + var2,
-                    this.font.plainSubstrByWidth(var17 != null && var17.endsWith("gone") ? var17 : Scheduler.mode(var13), var9 - 20) + " ▾",
-                    var8,
+                    this.font.plainSubstrByWidth(var17 != null && var17.endsWith("gone") ? var17 : Scheduler.mode(var13), aw - 20) + " ▾",
+                    ax,
                     var15,
-                    var9,
+                    aw,
                     16,
                     var5,
                     var6,
@@ -319,14 +335,14 @@ public class SchedulerScreen extends BrowserScreen {
                     () -> {
                         List var6x = Scheduler.modes(var14);
                         if (!locked()) {
-                            this.openMenu(var8, var15 + 17, var9, var6x, var2xx -> var13.arg = var2xx == 0 ? "" : (String)var6x.get(var2xx));
+                            this.openMenu(ax, var15 + 17, aw, var6x, var2xx -> var13.arg = var2xx == 0 ? "" : (String)var6x.get(var2xx));
                         }
                     }
                 );
         } else {
             String var16 = Scheduler.problem(var13);
             if (var16 != null) {
-                var1.text(this.font, this.font.plainSubstrByWidth(var16, var9), var8, var15 + 4, -495247, false);
+                var1.text(this.font, this.font.plainSubstrByWidth(var16, aw), ax, var15 + 4, -495247, false);
             }
         }
 
@@ -386,7 +402,7 @@ public class SchedulerScreen extends BrowserScreen {
     }
 
     private static List<String> types() {
-        return Arrays.stream(Scheduler.Type.values()).map(var0 -> var0.title).toList();
+        return Arrays.stream(Scheduler.Type.values()).map(var0 -> var0.group + "  \u203a  " + var0.title).toList();
     }
 
     private static boolean locked() {

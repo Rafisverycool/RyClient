@@ -157,13 +157,30 @@ public final class Walker {
         maxDrop = Math.max(3.05, Math.min(10.0, var0));
     }
 
+    /** The goal a macro last asked to walk to, and when (for {@link PathUnstick}). */
+    static Vec3 askedGoal() {
+        return lastGoal;
+    }
+
+    static long askedAt() {
+        return lastAsked;
+    }
+
     public static Walker.Status walkTo(Minecraft var0, LocalPlayer var1, Vec3 var2, double var3, Entity var5) {
         remember(var2, var3, var5, null);
+        if (PathUnstick.warping()) {
+            halt(); // our unstick warp is running: don't walk against it
+            return Walker.Status.WALKING;
+        }
         return walk(var0, var1, var2, var3, var5, null);
     }
 
     public static Walker.Status walkLooking(Minecraft var0, LocalPlayer var1, Vec3 var2, double var3, Vec3 var5) {
         remember(var2, var3, null, var5);
+        if (PathUnstick.warping()) {
+            halt();
+            return Walker.Status.WALKING;
+        }
         return walk(var0, var1, var2, var3, null, var5);
     }
 
@@ -299,6 +316,23 @@ public final class Walker {
         if (sp < 0.06 || Math.hypot(v.x, v.z) < 0.02) {
             return false;
         }
+        // mid-jump: brake only if where braking leaves you still has ground under it. Pushing back in the air over
+        // nothing made it fall short of a ledge in a tree and drop 20 blocks: then keep going forward and land on it
+        if (!p.onGround() && !p.isInWater()) {
+            double hv = Math.hypot(v.x, v.z);
+            double bx = p.getX() - v.x / hv * 0.6;
+            double bz = p.getZ() - v.z / hv * 0.6;
+            boolean ground = false;
+            net.minecraft.core.BlockPos.MutableBlockPos m = new net.minecraft.core.BlockPos.MutableBlockPos();
+            int fy = net.minecraft.util.Mth.floor(p.getY());
+            for (int y = fy; y >= fy - 3 && !ground; y--) {
+                m.set(net.minecraft.util.Mth.floor(bx), y, net.minecraft.util.Mth.floor(bz));
+                ground = !mc.level.getBlockState(m).getCollisionShape(mc.level, m).isEmpty();
+            }
+            if (!ground) {
+                return false;
+            }
+        }
         double gx = goal.x - p.getX();
         double gz = goal.z - p.getZ();
         double vx = v.x / Math.hypot(v.x, v.z);
@@ -309,7 +343,9 @@ public final class Walker {
             return false; // not sliding toward it: the walker steers
         }
         // letting go now you slide about 1.2 x speed further (54.6% of the speed is kept each tick on the ground)
-        double slide = sp * 1.2;
+        // in water the speed fades much slower (about 80% kept a tick), in the air slower still: it slid well past
+        // the spot swimming because the ground figure was used everywhere
+        double slide = p.isInWater() ? sp * 4.0 : sp * 1.2;
         if (slide > along + range + 0.25) {
             // would slide well past it even letting go now: push against the slide, keys picked from where the
             // camera looks (it often looks at a log, so a plain "back" pushed sideways)
@@ -635,6 +671,17 @@ public final class Walker {
                     routeS = 0.0;
                     lastSearchMs = (System.nanoTime() - var8) / 1000000.0;
                     searches++;
+                    if (path != null) {
+                        StringBuilder ps = new StringBuilder();
+                        for (int pi = 0; pi < Math.min(path.size(), 14); pi++) {
+                            ps.append(' ').append(com.ryclient.core.Log.p(path.get(pi)));
+                        }
+                        com.ryclient.core.Log.log("path", "%s to %s: %d nodes, %d searched%s, ends %s:%s",
+                            partial ? "PARTIAL" : "full", com.ryclient.core.Log.p(BlockPos.containing(var2)), path.size(), lastSearchNodes,
+                            "", path.isEmpty() ? "-" : com.ryclient.core.Log.p(path.get(path.size() - 1)), ps);
+                    } else {
+                        com.ryclient.core.Log.log("path", "none to %s", com.ryclient.core.Log.p(BlockPos.containing(var2)));
+                    }
                     if (path != null && path.isEmpty() && partial) {
                         path = null;
                     }
@@ -875,9 +922,10 @@ public final class Walker {
 
                             float var94 = Rotator.wrap(var77 - var1.getYRot());
                             boolean var96 = Math.abs(var94) < 70.0F;
-                            boolean var97 = Math.abs(var94) > 112.5F;
-                            boolean var98 = var94 < (left ? -18.0F : -32.0F) && var94 > -157.5F;
-                            boolean var50 = var94 > (right ? 18.0F : 32.0F) && var94 < 157.5F;
+                            // strafing is fine, walking backwards only when it's almost straight behind
+                            boolean var97 = Math.abs(var94) > 150.0F;
+                            boolean var98 = var94 < (left ? -18.0F : -32.0F) && var94 > -170.0F;
+                            boolean var50 = var94 > (right ? 18.0F : 32.0F) && var94 < 170.0F;
                             if (var74 && var5 == null && var1.onGround() && Math.abs(var94) > 30.0F) {
                                 // at the edge of a gap and not facing it yet: turn first, then jump
                                 var50 = false;

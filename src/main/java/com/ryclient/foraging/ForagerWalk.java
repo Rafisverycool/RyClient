@@ -682,7 +682,10 @@ public final class ForagerWalk {
         if (last == null || Forager.trunk.contains(log)) {
             return 0.0;
         }
-        return log.distSqr(last) <= 3.0 * 3.0 ? 90.0 : 0.0;
+        // keep eating along the branch it's on (small turns), instead of jumping to the other side of the tree
+        // after every log: that swung the camera left, right, left
+        double d = Math.sqrt(log.distSqr(last));
+        return d <= 3.0 ? -20.0 + 4.0 * d : 0.0;
     }
 
     static Forager.Shot fromHere(LocalPlayer var0, Vec3 var1, List<BlockPos> var2, int var3, double var4) {

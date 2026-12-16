@@ -113,6 +113,8 @@ final class RyEvents {
                     Hunter.onChat(var0.getString());
                     com.ryclient.pathfinding.route.NoAbilityZones.onChat(var0.getString());
                     Miner.onChat(var0.getString());
+                    com.ryclient.npc.QuestRunner.onChat(var0.getString());
+                    com.ryclient.npc.NpcFinder.onChat(var0.getString());
                     MiningQol.onChat(var0.getString());
                     NpcDialogue.onChat(var0);
                     BazaarFlipper.onChat(var0);

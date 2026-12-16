@@ -735,6 +735,7 @@ public final class Forager {
                                 }
                             }
 
+                            ForagerUnstick.tick(var0, var3);
                             ticks++;
                             switch (phase) {
                                 case PICK:

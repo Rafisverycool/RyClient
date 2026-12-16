@@ -62,6 +62,7 @@ public final class Failsafes {
     private static long hurtAt;
     private static final ArrayDeque<Failsafes.Pose> been = new ArrayDeque<>();
     private static ClientLevel seenLevel;
+    private static LocalPlayer seenPlayer;
     private static Failsafes.Pose before;
     private static long expectUntil;
     private static final Set<String> TRAVEL = Set.of(
@@ -128,10 +129,12 @@ public final class Failsafes {
 
     public static void tick(Minecraft var0) {
         LocalPlayer var1 = var0.player;
-        if (var0.level != seenLevel) {
+        if (var0.level != seenLevel || var0.player != seenPlayer) {
+            // new world / lobby / respawn: positions jump, give it time to settle
             seenLevel = var0.level;
+            seenPlayer = var0.player;
             been.clear();
-            expectMove(5000L);
+            expectMove(10000L);
         }
 
         if (var1 != null) {
@@ -149,7 +152,9 @@ public final class Failsafes {
             }
 
             ModConfig.Failsafe var4 = cfg();
-            if (var4.death && var1.isDeadOrDying()) {
+            if (var1.isDeadOrDying() && com.ryclient.npc.QuestRunner.respawns()) {
+                com.ryclient.npc.QuestRunner.died(var0);
+            } else if (var4.death && var1.isDeadOrDying()) {
                 trip(var0, "you died");
             } else if (var4.health > 0 && var1.getHealth() <= var1.getMaxHealth() * var4.health / 100.0F) {
                 trip(var0, "health below " + var4.health + "%");
@@ -251,8 +256,15 @@ public final class Failsafes {
 
     /** Player name -> since when they've been within the "Player nearby" distance. */
     private static final Map<String, Long> nearSince = new HashMap<>();
+    /** Player name -> since when they've been overlapping you. */
+    private static final Map<String, Long> insideSince = new HashMap<>();
 
     static String nearPlayer(Minecraft var0, LocalPlayer var1, ModConfig.Failsafe var2) {
+        // the Hub spawn (Village) is always crowded: no player checks there
+        String zone = com.ryclient.npc.NpcQuest.zoneLine(var0).toLowerCase(Locale.ROOT);
+        if (zone.contains("village")) {
+            return null;
+        }
         HashSet<String> var3 = new HashSet<>();
 
         for (String var7 : var2.playerWhitelist.split(",")) {
@@ -263,6 +275,7 @@ public final class Failsafes {
 
         long now = System.currentTimeMillis();
         Set<String> close = new HashSet<>();
+        Set<String> insideNow = new HashSet<>();
         String hit = null;
         for (Player var10 : var0.level.players()) {
             if (var10 == var1 || var10.getUUID().version() == 2) {
@@ -272,7 +285,7 @@ public final class Failsafes {
             if (var3.contains(var11.toLowerCase(Locale.ROOT))) {
                 continue;
             }
-            double var12 = var10.distanceTo(var1);
+            double var12 = var10.position().distanceTo(var1.position());
             boolean hidden = var10.isSpectator() || var10.isInvisible();
             if (hidden) {
                 if (var2.invisible && var12 <= var2.invisDist && hit == null) {
@@ -281,8 +294,14 @@ public final class Failsafes {
                 continue;
             }
 
-            if (var2.inside && var10.blockPosition().equals(var1.blockPosition()) && hit == null) {
-                hit = var11 + " is standing inside you";
+            // really overlapping your body (not just the same block cell) and for a moment, not someone walking past
+            double flat = Math.hypot(var10.getX() - var1.getX(), var10.getZ() - var1.getZ());
+            if (var2.inside && flat < 0.45 && Math.abs(var10.getY() - var1.getY()) < 1.0) {
+                insideNow.add(var11);
+                long since = insideSince.computeIfAbsent(var11, k -> now);
+                if (now - since >= 1500L && hit == null) {
+                    hit = var11 + " is standing inside you";
+                }
             }
 
             if (var2.players && var12 <= var2.playerDist) {
@@ -294,6 +313,7 @@ public final class Failsafes {
             }
         }
         nearSince.keySet().retainAll(close);
+        insideSince.keySet().retainAll(insideNow);
 
         return hit;
     }
@@ -379,7 +399,7 @@ public final class Failsafes {
         LocalPlayer var1 = var0.player;
         Failsafes.Pose var2 = before;
         before = null;
-        if (var1 != null && var2 != null && watching() && var0.level == seenLevel && System.currentTimeMillis() >= expectUntil) {
+        if (var1 != null && var2 != null && watching() && var0.level == seenLevel && var1 == seenPlayer && System.currentTimeMillis() >= expectUntil) {
             String var3 = moved(var2, new Failsafes.Pose(var1.position(), var1.getYRot(), var1.getXRot()), been, cfg().teleport, cfg().rotation);
             Log.log("servermove", "%s -> %s yaw %.1f->%.1f", Log.p(var2.pos()), Log.p(var1.position()), var2.yaw(), var1.getYRot());
             if (var3 != null) {
@@ -440,11 +460,18 @@ public final class Failsafes {
                 }
             }
 
+            String sw = var1.replaceAll("\u00a7.", "");
+            if (sw.startsWith("Sending to server") || sw.startsWith("Warping") || sw.startsWith("Evacuating") || sw.contains("You are being transferred")
+                || sw.startsWith("Request join for")) {
+                expectMove(15000L); // lobby swap / warp coming: not a staff teleport
+            }
             String var6 = meaning(var1, var0.player.getGameProfile().name());
             if (var6 != null) {
                 ModConfig.Failsafe var3 = cfg();
                 long var4 = System.currentTimeMillis();
-                if (var6.equals("death") && var3.death) {
+                if (var6.equals("death") && com.ryclient.npc.QuestRunner.respawns()) {
+                    com.ryclient.npc.QuestRunner.died(var0);
+                } else if (var6.equals("death") && var3.death) {
                     trip(var0, "you died");
                 } else if (var6.equals("restart") && var3.restart) {
                     trip(var0, "this server is about to restart");
@@ -490,6 +517,8 @@ public final class Failsafes {
         com.ryclient.farming.PestDestroyer.stop(var0, null);
         com.ryclient.farming.PlotMaker.stop(var0, null);
         com.ryclient.pathfinding.fly.FlyGo.stop(var0);
+        com.ryclient.misc.AutoSell.stop(var0, null);
+        com.ryclient.npc.QuestRunner.stop(var0, null);
         WarpTo.stop(var0, null);
         GoTo.stop(var0, null);
         NpcFinder.stop(var0, null);

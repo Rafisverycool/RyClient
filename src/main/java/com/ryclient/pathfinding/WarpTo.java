@@ -429,7 +429,9 @@ public final class WarpTo {
                         // the climb up to a high goal (a tree log 7 up: dropping the warp made it walk a 76 block
                         // detour the wrong way, off ledges, and give up)
                         boolean descends = first.getY() + 1 < var3.getY() - 1.0;
-                        if (roofed || (descends && first.getY() < goal.getY() - 3)) {
+                        // a roof over a hop at your height or above is a tree canopy, not a cave: keep warping (it
+                        // stopped under a canopy and tried to walk 9 blocks up into the tree, jumping about for ages)
+                        if (roofed && descends || (descends && first.getY() < goal.getY() - 3)) {
                             com.ryclient.core.Log.log("ether", "next hop %s is %s: stopping here and walking instead",
                                 com.ryclient.core.Log.p(first), roofed ? "under a roof (cave)" : "far below " + com.ryclient.core.Log.p(goal));
                             goal = null;

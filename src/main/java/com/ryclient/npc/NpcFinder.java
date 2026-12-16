@@ -232,6 +232,10 @@ public final class NpcFinder {
 
     public static void stop(Minecraft var0, String var1) {
         if (to != null) {
+            if (phase == NpcFinder.Phase.PORTAL) {
+                var0.options.keyUp.setDown(false);
+            }
+            notVisited = false;
             if (phase == NpcFinder.Phase.ETHER && WarpTo.running()) {
                 WarpTo.stop(var0, null);
             }
@@ -253,7 +257,10 @@ public final class NpcFinder {
 
     private static boolean etherOk(LocalPlayer p) {
         MacroConfig c = RyClient.config();
-        return (c == null || c.npcQuestEther) && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(p) >= 0 && p.position().distanceTo(pos(to)) > 12.0;
+        return (c == null || c.npcQuestEther) && com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER) && HuntWarps.etherSlot(p) >= 0 && p.position().distanceTo(pos(to)) > 12.0
+            // indoors (them or you under a roof): walk, etherwarping just hits the ceiling
+            && !com.ryclient.pathfinding.AotvTravel.roofedAt(p.level(), p.blockPosition())
+            && !com.ryclient.pathfinding.AotvTravel.roofedAt(p.level(), BlockPos.containing(to.x(), to.y(), to.z()));
     }
 
     private static void begin(Minecraft var0) {
@@ -276,7 +283,9 @@ public final class NpcFinder {
                             if (var0.level != level || var1.position().distanceTo(from) > 12.0) {
                                 go(NpcFinder.Phase.LAND, "Arriving");
                             } else if (ticks > 160) {
-                                if (warps >= 2) {
+                                if (warps >= 1 && notVisited) {
+                                    startPortal(var0, var1);
+                                } else if (warps >= 2) {
                                     stop(var0, "/warp " + WARPS.get(to.island()) + " didn't move you. Is it unlocked?");
                                 } else {
                                     ticks = 0;
@@ -310,6 +319,9 @@ public final class NpcFinder {
                     case WALK:
                         walk(var0, var1);
                         break;
+                    case PORTAL:
+                        portal(var0, var1);
+                        break;
                     case ETHER:
                         if (!WarpTo.running()) {
                             if (UserInput.last() > since + 400L && var1.position().distanceTo(pos(to)) > 12.0) {
@@ -337,7 +349,7 @@ public final class NpcFinder {
     private static void walk(Minecraft var0, LocalPlayer var1) {
         if (var0.level != level) {
             stop(var0, "you changed worlds.");
-        } else if (UserInput.lastPress() > since + 400L) {
+        } else if (userMoving(var0)) {
             stop(var0, "stopped, you took over.");
         } else if (var0.gui.screen() != null) {
             Walker.halt();
@@ -360,7 +372,7 @@ public final class NpcFinder {
             }
 
             last = var1.position();
-            Walker.Status var2 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, var0, var1, pos(to), NEAR[near], null);
+            Walker.Status var2 = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, var0, var1, goal(var0), NEAR[near], null);
             if (var2 == Walker.Status.ARRIVED) {
                 Walker.stop();
                 since = System.currentTimeMillis();
@@ -389,6 +401,165 @@ public final class NpcFinder {
         }
     }
 
+    // ------------------------------------------------------------------ not visited yet: walk through the Hub's pad
+
+    private static boolean notVisited;
+    private static Vec3 portalGoal;
+    private static boolean portalSeen;
+
+    /** "You need to have visited this island at least once before fast traveling to it!" */
+    public static void onChat(String raw) {
+        if (to != null && phase == Phase.WARP && raw.contains("You need to have visited this island")) {
+            notVisited = true;
+            ticks = 150; // decide right away
+        }
+    }
+
+    /** A movement key really held down by you (not alt-tab, not keys the macro presses). */
+    private static boolean userMoving(Minecraft mc) {
+        if (mc.gui.screen() != null || !mc.isWindowActive()) {
+            return false;
+        }
+        for (net.minecraft.client.KeyMapping k : new net.minecraft.client.KeyMapping[]{mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyJump}) {
+            com.mojang.blaze3d.platform.InputConstants.Key key = ((com.ryclient.mixin.KeyMappingAccessor) k).ryclient$getKey();
+            if (key != null && key.getValue() >= 32
+                && com.mojang.blaze3d.platform.InputConstants.isKeyDown(key.getValue()) && UserInput.lastPress() > since + 400L) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void startPortal(Minecraft mc, LocalPlayer p) {
+        notVisited = false;
+        String area = String.valueOf(area(mc)).toLowerCase(Locale.ROOT);
+        if (!area.contains("hub")) {
+            stop(mc, "you haven't been to " + to.island() + " yet and I only know the way from the Hub: /warp hub, then start again.");
+            return;
+        }
+        portalGoal = null;
+        portalSeen = false;
+        begin(mc);
+        go(Phase.PORTAL, "Walking to the " + to.island() + " pad");
+        say(mc, ChatFormatting.YELLOW, "you haven't been to " + to.island() + " yet: walking to its pad in the Hub.");
+    }
+
+    /**
+     * Look for the pad's sign (an armour stand named like the island) and the slime / portal blocks under it; walk onto
+     * them. Not in sight yet: head the way the island lies. Done when the world changes.
+     */
+    private static void portal(Minecraft mc, LocalPlayer p) {
+        if (mc.level != level) {
+            mc.options.keyUp.setDown(false);
+            go(Phase.LAND, "Arriving");
+            return;
+        }
+        if (userMoving(mc)) {
+            stop(mc, "stopped, you took over.");
+            return;
+        }
+        if (ticks > 20 * 120) {
+            stop(mc, "couldn't find the " + to.island() + " pad in 2 minutes. Walk into it once yourself, then /warp works.");
+            return;
+        }
+        if (ticks % 20 == 1) {
+            Vec3 found = findPad(mc, p);
+            if (found != null) {
+                if (portalGoal == null || portalGoal.distanceTo(found) > 1.5) {
+                    Walker.stop();
+                }
+                portalGoal = found;
+                portalSeen = true;
+                status = "Walking onto the " + to.island() + " pad";
+            } else if (!portalSeen) {
+                // head toward where the island lies, 40 blocks at a time
+                Vec3 d = new Vec3(to.x() - p.getX(), 0, to.z() - p.getZ());
+                if (d.length() > 1) {
+                    Vec3 g = p.position().add(d.normalize().scale(Math.min(40.0, d.length())));
+                    if (portalGoal == null || portalGoal.distanceTo(p.position()) < 4.0) {
+                        portalGoal = g;
+                        Walker.stop();
+                    }
+                }
+            }
+        }
+        if (portalGoal == null) {
+            return;
+        }
+        // close to the pad: no pathing, just face it and walk in
+        if (portalSeen && p.position().distanceTo(portalGoal) < 4.0) {
+            Walker.stop();
+            float[] an = Rotator.anglesTo(p.getEyePosition(), portalGoal);
+            Rotator.lookAt(an[0], 10.0F);
+            mc.options.keyUp.setDown(true);
+            return;
+        }
+        Walker.Status s = com.ryclient.pathfinding.travel.Travel.walkTo(com.ryclient.pathfinding.travel.TravelModes.Module.NPC, mc, p, portalGoal, portalSeen ? 0.4 : 3.0, null);
+        if (s == Walker.Status.FAILED) {
+            Walker.stop();
+            portalGoal = null;
+        }
+    }
+
+    /** The pad for the target island: blocks under / near a floating name that matches it. */
+    private static Vec3 findPad(Minecraft mc, LocalPlayer p) {
+        String want = to.island().toLowerCase(Locale.ROOT).replaceFirst("^the ", "");
+        net.minecraft.world.entity.Entity label = null;
+        double best = Double.MAX_VALUE;
+        for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
+            if (!(e instanceof net.minecraft.world.entity.decoration.ArmorStand) || !e.hasCustomName()) {
+                continue;
+            }
+            String n = e.getCustomName().getString().replaceAll("\u00a7.", "").toLowerCase(Locale.ROOT);
+            if (n.contains(want) && e.distanceTo(p) < best) {
+                best = e.distanceTo(p);
+                label = e;
+            }
+        }
+        if (label == null) {
+            return null;
+        }
+        BlockPos c = label.blockPosition();
+        BlockPos bestB = null;
+        double bd = Double.MAX_VALUE;
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int x = -6; x <= 6; x++) {
+            for (int y = -8; y <= 2; y++) {
+                for (int z = -6; z <= 6; z++) {
+                    m.set(c.getX() + x, c.getY() + y, c.getZ() + z);
+                    net.minecraft.world.level.block.Block b = mc.level.getBlockState(m).getBlock();
+                    boolean pad = b == net.minecraft.world.level.block.Blocks.SLIME_BLOCK || b == net.minecraft.world.level.block.Blocks.NETHER_PORTAL
+                        || b == net.minecraft.world.level.block.Blocks.END_PORTAL || b == net.minecraft.world.level.block.Blocks.END_GATEWAY;
+                    if (pad && m.distSqr(c) < bd) {
+                        bd = m.distSqr(c);
+                        bestB = m.immutable();
+                    }
+                }
+            }
+        }
+        if (bestB == null) {
+            return new Vec3(label.getX(), label.getY() - 2, label.getZ());
+        }
+        boolean slime = mc.level.getBlockState(bestB).getBlock() == net.minecraft.world.level.block.Blocks.SLIME_BLOCK;
+        return Vec3.atBottomCenterOf(slime ? bestB.above() : bestB);
+    }
+
+    /** Where to walk: the NPC itself once it's loaded (the wiki's spot can be off by a floor), else the wiki's spot. */
+    private static Vec3 goal(Minecraft mc) {
+        net.minecraft.world.entity.Entity e = NpcQuest.npcEntity(mc, to);
+        if (e != null && e.distanceTo(mc.player) < 48.0) {
+            Vec3 g = e.position();
+            if (goalLogged == null || goalLogged.distanceTo(g) > 2.0) {
+                goalLogged = g;
+                com.ryclient.core.Log.log("npc", "%s is really at %s (wiki says %.0f %.0f %.0f)", to.name(), com.ryclient.core.Log.p(g), to.x(), to.y(), to.z());
+            }
+            return g;
+        }
+        return pos(to);
+    }
+
+    private static Vec3 goalLogged;
+
     public static void draw() {
         LocalPlayer var0 = Minecraft.getInstance().player;
         if (to != null && var0 != null && (phase == NpcFinder.Phase.WALK || phase == NpcFinder.Phase.LOOK)) {
@@ -408,6 +579,7 @@ public final class NpcFinder {
         LAND,
         WALK,
         ETHER,
-        LOOK;
+        LOOK,
+        PORTAL;
     }
 }

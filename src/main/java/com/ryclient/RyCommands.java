@@ -865,6 +865,8 @@ final class RyCommands {
                     .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("rates").then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("reset").executes(x -> { com.ryclient.misc.Rates.reset(); return 1; })))
                     .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("carnival").executes(x -> { com.ryclient.misc.Carnival.toggle(net.minecraft.client.Minecraft.getInstance()); return 1; }))
                     .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("books").executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.bazaar.BookCombiner.start(m)); return 1; }))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("blocks").executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.pathfinding.BlockDump.dump(m)); return 1; }))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("autosell").executes(x -> { com.ryclient.misc.AutoSell.start(net.minecraft.client.Minecraft.getInstance()); return 1; }))
                     .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("freecam").executes(x -> { com.ryclient.visuals.Freecam.toggle(net.minecraft.client.Minecraft.getInstance()); return 1; })
                         .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("speed")
                             .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("blocks", com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(0.05, 10.0))
