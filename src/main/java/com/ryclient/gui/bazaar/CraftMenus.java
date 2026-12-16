@@ -167,7 +167,7 @@ public final class CraftMenus {
 
             if (s.openMenu == -2) {
                 String var12 = "right-click a saved one to delete it";
-                var1.text(s.font(), var12, s.menuX + s.menuW - s.font().width(var12), s.menuY + var4 + 3, -5198146, true);
+                var1.text(s.font(), var12, s.menuX + s.menuW - s.font().width(var12), s.menuY + var4 + 3, -5198146, false);
             }
         }
     }

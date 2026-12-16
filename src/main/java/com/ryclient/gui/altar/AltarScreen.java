@@ -322,7 +322,7 @@ public class AltarScreen extends BrowserScreen {
     private void drawSettings(GuiGraphicsExtractor var1, int var2, int var3) {
         MacroConfig var4 = this.cfg();
         GuiUtil.roundedRect(var1, this.profX + 3, this.setY + 3, this.profW - 6, 22, 5, this.HEADER);
-        var1.text(this.font, "Altar settings", this.profX + 10, this.setY + 10, this.ACCENT, true);
+        var1.text(this.font, "Altar settings", this.profX + 10, this.setY + 10, this.ACCENT, false);
         int var5 = this.profX + 12;
         int var6 = this.profW - 24;
         int var7 = this.setY + 32;
@@ -373,9 +373,9 @@ public class AltarScreen extends BrowserScreen {
 
     private void drawCompactList(GuiGraphicsExtractor var1, int var2, int var3) {
         GuiUtil.roundedRect(var1, this.listX + 3, this.listY + 3, this.listW - 6, 22, 5, this.HEADER);
-        var1.text(this.font, "Profit per item", this.listX + 10, this.listY + 10, this.ACCENT, true);
+        var1.text(this.font, "Profit per item", this.listX + 10, this.listY + 10, this.ACCENT, false);
         if (this.loading) {
-            var1.text(this.font, "…", this.listX + this.listW - 32, this.listY + 9, -4935226, true);
+            var1.text(this.font, "…", this.listX + this.listW - 32, this.listY + 9, -4935226, false);
         }
 
         int var4 = this.tableTop();
@@ -392,16 +392,16 @@ public class AltarScreen extends BrowserScreen {
 
             int var9 = var4 + (this.rowH - 8) / 2;
             int var10 = var6 == 0 ? -1522316 : (var6 < 3 ? -724230 : -4935226);
-            var1.text(this.font, String.valueOf(var6 + 1), this.listX + 10, var9, var10, true);
+            var1.text(this.font, String.valueOf(var6 + 1), this.listX + 10, var9, var10, false);
             var1.item(GuiUtil.armorIcon(var7.type(), var7.piece()), this.listX + 22, var4 + (this.rowH - 16) / 2);
-            var1.text(this.font, var7.type() + " " + var7.piece(), this.listX + 42, var9, -724230, true);
+            var1.text(this.font, var7.type() + " " + var7.piece(), this.listX + 42, var9, -724230, false);
             String var11 = DragonCalc.signed(var7.profit());
-            var1.text(this.font, var11, this.listX + this.listW - 10 - this.font.width(var11), var9, var7.profit() >= 0.0 ? -8070750 : -1863536, true);
+            var1.text(this.font, var11, this.listX + this.listW - 10 - this.font.width(var11), var9, var7.profit() >= 0.0 ? -8070750 : -1863536, false);
             var4 += this.rowH;
         }
 
         if (this.error != null) {
-            var1.text(this.font, this.error, this.listX + 8, this.listY + this.listH - 14, -1863536, true);
+            var1.text(this.font, this.error, this.listX + 8, this.listY + this.listH - 14, -1863536, false);
         }
     }
 
@@ -409,17 +409,17 @@ public class AltarScreen extends BrowserScreen {
         Minecraft var2 = Minecraft.getInstance();
         ProfitTracker var3 = this.macro.tracker();
         int var4 = this.barX + 10;
-        var1.text(this.font, this.statusText(), var4, this.barY + 11, RyClient.anyRunning() ? -8070750 : -724230, true);
+        var1.text(this.font, this.statusText(), var4, this.barY + 11, RyClient.anyRunning() ? -8070750 : -724230, false);
         String var5 = DragonCalc.signed(var3.profit(this.cfg())) + "  ·  " + DragonCalc.signed(var3.profitPerHour(this.cfg())) + "/h";
         int var6 = var4 + this.font.width(this.statusText()) + 14;
         if (var6 + this.font.width(var5) < this.barX + this.barW - 140) {
-            var1.text(this.font, var5, var6, this.barY + 11, var3.profit(this.cfg()) >= 0.0 ? -8070750 : -1863536, true);
+            var1.text(this.font, var5, var6, this.barY + 11, var3.profit(this.cfg()) >= 0.0 ? -8070750 : -1863536, false);
         }
 
         int var8 = this.barY + 30;
         int var9 = this.barW - 20;
         byte var10 = 6;
-        GuiUtil.roundedRect(var1, var4, var8, var9, var10, 3, -14014408);
+        GuiUtil.roundedRect(var1, var4, var8, var9, var10, 3, com.ryclient.gui.Theme.surf(0.220F));
         double var11 = this.macro.progress(var2);
         if (var11 >= 0.0) {
             int var13 = Math.max(6, (int)Math.round(var9 * var11));
@@ -448,9 +448,9 @@ public class AltarScreen extends BrowserScreen {
         ProfitTracker var2 = this.macro.tracker();
         MacroConfig var3 = this.cfg();
         GuiUtil.roundedRect(var1, this.profX + 3, this.profY + 3, this.profW - 6, 22, 5, this.HEADER);
-        var1.text(this.font, "Profit", this.profX + 10, this.profY + 10, this.ACCENT, true);
+        var1.text(this.font, "Profit", this.profX + 10, this.profY + 10, this.ACCENT, false);
         String var4 = var2.donations + " sacrificed  ·  " + formatTime(var2.hours());
-        var1.text(this.font, var4, this.profX + this.profW - 10 - this.font.width(var4), this.profY + 10, -4935226, true);
+        var1.text(this.font, var4, this.profX + this.profW - 10 - this.font.width(var4), this.profY + 10, -4935226, false);
         double var5 = var2.profit(var3);
         double var7 = var2.estimated;
         int var9 = (this.profW - 20) / 2;
@@ -517,25 +517,25 @@ public class AltarScreen extends BrowserScreen {
         }
 
         if (var14.isEmpty() && var2.donated.isEmpty()) {
-            var1.text(this.font, "Start the macro to track profit. Values use sell-offer prices.", this.profX + 10, var12 + 4, -4935226, true);
+            var1.text(this.font, "Start the macro to track profit. Values use sell-offer prices.", this.profX + 10, var12 + 4, -4935226, false);
         }
     }
 
     private void bigStat(GuiGraphicsExtractor var1, String var2, String var3, int var4, String var5, int var6, int var7) {
-        var1.text(this.font, var2, var6, var7, -4935226, true);
+        var1.text(this.font, var2, var6, var7, -4935226, false);
         Matrix3x2fStack var8 = var1.pose();
         var8.pushMatrix();
         var8.translate(var6, var7 + 11);
         var8.scale(2.0F, 2.0F);
-        var1.text(this.font, var3, 0, 0, var4, true);
+        var1.text(this.font, var3, 0, 0, var4, false);
         var8.popMatrix();
-        var1.text(this.font, var5, var6 + this.font.width(var3) * 2 + 8, var7 + 19, -4935226, true);
+        var1.text(this.font, var5, var6 + this.font.width(var3) * 2 + 8, var7 + 19, -4935226, false);
     }
 
     private void line(GuiGraphicsExtractor var1, ItemStack var2, String var3, String var4, int var5, int var6) {
         var1.item(var2, this.profX + 10, var6);
-        var1.text(this.font, this.font.plainSubstrByWidth(var3, this.profW - 100), this.profX + 30, var6 + 4, -724230, true);
-        var1.text(this.font, var4, this.profX + this.profW - 12 - this.font.width(var4), var6 + 4, var5, true);
+        var1.text(this.font, this.font.plainSubstrByWidth(var3, this.profW - 100), this.profX + 30, var6 + 4, -724230, false);
+        var1.text(this.font, var4, this.profX + this.profW - 12 - this.font.width(var4), var6 + 4, var5, false);
     }
 
     private static String formatTime(double var0) {
@@ -549,7 +549,7 @@ public class AltarScreen extends BrowserScreen {
             return var4;
         } else {
             var1.item(var2, var4, var5);
-            var1.text(this.font, var3, var4 + 18, var5 + 4, -4935226, true);
+            var1.text(this.font, var3, var4 + 18, var5 + 4, -4935226, false);
             return var4 + var6;
         }
     }
@@ -557,9 +557,9 @@ public class AltarScreen extends BrowserScreen {
     private void drawExpanded(GuiGraphicsExtractor var1, int var2, int var3) {
         ProfitTracker var4 = this.macro.tracker();
         GuiUtil.roundedRect(var1, this.listX + 3, this.listY + 3, this.listW - 6, 22, 5, this.HEADER);
-        var1.text(this.font, "Draconic Altar flips", this.listX + 10, this.listY + 10, this.ACCENT, true);
+        var1.text(this.font, "Draconic Altar flips", this.listX + 10, this.listY + 10, this.ACCENT, false);
         String var5 = this.loading ? "Fetching Cofl prices…" : (PriceService.fresh() ? "Cofl live prices" : "Prices stale – refresh");
-        var1.text(this.font, var5, this.listX + this.listW - 10 - this.font.width(var5), this.listY + 9, -4935226, true);
+        var1.text(this.font, var5, this.listX + this.listW - 10 - this.font.width(var5), this.listY + 9, -4935226, false);
         double var6 = var4.bonusRate();
         String var8 = String.format(
             Locale.ROOT,
@@ -568,7 +568,7 @@ public class AltarScreen extends BrowserScreen {
             var6 < 0.0 ? "-" : Math.round(var6 * 100.0) + "% of " + var4.donations,
             this.statusText()
         );
-        var1.text(this.font, this.font.plainSubstrByWidth(var8, this.listW - 20), this.listX + 10, this.listY + 30, -4935226, true);
+        var1.text(this.font, this.font.plainSubstrByWidth(var8, this.listW - 20), this.listX + 10, this.listY + 30, -4935226, false);
         int[] var9 = this.columns();
         int var10 = this.tableTop() - this.rowH;
         String[] var11 = new String[]{"#", "Sacrifice", "Net frags", "Net cost", "Essence", "Rare drops", "Profit", "Per frag"};
@@ -594,7 +594,7 @@ public class AltarScreen extends BrowserScreen {
             int var18 = var19 + (this.rowH - 8) / 2;
             this.cell(var1, String.valueOf(var14 + 1), var9, 0, var18, var14 == 0 ? -1522316 : -4935226);
             var1.item(GuiUtil.armorIcon(var15.type(), var15.piece()), var9[1], var19 + (this.rowH - 16) / 2);
-            var1.text(this.font, var15.type() + " " + var15.piece(), var9[1] + 20, var18, -724230, true);
+            var1.text(this.font, var15.type() + " " + var15.piece(), var9[1] + 20, var18, -724230, false);
             this.cell(var1, String.format(Locale.ROOT, "%.1f / %d", var15.netFrags(), var15.frags()), var9, 2, var18, -4935226);
             this.cell(var1, DragonCalc.coins(var15.netCost()), var9, 3, var18, -4935226);
             this.cell(var1, DragonCalc.coins(var15.essenceCoins()), var9, 4, var18, -4935226);
@@ -606,11 +606,11 @@ public class AltarScreen extends BrowserScreen {
 
         if (this.rows.size() > this.visibleRows()) {
             String var20 = this.scroll + 1 + "–" + var13 + " of " + this.rows.size();
-            var1.text(this.font, var20, this.listX + this.listW - 10 - this.font.width(var20), this.tableBottom() + 2, -4935226, true);
+            var1.text(this.font, var20, this.listX + this.listW - 10 - this.font.width(var20), this.tableBottom() + 2, -4935226, false);
         }
 
         if (this.error != null) {
-            var1.text(this.font, this.error, this.listX + 10, this.tableBottom() + 2, -1863536, true);
+            var1.text(this.font, this.error, this.listX + 10, this.tableBottom() + 2, -1863536, false);
         }
     }
 
@@ -632,9 +632,9 @@ public class AltarScreen extends BrowserScreen {
 
     private void cell(GuiGraphicsExtractor var1, String var2, int[] var3, int var4, int var5, int var6) {
         if (var4 < 2) {
-            var1.text(this.font, var2, var3[var4], var5, var6, true);
+            var1.text(this.font, var2, var3[var4], var5, var6, false);
         } else {
-            var1.text(this.font, var2, var3[var4] - this.font.width(var2), var5, var6, true);
+            var1.text(this.font, var2, var3[var4] - this.font.width(var2), var5, var6, false);
         }
     }
 }

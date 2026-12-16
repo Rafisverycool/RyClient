@@ -193,10 +193,10 @@ public class KeysScreen extends BrowserScreen {
     @Override
     protected void extractPage(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
         this.hoveredKey = this.keyAt(var2, var3);
-        GuiUtil.roundedRect(var1, this.left, this.top, this.w, 34, 8, -13685197);
-        GuiUtil.roundedRect(var1, this.left + 1, this.top + 1, this.w - 2, 32, 7, -14408921);
+        GuiUtil.roundedRect(var1, this.left, this.top, this.w, 34, 8, com.ryclient.gui.Theme.surf(0.200F));
+        GuiUtil.roundedRect(var1, this.left + 1, this.top + 1, this.w - 2, 32, 7, com.ryclient.gui.Theme.surf(0.153F));
         GuiUtil.roundedRect(var1, this.left + 8, this.top + 4, 26, 26, 13, -868018);
-        GuiUtil.roundedRect(var1, this.left + 10, this.top + 6, 22, 22, 11, -15001058);
+        GuiUtil.roundedRect(var1, this.left + 10, this.top + 6, 22, 22, 11, com.ryclient.gui.Theme.surf(0.118F));
         com.ryclient.gui.render.Icons.draw(var1, "key", this.left + 13, this.top + 9, 16, Theme.accent());
         var1.text(this.font, "Key Holder", this.left + 44, this.top + 13, -855819, false);
         int var5 = this.left + 44 + this.font.width("Key Holder") + 16;
@@ -209,7 +209,7 @@ public class KeysScreen extends BrowserScreen {
                 break;
             }
 
-            GuiUtil.roundedRect(var1, var5, this.top + 11, var12, 13, 4, -12961472);
+            GuiUtil.roundedRect(var1, var5, this.top + 11, var12, 13, 4, com.ryclient.gui.Theme.surf(0.251F));
             GuiUtil.roundedRect(var1, var5 + 4, this.top + 14, 7, 7, 2, this.capFor(var10, 3.0F));
             var1.text(this.font, var11, var5 + 15, this.top + 14, var10 == 0 ? -6514525 : -855819, false);
             var5 += var12 + 5;
@@ -220,7 +220,7 @@ public class KeysScreen extends BrowserScreen {
         KeysScreen.Btn var19 = this.releaseBtn();
         boolean var20 = KeyHolder.heldCount() > 0;
         boolean var21 = var20 && var19.hit(var2, var3);
-        GuiUtil.roundedRect(var1, var19.x(), var19.y(), var19.w(), var19.h(), 6, var20 ? (var21 ? Theme.accent() : Theme.accent(208)) : -13619147);
+        GuiUtil.roundedRect(var1, var19.x(), var19.y(), var19.w(), var19.h(), 6, var20 ? (var21 ? Theme.accent() : Theme.accent(208)) : com.ryclient.gui.Theme.surf(0.208F));
         var1.text(this.font, var19.label(), var19.x() + 10, var19.y() + 7, var20 ? -15330545 : -9540747, false);
         String var22;
         if (this.hoveredKey != null) {
@@ -243,12 +243,12 @@ public class KeysScreen extends BrowserScreen {
         int var25 = this.boardY - 11;
         int var14 = this.boardW + 24;
         int var15 = this.boardH + 22;
-        GuiUtil.roundedRect(var1, var24 + 8, var25 + var15 - 4, var14 - 16, 16, 6, -14935265);
+        GuiUtil.roundedRect(var1, var24 + 8, var25 + var15 - 4, var14 - 16, 16, 6, com.ryclient.gui.Theme.surf(0.122F));
         com.ryclient.gui.render.Icons.draw(var1, "key", var24 + var14 / 2 - 8, var25 + var15 - 1, 16, Theme.accent());
-        GuiUtil.roundedRect(var1, var24, var25, var14, var15, 8, -12961473);
-        GuiUtil.roundedRect(var1, var24 + 1, var25 + 1, var14 - 2, var15 - 2, 7, -13882576);
-        GuiUtil.roundedRect(var1, var24 - 3, var25 + 8, 8, Math.min(40, var15 / 3), 4, -12961473);
-        GuiUtil.roundedRect(var1, var24 - 1, var25 + 10, 4, Math.min(40, var15 / 3) - 4, 2, -15461609);
+        GuiUtil.roundedRect(var1, var24, var25, var14, var15, 8, com.ryclient.gui.Theme.surf(0.247F));
+        GuiUtil.roundedRect(var1, var24 + 1, var25 + 1, var14 - 2, var15 - 2, 7, com.ryclient.gui.Theme.surf(0.188F));
+        GuiUtil.roundedRect(var1, var24 - 3, var25 + 8, 8, Math.min(40, var15 / 3), 4, com.ryclient.gui.Theme.surf(0.247F));
+        GuiUtil.roundedRect(var1, var24 - 1, var25 + 10, 4, Math.min(40, var15 / 3) - 4, 2, com.ryclient.gui.Theme.surf(0.090F));
 
         for (KeyHolder.KeyDef var17 : KeyHolder.LAYOUT) {
             this.drawKey(var1, var17.label(), var17.id(), this.rect(var17), var17.x() + var17.w() / 2.0F);
@@ -272,10 +272,10 @@ public class KeysScreen extends BrowserScreen {
         int var3 = this.mouseY0 - 3;
         byte var4 = 46;
         byte var5 = 58;
-        var1.fill(var2 + var4 / 2 - 1, var3 - 7, var2 + var4 / 2 + 1, var3, -12961473);
-        var1.fill(var2 + var4 / 2 + 1, var3 - 9, var2 + var4 / 2 + 7, var3 - 7, -12961473);
-        GuiUtil.roundedRect(var1, var2 - 1, var3 - 1, var4 + 2, var5 + 2, 21, -12961473);
-        GuiUtil.roundedRect(var1, var2, var3, var4, var5, 20, -13882576);
+        var1.fill(var2 + var4 / 2 - 1, var3 - 7, var2 + var4 / 2 + 1, var3, com.ryclient.gui.Theme.surf(0.247F));
+        var1.fill(var2 + var4 / 2 + 1, var3 - 9, var2 + var4 / 2 + 7, var3 - 7, com.ryclient.gui.Theme.surf(0.247F));
+        GuiUtil.roundedRect(var1, var2 - 1, var3 - 1, var4 + 2, var5 + 2, 21, com.ryclient.gui.Theme.surf(0.247F));
+        GuiUtil.roundedRect(var1, var2, var3, var4, var5, 20, com.ryclient.gui.Theme.surf(0.188F));
         GuiUtil.roundedRect(var1, var2 + 4, var3 + var5 - 14, var4 - 8, 10, 5, 285212671);
         var1.fill(var2 + 6, var3 + 26, var2 + var4 - 6, var3 + 27, 805306368);
         String[] var6 = new String[]{"L", "R"};
@@ -285,7 +285,7 @@ public class KeysScreen extends BrowserScreen {
             this.drawKey(var1, var6[var7], var8.id(), this.mouseRect(var7), 2 + var7);
         }
 
-        GuiUtil.roundedRect(var1, var2 + 21, var3 + 5, 4, 11, 2, -14014162);
+        GuiUtil.roundedRect(var1, var2 + 21, var3 + 5, 4, 11, 2, com.ryclient.gui.Theme.surf(0.180F));
         var1.fill(var2 + 22, var3 + 7, var2 + 24, var3 + 8, 1090519039);
         var1.fill(var2 + 22, var3 + 10, var2 + 24, var3 + 11, 1090519039);
         var1.fill(var2 + 22, var3 + 13, var2 + 24, var3 + 14, 1090519039);
@@ -371,7 +371,7 @@ public class KeysScreen extends BrowserScreen {
             float var21 = var22 ? var7 + 3 : var7 + (var9 - 8.0F * var18) / 2.0F;
             var20.translate(var6 + (var8 - var19 * var18) / 2.0F, var21);
             var20.scale(var18, var18);
-            var1.text(this.font, var2, 0, 0, var17, true);
+            var1.text(this.font, var2, 0, 0, var17, false);
             var20.popMatrix();
         }
 
@@ -383,7 +383,7 @@ public class KeysScreen extends BrowserScreen {
 
         if (var11) {
             int var23 = Math.max(4, Math.min(7, this.unit / 4));
-            GuiUtil.roundedRect(var1, var6 + var8 - var23 / 2 - 2, var7 - var23 / 2 + 1, var23, var23, var23 / 2, -15001058);
+            GuiUtil.roundedRect(var1, var6 + var8 - var23 / 2 - 2, var7 - var23 / 2 + 1, var23, var23, var23 / 2, com.ryclient.gui.Theme.surf(0.118F));
             GuiUtil.roundedRect(var1, var6 + var8 - var23 / 2 - 1, var7 - var23 / 2 + 2, var23 - 2, var23 - 2, (var23 - 2) / 2, -1);
         }
     }

@@ -218,7 +218,7 @@ public class FarmingScreen extends BrowserScreen {
             int rowH = 26;
             int n = Farmer.PATTERNS.length;
             int ly = Math.min(this.dropY, this.height - 8 - n * rowH - 4);
-            GuiUtil.roundedRect(g, this.dropX, ly, this.dropW, n * rowH + 4, 6, 0xF0101216);
+            GuiUtil.roundedRect(g, this.dropX, ly, this.dropW, n * rowH + 4, 6, (com.ryclient.gui.Theme.surfRgb(0.086F) | 0xF0000000));
             for (int i = 0; i < n; i++) {
                 int ry = ly + 2 + i * rowH;
                 boolean sel = i == c.pattern;

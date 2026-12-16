@@ -60,6 +60,11 @@ public final class Icons {
         PATHS.put("back", "M0 0m15 18-6-6 6-6");
         PATHS.put("plus", "M5 12h14M12 5v14");
         PATHS.put("check", "M20 6 9 17l-5-5");
+        // symbols the UI fonts lack (see UiText.SYMBOLS); names ending in "Fill" are filled, not outlined
+        PATHS.put("dotFill", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z");
+        PATHS.put("squareFill", "M6.5 6.5h11v11h-11z");
+        PATHS.put("starFill", "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z");
+        PATHS.put("warn", "M0 0m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01");
         PATHS.put("chevronDown", "M0 0m6 9 6 6 6-6");
         PATHS.put("chevronUp", "M0 0m18 15-6-6-6 6");
         PATHS.put("chevronRight", "M0 0m9 18 6-6-6-6");
@@ -127,7 +132,7 @@ public final class Icons {
         float ps = (float) Math.sqrt(pose.m00() * pose.m00() + pose.m01() * pose.m01());
         float r = (float) UiText.guiScale() * (ps > 0.0F ? ps : 1.0F);
         int px = Math.max(4, Math.round(size * r));
-        UiAtlas.Sprite s = CACHE.computeIfAbsent(name + "@" + px, k -> raster(path, px));
+        UiAtlas.Sprite s = CACHE.computeIfAbsent(name + "@" + px, k -> raster(path, px, name.endsWith("Fill")));
         if (s == null) {
             return;
         }
@@ -139,7 +144,7 @@ public final class Icons {
         pose.popMatrix();
     }
 
-    private static UiAtlas.Sprite raster(String d, int px) {
+    private static UiAtlas.Sprite raster(String d, int px, boolean fill) {
         BufferedImage img = new BufferedImage(px, px, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = img.createGraphics();
         try {
@@ -151,7 +156,11 @@ public final class Icons {
             float stroke = Math.max(2.0F, 24.0F / px * 1.1F);
             g2.setStroke(new BasicStroke(stroke, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.setColor(Color.WHITE);
-            g2.draw(parse(d));
+            if (fill) {
+                g2.fill(parse(d));
+            } else {
+                g2.draw(parse(d));
+            }
         } finally {
             g2.dispose();
         }

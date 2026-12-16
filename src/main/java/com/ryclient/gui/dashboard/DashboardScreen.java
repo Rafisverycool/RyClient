@@ -589,7 +589,7 @@ public class DashboardScreen extends Screen {
             int trackH = bottom - top;
             int barH = Math.max(18, trackH * trackH / (trackH + this.maxScroll));
             int barY = top + (trackH - barH) * Math.min(shown, this.maxScroll) / this.maxScroll;
-            GuiUtil.roundedRect(g, cx + contentW + 3, barY, 3, barH, 1, 0xFF323A50);
+            GuiUtil.roundedRect(g, cx + contentW + 3, barY, 3, barH, 1, com.ryclient.gui.Theme.surf(0.314F));
         }
 
         // ---- windows over the menu: they fade their backdrop in and rise into place
@@ -678,7 +678,7 @@ public class DashboardScreen extends Screen {
         h += 22 + 34;
         int x = (this.width - w) / 2;
         int y = Math.max(10, (this.height - h) / 2);
-        GuiUtil.roundedRect(g, x - 1, y - 1, w + 2, h + 2, 13, 0xFF2A3142);
+        GuiUtil.roundedRect(g, x - 1, y - 1, w + 2, h + 2, 13, com.ryclient.gui.Theme.surf(0.259F));
         GuiUtil.roundedRect(g, x, y, w, h, 12, FRAME);
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CAT, x + 16, y + 14, 0.0F, 0.0F, 24, 24, 128, 128, 128, 128);
         Matrix3x2fStack pose = g.pose();
@@ -793,7 +793,7 @@ public class DashboardScreen extends Screen {
         int y = this.colourPanelY();
         int w = COL_LIST_W + com.ryclient.gui.ColorPicker.W + 30;
         int h = com.ryclient.gui.ColorPicker.H + 44;
-        GuiUtil.roundedRect(g, x - 1, y - 1, w + 2, h + 2, 13, 0xFF2A3142);
+        GuiUtil.roundedRect(g, x - 1, y - 1, w + 2, h + 2, 13, com.ryclient.gui.Theme.surf(0.259F));
         GuiUtil.roundedRect(g, x, y, w, h, 12, FRAME);
         this.ui.hit(x, y, w, h, () -> {
         });
@@ -855,7 +855,7 @@ public class DashboardScreen extends Screen {
         int px = (this.width - pw) / 2;
         int top = 30;
         int ph = this.height - 60;
-        GuiUtil.roundedRect(g, px - 1, top - 1, pw + 2, ph + 2, 13, 0xFF2A3142);
+        GuiUtil.roundedRect(g, px - 1, top - 1, pw + 2, ph + 2, 13, com.ryclient.gui.Theme.surf(0.259F));
         GuiUtil.roundedRect(g, px, top, pw, ph, 12, FRAME);
         this.ui.hit(px, top, pw, ph, () -> {
         });
@@ -1229,7 +1229,7 @@ public class DashboardScreen extends Screen {
         // icon tile
         int ix = x + 6;
         int iy = y + (ROW - 22) / 2;
-        GuiUtil.roundedRect(g, ix, iy, 22, 22, 6, Ui.blend(TILE, 0xFF30374E, hv));
+        GuiUtil.roundedRect(g, ix, iy, 22, 22, 6, Ui.blend(TILE, com.ryclient.gui.Theme.surf(0.306F), hv));
         Icons.draw(g, e.icon(), ix + 5, iy + 5, 12, iconColor());
         // right side: switch, then chevron (a key-bind row: just its key button)
         int right = x + w - 6;
@@ -1515,7 +1515,7 @@ public class DashboardScreen extends Screen {
     private void questionHead(GuiGraphicsExtractor g, int x, int y, int size) {
         GuiUtil.roundedRect(g, x, y, size, size, 3, 0xFF6B4F2E);
         GuiUtil.roundedRect(g, x + 1, y + 1, size - 2, size - 2, 2, 0xFF8A6A3F);
-        g.text(this.font, "?", x + (size - this.font.width("?")) / 2 + 1, y + (size - 8) / 2 + 1, 0xFFFFE9A8, true);
+        g.text(this.font, "?", x + (size - this.font.width("?")) / 2 + 1, y + (size - 8) / 2 + 1, 0xFFFFE9A8, false);
     }
 
     private int drawTargets(GuiGraphicsExtractor g, int x, int y, int w) {

@@ -125,7 +125,6 @@ public final class Rates {
             return;
         }
         net.minecraft.client.gui.Font f = mc.font;
-        int accent = com.ryclient.gui.Theme.accent();
         int x = 6;
         int y = 30;
         int w = 132;
@@ -148,7 +147,6 @@ public final class Rates {
         }
         int h = 52 + rows.size() * 11 + 6;
         com.ryclient.gui.GuiUtil.roundedRect(g, x, y, w, h, 8, 0xC0101014);
-        com.ryclient.gui.GuiUtil.roundedRect(g, x, y, 3, h, 1, accent | 0xFF000000);
         // icon in a circle
         int cx = x + 10;
         int cy = y + 8;

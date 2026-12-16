@@ -102,7 +102,7 @@ public class LoadoutMenuScreen extends Screen {
         List var10 = this.entries();
         if (var10.isEmpty()) {
             String var11 = "Open /loadout once so RyClient can see your loadouts.";
-            var1.text(this.font, var11, (this.width - this.font.width(var11)) / 2, this.height / 2 - 4, -724230, true);
+            var1.text(this.font, var11, (this.width - this.font.width(var11)) / 2, this.height / 2 - 4, -724230, false);
         }
 
         int var31 = Math.max(1, Math.min(9, var5.perRow));

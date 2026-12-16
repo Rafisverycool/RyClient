@@ -450,10 +450,10 @@ public class MyomScreen extends BrowserScreen {
         var5.pushMatrix();
         var5.translate(this.left + 12, this.top + 9);
         var5.scale(1.25F, 1.25F);
-        var1.text(this.font, "Recorder", 0, 0, Theme.accent(), true);
+        var1.text(this.font, "Recorder", 0, 0, Theme.accent(), false);
         var5.popMatrix();
         int var6 = this.left + 20 + Math.round(this.font.width("Recorder") * 1.25F);
-        var1.text(this.font, "record and replay", var6, this.top + 11, -5002850, true);
+        var1.text(this.font, "record and replay", var6, this.top + 11, -5002850, false);
         String var7 = Recorder.countingDown()
             ? "● starting in " + Recorder.countdownSeconds()
             : (Recorder.recording() ? "● REC " + Recorder.clock(Recorder.recordTicks()) : (Recorder.playing() ? "▶ " + Recorder.playingName() : ""));
@@ -557,7 +557,7 @@ public class MyomScreen extends BrowserScreen {
                 boolean var14 = var10.name().equals(rc().quick);
                 GuiUtil.roundedRect(var1, this.listX + 6, var8 + 6, 16, 16, 5, var13 ? Theme.accent() : 587202559);
                 var1.text(this.font, var13 ? "▶" : "♪", this.listX + 11, var8 + 10, var13 ? Theme.onAccent() : -5002850, false);
-                var1.text(this.font, this.font.plainSubstrByWidth(var10.name(), this.listW - 70), this.listX + 28, var8 + 5, -593430, true);
+                var1.text(this.font, this.font.plainSubstrByWidth(var10.name(), this.listW - 70), this.listX + 28, var8 + 5, -593430, false);
                 String var15 = var10.created() > 0L ? DATE.format(Instant.ofEpochMilli(var10.created()).atZone(ZoneId.systemDefault())) : "";
                 var1.text(this.font, (var14 ? "★ " : "") + var15, this.listX + 28, var8 + 16, var14 ? Theme.accent() : -8489361, false);
                 String var16 = Recorder.clock(var10.ticks());
@@ -571,13 +571,13 @@ public class MyomScreen extends BrowserScreen {
         int var22 = this.listX + this.listW + 16;
         int var23 = this.left + this.w - 12 - var22;
         if (var5 == null) {
-            var1.text(this.font, "Pick a recording on the left, or record a new one.", var22, this.bodyTop + 6, -5002850, true);
+            var1.text(this.font, "Pick a recording on the left, or record a new one.", var22, this.bodyTop + 6, -5002850, false);
         } else {
             Matrix3x2fStack var24 = var1.pose();
             var24.pushMatrix();
             var24.translate(var22, this.bodyTop + 4);
             var24.scale(1.5F, 1.5F);
-            var1.text(this.font, this.font.plainSubstrByWidth(var5.name(), (int)(var23 / 1.5F)), 0, 0, -593430, true);
+            var1.text(this.font, this.font.plainSubstrByWidth(var5.name(), (int)(var23 / 1.5F)), 0, 0, -593430, false);
             var24.popMatrix();
             ArrayList<String> var25 = new ArrayList<>();
             var25.add(Recorder.clock(var5.ticks()));
@@ -655,7 +655,7 @@ public class MyomScreen extends BrowserScreen {
             }
 
             GuiUtil.roundedRect(var1, var3, var4, var5, var6, 8, 352321535);
-            var1.text(this.font, "TIMELINE", var3 + 8, var4 + 6, Theme.accent(), true);
+            var1.text(this.font, "TIMELINE", var3 + 8, var4 + 6, Theme.accent(), false);
             if (this.roll != null && !this.roll.frames.isEmpty() && !this.roll.keys.isEmpty()) {
                 byte var7 = 70;
                 int var8 = Math.min(this.roll.keys.size(), Math.max(1, (var6 - 24) / 11));
@@ -736,11 +736,11 @@ public class MyomScreen extends BrowserScreen {
         int var4 = this.left + 14;
         int var5 = this.left + 26 + this.colW();
         int var6 = this.colW();
-        var1.text(this.font, "RECORDING", var4, this.bodyTop + 8, Theme.accent(), true);
+        var1.text(this.font, "RECORDING", var4, this.bodyTop + 8, Theme.accent(), false);
         int var7 = this.bodyTop + 26;
-        var1.text(this.font, "Countdown before recording", var4, var7 + 5, -593430, true);
+        var1.text(this.font, "Countdown before recording", var4, var7 + 5, -593430, false);
         String var8 = rc().countdown == 0 ? "none" : rc().countdown + "s";
-        var1.text(this.font, var8, this.left + 12 + var6 - 39 - this.font.width(var8) / 2, var7 + 5, Theme.accent(), true);
+        var1.text(this.font, var8, this.left + 12 + var6 - 39 - this.font.width(var8) / 2, var7 + 5, Theme.accent(), false);
         var7 += 26;
         String[][] var9 = new String[][]{
             {"Camera (where you look)", "turn off to replay keys only, keeping your own aim"},
@@ -750,7 +750,7 @@ public class MyomScreen extends BrowserScreen {
         };
 
         for (String[] var13 : var9) {
-            var1.text(this.font, var13[0], var4, var7 + 1, -593430, true);
+            var1.text(this.font, var13[0], var4, var7 + 1, -593430, false);
             var1.text(this.font, this.font.plainSubstrByWidth(var13[1], var6 - 62), var4, var7 + 11, -8489361, false);
             var7 += 26;
         }
@@ -764,15 +764,15 @@ public class MyomScreen extends BrowserScreen {
             -8489361,
             false
         );
-        var1.text(this.font, "KEYS", var5, this.bodyTop + 8, Theme.accent(), true);
+        var1.text(this.font, "KEYS", var5, this.bodyTop + 8, Theme.accent(), false);
         int var15 = this.bodyTop + 26;
 
         for (Entry var18 : RyClient.myomKeys()) {
-            var1.text(this.font, (String)var18.getKey(), var5, var15 + 5, this.binding == var18.getValue() ? Theme.accent() : -593430, true);
+            var1.text(this.font, (String)var18.getKey(), var5, var15 + 5, this.binding == var18.getValue() ? Theme.accent() : -593430, false);
             var15 += 26;
         }
 
-        var1.text(this.font, "Quick play plays", var5, var15 + 15, -593430, true);
+        var1.text(this.font, "Quick play plays", var5, var15 + 15, -593430, false);
         String var17 = this.binding != null
             ? "Press a key or a side mouse button. Esc unbinds it, a click cancels."
             : "Click a key to change it. They're the same as in Options → Controls.";
