@@ -40,6 +40,15 @@ public final class ModConfig extends ModConfigSections {
     public ModConfig.Foraging forage = new ModConfig.Foraging();
     public ModConfig.Failsafe failsafe = new ModConfig.Failsafe();
     public ModConfig.Hunting hunt = new ModConfig.Hunting();
+    public ModConfig.Farming farm = new ModConfig.Farming();
+    public ModConfig.Books books = new ModConfig.Books();
+    public ModConfig.CarnivalCfg carnival = new ModConfig.CarnivalCfg();
+    public double freecamSpeed = 0.6;
+    public int freecamKey = -1;
+    public int pipKey = -1;
+    public int pipWidth = 480;
+    public int pipHeight = 270;
+    public boolean pipBorderless = true;
     public ModConfig.Catching katch = new ModConfig.Catching();
     public ModConfig.Fighting fight = new ModConfig.Fighting();
     public boolean discordRpc = true;
@@ -193,6 +202,18 @@ public final class ModConfig extends ModConfigSections {
         }
 
         this.forage.sanitize();
+        if (this.carnival == null) {
+            this.carnival = new ModConfig.CarnivalCfg();
+        }
+
+        if (this.books == null) {
+            this.books = new ModConfig.Books();
+        }
+
+        if (this.farm == null) {
+            this.farm = new ModConfig.Farming();
+        }
+
         if (this.hunt == null) {
             this.hunt = new ModConfig.Hunting();
         }

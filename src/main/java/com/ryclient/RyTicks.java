@@ -168,6 +168,14 @@ final class RyTicks {
                     Commissions.tick(var0);
                     Routes.tick(var0);
                     Forager.tick(var0);
+                    com.ryclient.farming.Farmer.tick(var0);
+                    com.ryclient.farming.PestDestroyer.tick(var0);
+                    com.ryclient.farming.PlotMaker.tick(var0);
+                    com.ryclient.pathfinding.fly.FlyGo.tick(var0);
+                    com.ryclient.visuals.Freecam.tick(var0);
+                    com.ryclient.bazaar.BookCombiner.tick(var0);
+                    com.ryclient.misc.Carnival.tick(var0);
+                    com.ryclient.misc.Rates.tick(var0);
                     com.ryclient.mining.Excavator.tick(var0);
                     Hunter.tick(var0);
                     LushEsp.tick(var0);

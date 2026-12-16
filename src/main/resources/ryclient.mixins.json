@@ -29,7 +29,10 @@
     "GuiTextMixin",
     "StringSplitterMixin",
     "BobMixin",
-    "SwingMixin"
+    "SwingMixin",
+    "FreecamCameraMixin",
+    "FreecamInputMixin",
+    "FreecamTurnMixin"
   ],
   "injectors": {
     "defaultRequire": 1

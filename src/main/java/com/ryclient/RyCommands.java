@@ -840,6 +840,37 @@ final class RyCommands {
                     .then(com.ryclient.visuals.MobEsp.command("esp"))
                     .then(Miner.command("mine"))
                     .then(Forager.command("forage"))
+                    .then(com.ryclient.farming.Farmer.command("farm"))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("fly")
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("x", com.mojang.brigadier.arguments.IntegerArgumentType.integer())
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("y", com.mojang.brigadier.arguments.IntegerArgumentType.integer())
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("z", com.mojang.brigadier.arguments.IntegerArgumentType.integer())
+                            .executes(x -> {
+                                int bx = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(x, "x"), by = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(x, "y"), bz = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(x, "z");
+                                net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance();
+                                m.execute(() -> {
+                                    if (!com.ryclient.pathfinding.fly.FlyGo.start(m, new net.minecraft.world.phys.Vec3(bx + 0.5, by, bz + 0.5), 1.0))
+                                        com.ryclient.altar.macro.AltarMacro.say(m, net.minecraft.ChatFormatting.RED, "Flying only works on the Garden or your Private Island, where you can fly.");
+                                });
+                                return 1;
+                            }))))
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("stop").executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.pathfinding.fly.FlyGo.stop(m)); return 1; })))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("plotmaker")
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("start")
+                            .executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.farming.PlotMaker.start(m, 0)); return 1; })
+                            .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("plot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 24))
+                                .executes(x -> { int n = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(x, "plot"); net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.farming.PlotMaker.start(m, n)); return 1; })))
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("stop")
+                            .executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.farming.PlotMaker.stop(m, "Stopped.")); return 1; })))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("rates").then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("reset").executes(x -> { com.ryclient.misc.Rates.reset(); return 1; })))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("carnival").executes(x -> { com.ryclient.misc.Carnival.toggle(net.minecraft.client.Minecraft.getInstance()); return 1; }))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("books").executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.bazaar.BookCombiner.start(m)); return 1; }))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("freecam").executes(x -> { com.ryclient.visuals.Freecam.toggle(net.minecraft.client.Minecraft.getInstance()); return 1; })
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("speed")
+                            .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("blocks", com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(0.05, 10.0))
+                                .executes(x -> { double v = com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(x, "blocks"); net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.visuals.Freecam.setSpeed(m, v)); return 1; }))))
+                    .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("pip").executes(x -> { net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance(); m.execute(() -> com.ryclient.visuals.Pip.toggle(m)); return 1; }))
+                    .then(com.ryclient.farming.Farmer.command("farming"))
                     .then(Hunter.command("hunting"))
                     .then(Hunter.command("hunt"))
                     .then(Catcher.command("catch"))

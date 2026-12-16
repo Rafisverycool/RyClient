@@ -58,9 +58,9 @@ public abstract class SkillScreenBase extends BrowserScreen {
     static final String[] ROT_SECTIONS = new String[]{"Speed", "Feel", "Self-learning", "Blatant", "Walking", "Etherwarp travel", "Travel modes"};
     static final String[] ROT_FEATURES = new String[]{null, "rFeel", "rLearnF", "rBlat", "rWalk", "rEther", "rTravel"};
     static final String[] MINE_SECTIONS = new String[]{
-        "Overview", "Mithril", "Custom blocks", "Commissions", "Routes", "Tick gliding", "Nuker & aim", "Movement", "Mining QoL"
+        "Overview", "Nuker", "Rotations", "Movement", "Mining QoL"
     };
-    static final String[] MINE_FEATURES = new String[]{null, "mBlocks", "mCustom", "mComm", "mRoute", "mGlide", "mRot", "mWalk", "mQol"};
+    static final String[] MINE_FEATURES = new String[]{null, "mNukeF", "mRot", "mWalk", "mQol"};
     static final String[] FORAGE_SECTIONS = new String[]{"Overview", "Custom route", "Trees", "Selected trees", "Throw axe", "Moving", "Stopping"};
     static final String[] FORAGE_FEATURES = new String[]{null, "foRouteF", "foTreesF", "foListF", "foThrowS", "foMoveS", "foStopS"};
     static final String[] FIGHT_SECTIONS = new String[]{"Overview", "Which mobs", "Fighting", "Rotations"};
@@ -87,6 +87,8 @@ public abstract class SkillScreenBase extends BrowserScreen {
     int clipBot;
     final Map<String, Integer> foldH = new HashMap<>();
     static final Set<String> OPEN = new HashSet<>();
+    /** Mining Mode last drawn, so its settings open when you switch mode. */
+    static int lastMineMode = -1;
     static final SkillsScreen.Unit WHOLE = new SkillsScreen.Unit(1.0, "", 0);
     static final SkillsScreen.Unit MS = new SkillsScreen.Unit(50.0, " ms", 0);
     static final SkillsScreen.Unit SEC = new SkillsScreen.Unit(0.05, " s", 0);
@@ -191,7 +193,9 @@ public abstract class SkillScreenBase extends BrowserScreen {
             GuiUtil.roundedRect(var1, this.cx + 2, var6 + 2, this.cw - 4, 22, 6, Math.round((hc >>> 24) * hov) << 24 | hc & 0xFFFFFF);
         }
 
-        var1.text(this.font, var8 ? "⚠ " + var3 : var3, this.cx + 10, var6 + 9, var8 ? -46518 : -724230, false);
+        com.ryclient.gui.render.Icons.draw(var1, com.ryclient.gui.render.Icons.forSection(var3), this.cx + 10, var6 + 8, 10,
+            var8 ? -46518 : Ui.blend(-6382936, Theme.accent(), Math.max(var9, hov)));
+        var1.text(this.font, var8 ? "⚠ " + var3 : var3, this.cx + 26, var6 + 9, var8 ? -46518 : -724230, false);
         Ui.chevron(var1, this.cx + this.cw - 18, var6 + 9, 8, Ui.blend(-6382936, -724230, hov), var9, true);
         this.ui.hit(this.cx, var6, this.cw, 26, () -> {
             if (!OPEN.remove(var2)) {

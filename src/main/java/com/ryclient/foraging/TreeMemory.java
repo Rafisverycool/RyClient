@@ -88,6 +88,17 @@ final class TreeMemory {
         return best;
     }
 
+    /** Bases of the remembered trees within this many blocks (flat). */
+    static java.util.List<BlockPos> near(BlockPos p, int range) {
+        java.util.List<BlockPos> out = new ArrayList<>();
+        for (Tree t : data.trees) {
+            if (Math.hypot(t.x - p.getX(), t.z - p.getZ()) <= range && Math.abs(t.y - p.getY()) <= 30) {
+                out.add(new BlockPos(t.x, t.y, t.z));
+            }
+        }
+        return out;
+    }
+
     /** Trees within range that came down and haven't been chopped again since. */
     static int growingNear(BlockPos p, int range) {
         int n = 0;

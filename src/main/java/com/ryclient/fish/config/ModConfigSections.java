@@ -402,6 +402,55 @@ public abstract class ModConfigSections {
         public boolean showEvents = true;
     }
 
+    /** Carnival shootout (Misc page). */
+    public static final class CarnivalCfg {
+        public boolean on = false;
+        public int shotDelayMin = 120;
+        public int shotDelayMax = 260;
+    }
+
+    /** Book combiner (Bazaar page). */
+    public static final class Books {
+        public boolean auto = true;
+        public boolean closeWhenDone = true;
+        public int delayMin = 180;
+        public int delayMax = 320;
+        public java.util.List<String> skip = new java.util.ArrayList<>(java.util.List.of("Sunder", "Pesterminator V"));
+    }
+
+    /** Farming macro settings (patterns ported from aether by mizly). */
+    public static final class Farming {
+        public int pattern = 0;
+        public int toggleKey = -1;
+        public boolean holdForward = false;
+        public boolean mushroomReverse = false;
+        public boolean customPitch = false;
+        public float pitch = 5f;
+        public float pitchHuman = 0.5f;
+        public boolean customYaw = false;
+        public float yaw = 0f;
+        public float yawHuman = 0.5f;
+        public int switchDelayMin = 0;
+        public int switchDelayMax = 150;
+        public boolean detectTool = true;
+        public boolean useMousemat = true;
+        // failsafes
+        public boolean bpsFailsafe = true;
+        public float bpsMin = 10f;
+        public int bpsWindowSec = 5;
+        public int bpsDelaySec = 3;
+        public boolean dirtFailsafe = true;
+        public int dirtDelaySec = 1;
+        public boolean ghostFailsafe = true;
+        public int ghostSec = 6;
+        public int failsafeRandomMs = 800;
+        // pest destroyer
+        public boolean pests = false;
+        public int pestsAt = 4;
+        public boolean pestsAotv = true;
+        public int pestTurn = 100;
+    }
+
     public static final class Hunting {
         public int mode = 0;
         public int rewarp = 1;

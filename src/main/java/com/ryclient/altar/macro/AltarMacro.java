@@ -691,8 +691,14 @@ public class AltarMacro {
         }
     }
 
+    /** False in OPSEC mode or with chat messages off: RyClient stays out of your chat. */
+    public static boolean chatAllowed() {
+        var c = com.ryclient.RyClient.config();
+        return c == null || c.visuals == null || c.visuals.chatMessages && !c.visuals.opsec;
+    }
+
     public static void say(Minecraft var0, ChatFormatting var1, String var2) {
-        if (var0.player != null) {
+        if (var0.player != null && chatAllowed()) {
             var0.player.sendSystemMessage(Component.literal("[RyClient] ").withStyle(ChatFormatting.GOLD).append(Component.literal(var2).withStyle(var1)));
         }
     }

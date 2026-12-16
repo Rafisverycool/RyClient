@@ -11,4 +11,7 @@ public interface KeyMappingAccessor {
 
     @Accessor("clickCount")
     void ryclient$setClickCount(int var1);
+
+    @Accessor("key")
+    com.mojang.blaze3d.platform.InputConstants.Key ryclient$getKey();
 }

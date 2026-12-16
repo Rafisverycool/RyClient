@@ -575,6 +575,12 @@ public final class Walker {
                 int before = still;
                 countStill(var1);
                 boolean tick = still > before; // each step below once, not again every tick while in the air
+                // caught on a 1-block step it should have jumped (still a few ticks with the path going up just
+                // ahead): AOTV forward along the path instead of re-planning or stepping aside
+                if ((still >= 3 || var1.horizontalCollision && still >= 1) && still < 40 && path != null && idx < path.size() && var1.onGround()
+                    && AotvTravel.unstickHop(var0, var1, var0.level, path, idx)) {
+                    return Walker.Status.WALKING;
+                }
                 if (asideTicks > 0 && asideTo != null) {
                     asideTicks--;
                     float turn = Rotator.wrap(Rotator.anglesTo(var1.position(), asideTo)[0] - var1.getYRot());

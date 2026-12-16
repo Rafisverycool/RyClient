@@ -425,7 +425,11 @@ public final class WarpTo {
                     if (near && follow == null && first != null && !first.equals(checkedHop) && !first.equals(goal)) {
                         checkedHop = first;
                         boolean roofed = covered(var0, first) && !covered(var0, goal);
-                        if (roofed || first.getY() < goal.getY() - 3) {
+                        // only a hop that takes you DOWN into a pit counts: a hop above where you stand is a step of
+                        // the climb up to a high goal (a tree log 7 up: dropping the warp made it walk a 76 block
+                        // detour the wrong way, off ledges, and give up)
+                        boolean descends = first.getY() + 1 < var3.getY() - 1.0;
+                        if (roofed || (descends && first.getY() < goal.getY() - 3)) {
                             com.ryclient.core.Log.log("ether", "next hop %s is %s: stopping here and walking instead",
                                 com.ryclient.core.Log.p(first), roofed ? "under a roof (cave)" : "far below " + com.ryclient.core.Log.p(goal));
                             goal = null;
@@ -438,7 +442,12 @@ public final class WarpTo {
                         firstChecked = true;
                         Vec3 g = Vec3.atBottomCenterOf(goal.above());
                         double now = var3.position().distanceTo(g);
-                        if (now < 30.0 && !first.equals(goal) && Vec3.atBottomCenterOf(first.above()).distanceTo(g) > now - 1.0) {
+                        // a first hop of a block or two (a step aside to see the top of a ledge right above you) is
+                        // fine: it stood under a tree on a ledge 9 up, threw that warp away, walked and got stuck
+                        boolean reposition = Vec3.atBottomCenterOf(first.above()).distanceTo(var3.position()) <= 3.0;
+                        boolean climb = g.y - var3.getY() >= 3.0;
+                        if (now < 30.0 && !first.equals(goal) && !reposition && !climb
+                            && Vec3.atBottomCenterOf(first.above()).distanceTo(g) > now - 1.0) {
                             com.ryclient.core.Log.log("ether", "first hop %s goes away from %s (%.0f blocks off): walking instead",
                                 com.ryclient.core.Log.p(first), com.ryclient.core.Log.p(goal), now);
                             goal = null;

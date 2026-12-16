@@ -134,7 +134,7 @@ public final class Recorder {
 
     static void say(Minecraft var0, ChatFormatting var1, String var2) {
         if (var0.player != null) {
-            var0.player.sendSystemMessage(Component.literal("[RyClient] ").withStyle(ChatFormatting.GOLD).append(Component.literal(var2).withStyle(var1)));
+            if (com.ryclient.altar.macro.AltarMacro.chatAllowed()) var0.player.sendSystemMessage(Component.literal("[RyClient] ").withStyle(ChatFormatting.GOLD).append(Component.literal(var2).withStyle(var1)));
         }
     }
 

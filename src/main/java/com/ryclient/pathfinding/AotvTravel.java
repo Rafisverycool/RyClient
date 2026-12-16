@@ -134,7 +134,8 @@ public final class AotvTravel {
             }
         }
         // two 1-block rises in a row (a ledge that takes 2 jumps) is enough
-        boolean stairs = steps >= 2;
+        // or a single step it's already walking into (it walked about for 2 s at one before hopping)
+        boolean stairs = steps >= 2 || steps == 1 && var1.horizontalCollision;
         double climbEnd = stairs ? Math.min(var4 - Walker.routeS, 10.0) : 16.0;
 
         if (ModConfig.get().rotation.walkAotv
@@ -188,7 +189,7 @@ public final class AotvTravel {
                         boolean nearEnd = open && openEnd != null && PathSearch.flat(var22, openEnd) <= 3.0 && var23 >= 3.0;
                         // the end is closer than a full hop: only a hop that stops near it (never one that flies past)
                         boolean short_ = open && openEnd != null && PathSearch.flat(var3, openEnd) < var10 - 1.0;
-                        if ((nearEnd || !short_ && !(var23 < (stairs ? 2.5 : var10 - 2.5))) && (!stairs || var22.y >= Walker.groundY + 1.5) && !(PathSearch.flat(var22, PathSmoother.pointAt(Math.min(var4, Walker.routeS + var23))) > (open ? 2.5 : 1.5))) {
+                        if ((nearEnd || !short_ && !(var23 < (stairs ? 2.5 : var10 - 2.5))) && (!stairs || var22.y >= Walker.groundY + (steps >= 2 ? 1.5 : 0.5)) && !(PathSearch.flat(var22, PathSmoother.pointAt(Math.min(var4, Walker.routeS + var23))) > (open ? 2.5 : 1.5))) {
                             int var14 = (int)Math.floor(var22.x);
                             int var15 = (int)Math.floor(var22.z);
                             int var16 = (int)Math.floor(var22.y + 0.01);
@@ -201,6 +202,9 @@ public final class AotvTravel {
                                 }
 
                                 var17 = !Double.isNaN(PathSearch.floor(var2, var19));
+                                if (var17 && onLeaves(var2, var19)) {
+                                    return; // lands on leaves: no hop
+                                }
                             }
 
                             if (var17) {
@@ -222,6 +226,89 @@ public final class AotvTravel {
                 }
             }
         }
+    }
+
+    /**
+     * Stuck at a 1-block rise: teleport forward along the path. Aims where the path goes 3-6 blocks on (never more
+     * than 60 degrees from where you face: no turning round), and only if the teleport would land within 1.5 blocks
+     * of the path sideways and no further than the path's next 10 blocks (no overshooting off to one side).
+     */
+    static boolean unstickHop(Minecraft mc, LocalPlayer p, BlockGetter level, java.util.List<BlockPos> path, int idx) {
+        if (!ModConfig.get().rotation.walkAotv || Walker.aotvCool > 0 || Hunter.mana() < hopCost(p) || LobbySwap.lowMana()) {
+            return false;
+        }
+        BlockPos next = path.get(idx);
+        double rise = PathSearch.floorOr(level, next) - Walker.groundY;
+        if (rise < 0.5 || rise > 1.3) {
+            return false; // not a 1-block step
+        }
+        int slot = -1;
+        int reach = 0;
+        for (int i = 0; i < 9 && slot < 0; i++) {
+            String n = InventoryHelper.name(p.getInventory().getItem(i));
+            if (n.contains("Aspect of the Void")) {
+                slot = i;
+                reach = 12;
+            } else if (n.contains("Aspect of the End")) {
+                slot = i;
+                reach = 8;
+            }
+        }
+        if (slot < 0) {
+            return false;
+        }
+        // aim point: a few blocks along the path (straight past the step, not just at it)
+        int aimIdx = Math.min(path.size() - 1, idx + 4);
+        Vec3 aim = Vec3.atBottomCenterOf(path.get(aimIdx));
+        float yaw = Rotator.anglesTo(p.position(), aim)[0];
+        if (Math.abs(Rotator.wrap(yaw - p.getYRot())) > 100.0F) {
+            return false; // would mean a big turn (or a 180): let the walker re-plan instead
+        }
+        if (Math.abs(Rotator.wrap(p.getYRot() - yaw)) > 4.0F || Math.abs(p.getXRot()) > 20.0F) {
+            if (!Rotator.busy()) {
+                Rotator.lookAt(yaw, 0.0F);
+            }
+            Walker.halt();
+            return true;
+        }
+        Vec3 end = teleportEnd(level, p, reach);
+        if (end == null || PathSearch.flat(p.position(), end) < 1.5 || end.y < Walker.groundY + 0.5) {
+            return false; // wouldn't get up the step
+        }
+        // where it lands must be on the path: within 1.5 blocks sideways of one of the next 10 nodes
+        boolean onPath = false;
+        for (int i = idx; i < Math.min(path.size(), idx + 10) && !onPath; i++) {
+            onPath = PathSearch.flat(end, Vec3.atBottomCenterOf(path.get(i))) <= 1.5;
+        }
+        if (!onPath || onLeaves(level, BlockPos.containing(end.x, end.y - 0.5, end.z))) {
+            return false;
+        }
+        if (p.getInventory().getSelectedSlot() != slot) {
+            if (Walker.aotvBack < 0) {
+                Walker.aotvBack = p.getInventory().getSelectedSlot();
+            }
+            PlayerActions.selectSlot(p, slot);
+            return true;
+        }
+        com.ryclient.core.Log.log("walker", "stuck at a 1-block step: AOTV forward to %s", com.ryclient.core.Log.p(BlockPos.containing(end)));
+        PlayerActions.useHeldItem(mc, p);
+        Walker.aotvCool = 6;
+        Walker.resync = 12;
+        return true;
+    }
+
+    /** The block you'd stand on here (or just below) is leaves. */
+    static boolean onLeaves(BlockGetter level, BlockPos b) {
+        for (int i = 0; i <= 1; i++) {
+            net.minecraft.world.level.block.state.BlockState st = level.getBlockState(b.below(i));
+            if (st.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
+                return true;
+            }
+            if (!st.getCollisionShape(level, b.below(i)).isEmpty()) {
+                return false;
+            }
+        }
+        return false;
     }
 
     static Vec3 teleportEnd(BlockGetter var0, LocalPlayer var1, int var2) {

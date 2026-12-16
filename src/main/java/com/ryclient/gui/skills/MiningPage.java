@@ -301,7 +301,8 @@ public final class MiningPage {
         return var2;
     }
 
-    static int mineRot(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
+    /** Nuker: how blocks get broken (off, no rotate, nuker) and its options. */
+    static int mineNuke(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
         ModConfig.Mining var4 = var3.mining;
         var2 = s.dropdown(var1, "mNuke", "Nuker", "Mines the blocks selected in this mining macro (the list below), within normal reach. No rotate: server-side aim, only blocks you can see. Nuker: no aim, everything selected in reach.", var2, com.ryclient.core.Nuker.MODES, var4.nuke, k -> {
             var4.nuke = k;
@@ -368,7 +369,12 @@ public final class MiningPage {
                     () -> var4.hubSwapSec, v -> var4.hubSwapSec = (int) v, 5.0, 120.0, 1.0, SkillsScreen.SECS);
             }
         }
-        var2=s.sub(var1,"Camera settings",var2);
+        return var2;
+    }
+
+    /** Rotations: how the camera turns between blocks (tick gliding is added under it). */
+    static int mineRot(SkillsScreen s, GuiGraphicsExtractor var1, int var2, ModConfig var3) {
+        ModConfig.Mining var4 = var3.mining;
         ModConfig.Profile var5 = Rotator.learned();
         double var6 = var5 != null ? var5.b : 115.0;
         var2 = s.slider(
@@ -387,7 +393,7 @@ public final class MiningPage {
         var2 = s.dropdown(
             var1,
             "mStyle",
-            "Mining mode",
+            "Mining style",
             var4.learn
                 ? "Watches you mine by hand (macro off): the pause after a block breaks, how fast you turn to the next, where on a face you aim and how your hand drifts while holding. Turns still use the rotation engine's curve, tremor and smoothing."
                 : "Fixed human-like defaults for the pause, turn pace, aim spread and drift.",

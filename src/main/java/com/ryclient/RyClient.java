@@ -87,6 +87,10 @@ public class RyClient implements ClientModInitializer {
     static Tabs.Tab openPage = null;
     static int statTicks = 0;
     static KeyMapping ungrabKey;
+    public static KeyMapping freecamBind;
+    public static KeyMapping pipBind;
+    public static KeyMapping freecamFaster;
+    public static KeyMapping freecamSlower;
     static boolean mouseFree = false;
 
     public static MacroConfig config() {
@@ -287,6 +291,10 @@ public class RyClient implements ClientModInitializer {
         panicKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.panic", Type.KEYBOARD, 77, category));
         playKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.play", Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
         chainKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.chain", Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        freecamBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.freecam", Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        pipBind = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.pip", Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        freecamFaster = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.freecam_faster", Type.KEYBOARD, 334, category)); // keypad +
+        freecamSlower = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.ryclient.freecam_slower", Type.KEYBOARD, 333, category)); // keypad -
         RyTicks.register();
         RyCommands.register();
     }

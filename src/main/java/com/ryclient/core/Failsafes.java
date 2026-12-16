@@ -117,7 +117,9 @@ public final class Failsafes {
     }
 
     private static boolean gathering() {
-        return Miner.running() || Commissions.running() || Routes.running() || Forager.running() || Hunter.running() || Fighter.running() || Catcher.running();
+        return Miner.running() || Commissions.running() || Routes.running() || Forager.running() || Hunter.running() || Fighter.running() || Catcher.running()
+            || com.ryclient.farming.Farmer.running() || com.ryclient.farming.PestDestroyer.running()
+            || com.ryclient.farming.PlotMaker.running() || com.ryclient.pathfinding.fly.FlyGo.running();
     }
 
     public static boolean watching() {
@@ -460,6 +462,11 @@ public final class Failsafes {
         }
     }
 
+    /** A failsafe from another module (farming BPS, dirt, ghost blocks...): same alerts and "then" action as ours. */
+    public static void external(Minecraft mc, String why) {
+        trip(mc, why);
+    }
+
     private static void trip(Minecraft var0, String var1) {
         trip(var0, var1, true);
     }
@@ -479,6 +486,10 @@ public final class Failsafes {
         Hunter.stop(var0, null);
         Catcher.stop(var0, null);
         Fighter.stop(var0, null);
+        com.ryclient.farming.Farmer.stop(var0, null);
+        com.ryclient.farming.PestDestroyer.stop(var0, null);
+        com.ryclient.farming.PlotMaker.stop(var0, null);
+        com.ryclient.pathfinding.fly.FlyGo.stop(var0);
         WarpTo.stop(var0, null);
         GoTo.stop(var0, null);
         NpcFinder.stop(var0, null);

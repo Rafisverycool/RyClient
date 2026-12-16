@@ -104,6 +104,7 @@ final class RyEvents {
         ClientReceiveMessageEvents.GAME.register((var0, var1) -> {
                 if (var1) {
                     Hunter.onOverlay(var0.getString());
+                    com.ryclient.farming.FarmFailsafes.onOverlay(var0.getString());
                 }
                 if (!var1) {
                     if (Failsafes.watching()) {
@@ -116,6 +117,8 @@ final class RyEvents {
                     NpcDialogue.onChat(var0);
                     BazaarFlipper.onChat(var0);
                     Forager.onChat(var0.getString());
+                    com.ryclient.misc.Carnival.onChat(var0.getString());
+                    com.ryclient.farming.PlotMaker.onChat(var0.getString());
                     Failsafes.onChat(Minecraft.getInstance(), var0.getString());
                     Commissions.onChat(var0.getString());
                     if (RyClient.config.moduleOn("ALTAR")) {

@@ -8,5 +8,9 @@
   "key.ryclient.record": "Start / Stop Recording",
   "key.ryclient.panic": "Stop Playback & Release Held Keys",
   "key.ryclient.play": "Quick Play Recording",
-  "key.ryclient.chain": "Start / Stop Scheduler"
+  "key.ryclient.chain": "Start / Stop Scheduler",
+  "key.ryclient.freecam": "Freecam",
+  "key.ryclient.pip": "Picture-in-picture",
+  "key.ryclient.freecam_faster": "Freecam faster",
+  "key.ryclient.freecam_slower": "Freecam slower"
 }

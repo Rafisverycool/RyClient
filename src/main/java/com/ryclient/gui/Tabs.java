@@ -80,6 +80,7 @@ public final class Tabs {
             case FISHING -> new SkillsScreen();
             case MINING -> new SkillsScreen(2);
             case FORAGING -> new SkillsScreen(3);
+            case FARMING -> new com.ryclient.gui.farming.FarmingScreen();
             case HUNTING, CATCH -> new SkillsScreen(5);
             case COMBAT -> new SkillsScreen(7);
             case FAILSAFES -> new SkillsScreen(4);
@@ -144,6 +145,12 @@ public final class Tabs {
             "ryclient://foraging",
             "tree",
             "foraging forage galatea tree trees fig mangrove log logs axe throw sweep chop wood"
+        ),
+        FARMING(
+            "Farming",
+            "ryclient://farming",
+            "layers",
+            "farming farm garden crops wheat carrot potato wart melon pumpkin cane cocoa mushroom s-shape aether"
         ),
         HUNTING(
             "Hunting",

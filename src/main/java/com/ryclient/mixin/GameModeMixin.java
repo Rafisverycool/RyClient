@@ -17,6 +17,7 @@ public abstract class GameModeMixin {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
             BlockBounce.broke(pos, mc.level.getBlockState(pos));
+            com.ryclient.farming.FarmFailsafes.onBreak(pos, mc.level.getBlockState(pos));
         }
     }
 }

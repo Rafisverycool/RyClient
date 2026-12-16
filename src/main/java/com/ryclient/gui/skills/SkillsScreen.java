@@ -511,105 +511,55 @@ public class SkillsScreen extends SkillScreenBase {
         } else if (this.safe) {
             var27 = SafetyPage.failsafes(this, var1, var27, var66);
         } else if (this.mine) {
+            ModConfig.Mining mm = var66.mining;
             this.sectionY[0] = var27 + shown;
             var27 = MiningPage.mineOverview(this, var1, var27, var66) + 6;
+            // the settings of the mode picked in Mode drop down right under it (and open when you switch mode)
+            int mode = Math.clamp(mm.mode, 0, 4);
+            String modeKey = new String[]{"mBlocks", "mCustom", "mComm", "mRoute", "mExcavator"}[mode];
+            if (mode != lastMineMode) {
+                lastMineMode = mode;
+                OPEN.add(modeKey);
+            }
+            var27 = switch (mode) {
+                case 0 -> this.fold(var1, modeKey, "Mithril", COLOUR_SHORT[mm.priority] + (mm.titanium ? " + Ti" : ""), true, var27,
+                    var3x -> MiningPage.mineBlocks(this, var1, var3x, var66));
+                case 1 -> this.fold(var1, modeKey, "Custom blocks", mm.customBlocks.size() + " block" + (mm.customBlocks.size() == 1 ? "" : "s"), true, var27,
+                    var3x -> MiningPage.mineCustom(this, var1, var3x, var66));
+                case 2 -> this.fold(var1, modeKey, "Commissions", Commissions.running() ? "Running" : "Selected", true, var27,
+                    var3x -> MiningListsPage.mineComm(this, var1, var3x, var66));
+                case 3 -> this.fold(var1, modeKey, "Routes", mm.route.isEmpty() ? "None loaded" : mm.route, true, var27,
+                    var3x -> MiningListsPage.mineRoutes(this, var1, var3x, var66));
+                default -> this.fold(var1, modeKey, "Excavator", com.ryclient.mining.Excavator.running() ? "Running" : "Selected", true, var27,
+                    var3x -> MiningPage.mineExcavator(this, var1, var3x, var66));
+            } + 6;
             this.sectionY[1] = var27 + shown;
-            var27 = this.fold(
-                    var1,
-                    "mBlocks",
-                    "Mithril",
-                    COLOUR_SHORT[var66.mining.priority] + (var66.mining.titanium ? " + Ti" : ""),
-                    var66.mining.mode == 0,
-                    var27,
-                    var3x -> MiningPage.mineBlocks(this, var1, var3x, var66)
-                )
-                + 6;
+            var27 = this.fold(var1, "mNukeF", "Nuker", com.ryclient.core.Nuker.MODES[Math.clamp(mm.nuke, 0, 2)], mm.nuke != 0, var27,
+                    var3x -> MiningPage.mineNuke(this, var1, var3x, var66)) + 6;
             this.sectionY[2] = var27 + shown;
-            var27 = this.fold(
-                    var1,
-                    "mCustom",
-                    "Custom blocks",
-                    var66.mining.customBlocks.size() + " block" + (var66.mining.customBlocks.size() == 1 ? "" : "s"),
-                    var66.mining.mode == 1,
-                    var27,
-                    var3x -> MiningPage.mineCustom(this, var1, var3x, var66)
-                )
-                + 6;
+            var27 = this.fold(var1, "mRot", "Rotations", mm.tickGlide ? "Tick gliding on" : null, mm.tickGlide, var27,
+                    var3x -> MiningPage.mineGlide(this, var1, MiningPage.mineRot(this, var1, var3x, var66), var66)) + 6;
             this.sectionY[3] = var27 + shown;
             var27 = this.fold(
                     var1,
-                    "mComm",
-                    "Commissions",
-                    Commissions.running() ? "Running" : (var66.mining.mode == 2 ? "Selected" : "Off"),
-                    var66.mining.mode == 2,
+                    "mWalk",
+                    "Movement",
+                    (mm.walk
+                        ? (mm.travelWalk && mm.travelEther ? "Walk + warp" : mm.travelWalk ? "Walk" : mm.travelEther ? "Warp" : "No way picked")
+                        : "Off")
+                        + (mm.moveCloser ? ", closer " + BL.fmt(mm.closerRadius) : ""),
+                    mm.walk || mm.moveCloser,
                     var27,
-                    var3x -> MiningListsPage.mineComm(this, var1, var3x, var66)
+                    var3x -> MiningPage.mineWalk(this, var1, var3x, var66)
                 )
                 + 6;
             this.sectionY[4] = var27 + shown;
             var27 = this.fold(
                     var1,
-                    "mRoute",
-                    "Routes",
-                    var66.mining.route.isEmpty() ? "None loaded" : var66.mining.route,
-                    var66.mining.mode == 3,
-                    var27,
-                    var3x -> MiningListsPage.mineRoutes(this, var1, var3x, var66)
-                )
-                + 6;
-            this.sectionY[5] = var27 + shown;
-            var27 = this.fold(
-                    var1,
-                    "mGlide",
-                    "Tick gliding",
-                    var66.mining.tickGlide ? "On, " + TickGlide.glideTicks() + " ticks" : "Off",
-                    var66.mining.tickGlide,
-                    var27,
-                    var3x -> MiningPage.mineGlide(this, var1, var3x, var66)
-                )
-                + 6;
-            this.sectionY[6] = var27 + shown;
-            var27 = this.fold(
-                    var1,
-                    "mRot",
-                    "Nuker & aim",
-                    com.ryclient.core.Nuker.MODES[Math.clamp(var66.mining.nuke,0,2)],
-                    var66.mining.nuke!=0,
-                    var27,
-                    var3x -> MiningPage.mineRot(this, var1, var3x, var66)
-                )
-                + 6;
-            var27 = this.fold(
-                    var1,
-                    "mExcavator",
-                    "Excavator",
-                    com.ryclient.mining.Excavator.running() ? "Running" : (var66.mining.mode == 4 ? "Selected" : "Off"),
-                    var66.mining.mode == 4 || com.ryclient.mining.Excavator.running(),
-                    var27,
-                    var3x -> MiningPage.mineExcavator(this, var1, var3x, var66)
-                )
-                + 6;
-            this.sectionY[7] = var27 + shown;
-            var27 = this.fold(
-                    var1,
-                    "mWalk",
-                    "Movement",
-                    (var66.mining.walk
-                        ? (var66.mining.travelWalk && var66.mining.travelEther ? "Walk + warp" : var66.mining.travelWalk ? "Walk" : var66.mining.travelEther ? "Warp" : "No way picked")
-                        : "Off")
-                        + (var66.mining.moveCloser ? ", closer " + BL.fmt(var66.mining.closerRadius) : ""),
-                    var66.mining.walk || var66.mining.moveCloser,
-                    var27,
-                    var3x -> MiningPage.mineWalk(this, var1, var3x, var66)
-                )
-                + 6;
-            this.sectionY[8] = var27 + shown;
-            var27 = this.fold(
-                    var1,
                     "mQol",
                     "Mining QoL",
-                    (var66.mining.qolAutoMine ? "Auto mine" : "") + (var66.mining.qolAutoMine && var66.mining.qolAutoAbility ? " + " : "") + (var66.mining.qolAutoAbility ? "Auto ability" : "") + (!var66.mining.qolAutoMine && !var66.mining.qolAutoAbility ? "Off" : ""),
-                    var66.mining.qolAutoMine || var66.mining.qolAutoAbility,
+                    (mm.qolAutoMine ? "Auto mine" : "") + (mm.qolAutoMine && mm.qolAutoAbility ? " + " : "") + (mm.qolAutoAbility ? "Auto ability" : "") + (!mm.qolAutoMine && !mm.qolAutoAbility ? "Off" : ""),
+                    mm.qolAutoMine || mm.qolAutoAbility,
                     var27,
                     var3x -> MiningPage.mineQol(this, var1, var3x, var66)
                 )

@@ -745,6 +745,7 @@ public final class Forager {
                                     break;
                                 case CHOP:
                                     Chopper.chop(var0, var3, var4);
+                                    ApproachPlanner.precompute(var0, var3);
                                     break;
                                 case THROW:
                                     AxeThrow.throwAxe(var0, var3, var4);

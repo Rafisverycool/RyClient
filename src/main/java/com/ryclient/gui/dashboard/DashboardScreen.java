@@ -239,19 +239,24 @@ public class DashboardScreen extends Screen {
                 () -> v.mobEsp, () -> v.mobEsp = !v.mobEsp, () -> this.espOpen = !this.espOpen, "esp mobs highlight tracers"),
             feature("Item Changer", "Make held items look like something else.", "swap",
                 () -> v.itemChanger, () -> v.itemChanger = !v.itemChanger,
-                () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand")
+                () -> this.minecraft.gui.setScreen(new ItemChangerScreen(this)), "item look model swap hand"),
+            feature("OPSEC mode", "Silences everything: no RyClient chat, no log files, no trackers on screen.", "shield",
+                () -> v.opsec, () -> v.opsec = !v.opsec, null, "opsec stealth hide quiet silent chat logs trackers streamer"),
+            feature("Profit tracker", "Coins/h from your purse plus trees/h, crops/h, blocks/h, shards/h on the HUD.", "chart",
+                () -> v.rateTracker, () -> v.rateTracker = !v.rateTracker, null, "profit tracker rates trees per hour coins crops blocks shards hud"),
+            feature("Chat messages", "RyClient's status and debug messages in chat.", "chat",
+                () -> v.chatMessages, () -> v.chatMessages = !v.chatMessages, null, "chat messages debug logs spam"),
+            feature("Debug log files", "Writes what macros do to ryclient/logs (for bug reports).", "folder",
+                () -> v.fileLogs, () -> v.fileLogs = !v.fileLogs, null, "debug logs files log"),
+            feature("Freecam", "Fly the camera around while your player stays put (/h freecam).", "eye",
+                com.ryclient.visuals.Freecam::on, () -> com.ryclient.visuals.Freecam.toggle(this.minecraft), null, "freecam free camera spectate fly"),
+            feature("Picture-in-picture", "Small always-on-top window to watch a macro (/h pip).", "layers",
+                com.ryclient.visuals.Pip::on, () -> com.ryclient.visuals.Pip.toggle(this.minecraft), null, "pip picture in picture window small always on top")
         );
         ModConfig mc = ModConfig.get();
+        // one Mining entry opens the whole page (custom blocks, nuker, QoL... are folds on it, and still searchable)
         List<Entry> mining = List.of(
-            section("Overview", "Mining mode, hotkey and session stats.", "pick", 2, 0, Tabs.Tab.MINING, "mining miner mithril mode hotkey stats excavator fossil glacite"),
-            section("Custom blocks", "Choose blocks and set their priority.", "box", 2, 2, null, "blocks wheat crops priority ores gemstone"),
-            section("Nuker & aim", "Preview the break order and adjust targeting.", "target", 2, 6, null, "meteor nuker nuke bps rotations aim preview delay packet shape filter smash flatten whitelist blacklist highlights animation"),
-            section("Tick gliding", "Adjust tick timing and instant mining.", "bolt", 2, 5, null, "glide insta timing"),
-            section("Movement", "Walking, range and travel options.", "rotate", 2, 7, null, "walk vein range travel etherwarp plots wheat"),
-            section("Mithril", "Ore priority and titanium.", "layers", 2, 1, null, "mithril titanium"),
-            section("Commissions", "Tasks and claim settings.", "clip", 2, 3, null, "commissions tasks"),
-            section("Routes", "Waypoints and route editor.", "pin", 2, 4, null, "route waypoint"),
-            section("Mining QoL", "Automatic mining and abilities.", "spark", 2, 8, null, "qol auto mine ability")
+            section("Mining", "Mining mode, blocks, nuker, movement and QoL.", "pick", 2, 0, Tabs.Tab.MINING, "mining miner mithril mode hotkey stats excavator fossil glacite blocks nuker qol")
         );
         List<Quick> miningQuick = mc == null ? List.of() : List.of(
             quick("Walk to next vein", () -> mc.mining.walk, () -> mc.mining.walk = !mc.mining.walk),
@@ -265,30 +270,38 @@ public class DashboardScreen extends Screen {
             quick("Foraging: walk to more trees while nuking", () -> mc.forage.nukeMove, () -> mc.forage.nukeMove = !mc.forage.nukeMove),
             quick("Hunting: always crouched", () -> mc.hunt.alwaysCrouched, () -> mc.hunt.alwaysCrouched = !mc.hunt.alwaysCrouched)
         );
-        // mining lives under Skills now: its sections first, then the other skill pages
+        // Skills: Mining, Fishing, Foraging, Hunting
         List<Entry> skillEntries = new ArrayList<>(mining);
         skillEntries.add(page(Tabs.Tab.FISHING));
         skillEntries.add(page(Tabs.Tab.FORAGING));
+        skillEntries.add(page(Tabs.Tab.FARMING));
         skillEntries.add(page(Tabs.Tab.HUNTING));
         List<Quick> skillQuicks = new ArrayList<>(miningQuick);
         skillQuicks.addAll(skillsQuick);
         List<Cat> cats = new ArrayList<>();
         List<Cat> rest = List.of(
             new Cat("Combat", "sword", "Mobs, dungeons and fighting", List.of(page(Tabs.Tab.COMBAT), page(Tabs.Tab.DUNGEONS)), combatQuick),
-            new Cat("Skills", "tree", "Mining, fishing, foraging and hunting", skillEntries, skillQuicks),
+            new Cat("Skills", "tree", "Mining, fishing, foraging, farming and hunting", skillEntries, skillQuicks),
             new Cat("Visuals", "eye", "How the game looks", visuals, Tabs.Tab.VISUALS),
-            new Cat("Bazaar", "coin", "Money makers and flips", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT), page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
+            new Cat("Bazaar", "coin", "Money makers and flips", List.of(page(Tabs.Tab.ALTAR), page(Tabs.Tab.CRAFT),
+                feature("Book combiner", "Open an anvil (or /h books): merges matching enchanted books.", "box",
+                    () -> ModConfig.get().books.auto, () -> { ModConfig.get().books.auto = !ModConfig.get().books.auto; ModConfig.get().save(); },
+                    () -> com.ryclient.bazaar.BookCombiner.start(this.minecraft), "book combine combiner anvil enchanted books merge"),
+                page(Tabs.Tab.BAZAAR_UNLOCKER), page(Tabs.Tab.STATS))),
             new Cat("Tools", "wrench", "Keys, recordings and schedules", List.of(page(Tabs.Tab.KEYS), page(Tabs.Tab.RECORDER), page(Tabs.Tab.SCHEDULER), page(Tabs.Tab.NPCS))),
             new Cat("Misc", "spark", "Small extras", List.of(discord(),
                 feature("Storage Search", "Search box on ender chest and backpack menus; matches light up (Ctrl+F).", "search",
                     () -> RyClient.config().misc.storageSearch, () -> RyClient.config().misc.storageSearch = !RyClient.config().misc.storageSearch,
                     () -> Tabs.open(Tabs.Tab.MISC, RyClient.macro()), "storage search ender chest backpack find ctrl f"),
+                feature("Carnival shootout", "Hold the dart gun: shoots diamond zombies, lamps, then the rest.", "target",
+                    () -> ModConfig.get().carnival.on, () -> { ModConfig.get().carnival.on = !ModConfig.get().carnival.on; ModConfig.get().save(); },
+                    null, "carnival cowboy shootout dart tokens"),
                 page(Tabs.Tab.RIFT)), Tabs.Tab.MISC),
             new Cat("Settings", "gear", "Rotations, failsafes and the GUI", List.of(page(Tabs.Tab.SETTINGS), page(Tabs.Tab.ROTATIONS), page(Tabs.Tab.FAILSAFES)))
         );
         // "Modules": every module page with its switch, in sidebar order
         List<Entry> all = new ArrayList<>();
-        for (Tabs.Tab t : new Tabs.Tab[]{Tabs.Tab.COMBAT, Tabs.Tab.DUNGEONS, Tabs.Tab.MINING, Tabs.Tab.FISHING, Tabs.Tab.FORAGING,
+        for (Tabs.Tab t : new Tabs.Tab[]{Tabs.Tab.COMBAT, Tabs.Tab.DUNGEONS, Tabs.Tab.MINING, Tabs.Tab.FISHING, Tabs.Tab.FORAGING, Tabs.Tab.FARMING,
             Tabs.Tab.HUNTING, Tabs.Tab.VISUALS, Tabs.Tab.ALTAR, Tabs.Tab.CRAFT, Tabs.Tab.BAZAAR_UNLOCKER, Tabs.Tab.STATS, Tabs.Tab.KEYS,
             Tabs.Tab.RECORDER, Tabs.Tab.SCHEDULER, Tabs.Tab.NPCS, Tabs.Tab.MISC, Tabs.Tab.RIFT}) {
             all.add(page(t));
@@ -507,7 +520,6 @@ public class DashboardScreen extends Screen {
                 }
             }
             for(int kind=0;kind<GROUPS.length;kind++){
-                if(kind==2)continue; // Already linked in the Mining category.
                 var names=SkillsScreen.sectionNames(kind);
                 for(int i=0;i<names.size();i++){
                     String label=names.get(i);

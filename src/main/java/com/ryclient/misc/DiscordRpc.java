@@ -200,7 +200,7 @@ public final class DiscordRpc {
 
     private static void say(String s) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§b[RyClient] §f" + s));
+        if (mc.player != null && com.ryclient.altar.macro.AltarMacro.chatAllowed()) mc.player.sendSystemMessage(Component.literal("§b[RyClient] §f" + s));
     }
 
     /** One framed connection to Discord: op and length as little-endian ints, then JSON. */

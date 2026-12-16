@@ -19,6 +19,7 @@ public final class Hud {
 
     public static void draw(GuiGraphicsExtractor var0, Minecraft var1) {
         if (var1.player != null) {
+            com.ryclient.misc.Rates.card(var0, var1);
             Font var2 = var1.font;
             ArrayList var3 = new ArrayList();
             long var5 = System.currentTimeMillis();
@@ -51,6 +52,8 @@ public final class Hud {
             if (NpcFinder.running()) {
                 var3.add(NpcFinder.status());
             }
+
+            var3.addAll(com.ryclient.misc.Rates.lines());
 
             if (Scheduler.running()) {
                 var3.add("Schedule " + Scheduler.status());

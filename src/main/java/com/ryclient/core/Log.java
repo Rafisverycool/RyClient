@@ -86,6 +86,10 @@ public final class Log {
     }
 
     public static synchronized void log(String var0, String var1) {
+        var cfg = com.ryclient.RyClient.config();
+        if (cfg != null && cfg.visuals != null && (cfg.visuals.opsec || !cfg.visuals.fileLogs)) {
+            return;
+        }
         BufferedWriter var2 = out();
         if (var2 != null) {
             try {

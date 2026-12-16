@@ -65,6 +65,20 @@ public final class Icons {
         PATHS.put("chevronRight", "M0 0m9 18 6-6-6-6");
         PATHS.put("folder", "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z");
         PATHS.put("type", "M12 4v16M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6");
+        PATHS.put("gem", "M6 3h12l4 6-10 12L2 9zM2 9h20M12 21 8 9l4-6 4 6-4 12");
+        PATHS.put("cube", "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8");
+        PATHS.put("hourglass", "M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2");
+        PATHS.put("crosshair", "M12 2v4M12 18v4M2 12h4M18 12h4M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0");
+        PATHS.put("volume", "M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14");
+        PATHS.put("route", "M3 19a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15");
+        PATHS.put("octagon", "M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM8 12h8");
+        PATHS.put("axe", "M14 12 4 22M15 3l6 6-3 3c-2 0-4-1-5-2s-2-3-2-5z");
+        PATHS.put("skull", "M8 21h8M12 17v4M5 10a7 7 0 1 1 14 0c0 3-2 5-3 6H8c-1-1-3-3-3-6zM9 11h.01M15 11h.01");
+        PATHS.put("bell", "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0");
+        PATHS.put("arrow", "M5 12h14M13 6l6 6-6 6");
+        PATHS.put("shovel", "M2 22l7-7M9 15l-2-2 7-7h4v4l-7 7z");
+        PATHS.put("brain", "M12 5a3 3 0 0 0-6 1 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 2zM12 5a3 3 0 0 1 6 1 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 2z");
+        PATHS.put("hand", "M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15");
     }
 
     private Icons() {
@@ -79,17 +93,22 @@ public final class Icons {
     public static String forSection(String section) {
         String s = section.toLowerCase(java.util.Locale.ROOT);
         String[][] map = {
-            {"overview", "home"}, {"speed", "bolt"}, {"feel", "spark"}, {"learn", "trend"}, {"blatant", "flame"},
-            {"walk", "pin"}, {"moving", "pin"}, {"movement", "pin"}, {"etherwarp", "swap"}, {"travel", "layers"},
-            {"rotation", "rotate"}, {"route", "pin"}, {"tree", "tree"}, {"throw", "target"}, {"stop", "shield"},
-            {"fish", "fish"}, {"combat", "sword"}, {"fight", "sword"}, {"mob", "target"}, {"catch", "target"},
-            {"safety", "shield"}, {"hud", "grid"}, {"sound", "chat"}, {"helper", "wrench"}, {"mudworm", "scan"},
-            {"lushlilac", "sun"}, {"when one", "bolt"}, {"you", "eye"}, {"macro", "gear"}, {"server", "box"},
-            {"player", "eye"}, {"chat", "chat"}, {"storage", "box"}, {"wardrobe", "folder"}, {"loadout", "layers"},
-            {"leap", "door"}, {"equipment", "shield"}, {"pet", "spark"}, {"esp", "eye"}, {"m7", "flame"},
-            {"nuker", "target"}, {"glide", "trend"}, {"commission", "tag"}, {"block", "box"}, {"list", "box"},
-            {"mithril", "pick"}, {"gemstone", "pick"}, {"mining", "pick"}, {"ore", "pick"}, {"vein", "pick"},
-            {"stat", "chart"}, {"key", "key"}, {"time", "clock"}, {"excavator", "pick"}, {"selected", "check"},
+            // specific names first (the first match wins)
+            {"overview", "home"}, {"mithril", "gem"}, {"custom block", "cube"}, {"tick glid", "hourglass"},
+            {"nuker", "crosshair"}, {"mining qol", "spark"}, {"mining mode", "pick"}, {"excavator", "shovel"},
+            {"commission", "clip"}, {"route", "route"}, {"self-learning", "brain"}, {"learn", "brain"},
+            {"etherwarp", "swap"}, {"travel", "layers"}, {"rotation", "rotate"}, {"throw", "axe"},
+            {"selected tree", "check"}, {"tree", "tree"}, {"stopping", "octagon"}, {"stop", "octagon"},
+            {"which mobs", "skull"}, {"mobs", "skull"}, {"mob", "skull"}, {"fighting", "sword"}, {"fight", "sword"},
+            {"combat", "sword"}, {"catch", "hand"}, {"helper", "wrench"}, {"sound", "volume"}, {"hud", "grid"},
+            {"safety", "shield"}, {"when one", "bell"}, {"fish", "fish"}, {"mudworm", "scan"}, {"lushlilac", "sun"},
+            {"speed", "bolt"}, {"feel", "spark"}, {"blatant", "flame"}, {"walk", "arrow"}, {"moving", "arrow"},
+            {"movement", "arrow"}, {"you", "eye"}, {"macro", "gear"}, {"server", "box"}, {"player", "eye"},
+            {"chat", "chat"}, {"storage", "box"}, {"wardrobe", "folder"}, {"loadout", "layers"}, {"leap", "door"},
+            {"equipment", "shield"}, {"pet", "spark"}, {"esp", "eye"}, {"m7", "flame"}, {"glide", "hourglass"},
+            {"block", "cube"}, {"list", "box"}, {"gemstone", "gem"}, {"mining", "pick"}, {"ore", "pick"},
+            {"vein", "pick"}, {"stat", "chart"}, {"key", "key"}, {"time", "clock"}, {"selected", "check"},
+            {"bottom bar", "grid"}, {"other", "gear"}, {"pattern", "layers"}, {"angle", "rotate"}, {"credit", "spark"}, {"row", "swap"},
             {"custom", "wrench"}, {"auto", "rotate"}};
         for (String[] m : map) {
             if (s.contains(m[0])) {

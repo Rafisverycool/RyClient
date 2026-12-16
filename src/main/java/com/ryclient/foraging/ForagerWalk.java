@@ -129,6 +129,11 @@ public final class ForagerWalk {
      * nearest the player: the near side of the tree.
      */
     static BlockPos approachLand(Minecraft mc, LocalPlayer p, BlockPos spot) {
+        // best of the ground spots all round the tree (worked out while chopping the last one)
+        BlockPos planned = ApproachPlanner.best(mc, p, spot);
+        if (planned != null && ForagerWalk.standable(mc, p, Vec3.atBottomCenterOf(planned.above())) && solidGround(mc, planned)) {
+            return planned;
+        }
         Vec3 eye = p.getEyePosition();
         ArrayList<Forager.Spot> cands = new ArrayList<>();
         for (int dx = -5; dx <= 5; dx++) {
@@ -175,7 +180,7 @@ public final class ForagerWalk {
         Vec3 at = p.position();
         double d = at.distanceTo(to);
         long now = System.currentTimeMillis();
-        if (d < (to.y - at.y >= 2.0 ? 4.0 : 6.0) || now - closeWarpAt < 3000L || now - warpedAt < 3000L || !Safety.mayWarpClose()
+        if (d < (to.y - at.y >= 1.0 ? 3.5 : 5.0) || now - closeWarpAt < 1500L || now - warpedAt < 1500L || !Safety.mayWarpClose()
             || !com.ryclient.pathfinding.travel.TravelModes.allows(com.ryclient.pathfinding.travel.TravelModes.Module.FORAGING, com.ryclient.pathfinding.travel.TravelModes.Mode.ETHER)
             || com.ryclient.hunting.HuntWarps.etherSlot(p) < 0 || com.ryclient.pathfinding.LobbySwap.lowMana()
             || com.ryclient.pathfinding.route.NoAbilityZones.blocked(at)
@@ -191,22 +196,34 @@ public final class ForagerWalk {
         if (gets) {
             double len = 0.0;
             int ups = 0;
+            int drops = 0;
             Vec3 last = at;
             for (BlockPos b : path) {
                 Vec3 v = Vec3.atBottomCenterOf(b);
                 len += Math.hypot(v.x - last.x, v.z - last.z);
                 ups += v.y - last.y > 0.9 ? 1 : 0;
+                drops += last.y - v.y > 2.5 ? 1 : 0;
                 last = v;
             }
             double straight = Math.hypot(to.x - at.x, to.z - at.z);
-            if (ups < 2 && rise < 2.0 && len + ups * com.ryclient.pathfinding.PathSearch.jumpCost(1.0) < straight + 4.0) {
-                return false; // hardly longer than straight there: walking is quicker than a warp
+            // walk only smooth ground: no jumps, no big drops, barely a detour. Anything rough is a warp, then the
+            // walker (and its AOTV hops) does the smooth last few blocks
+            if (ups == 0 && drops == 0 && rise < 1.0 && len < straight + 2.0) {
+                return false;
             }
-            why = String.format(java.util.Locale.ROOT, "%.0f blocks to walk, %d jumps", len, ups);
+            why = String.format(java.util.Locale.ROOT, "%.0f blocks to walk, %d jumps, %d drops", len, ups, drops);
         }
         BlockPos land = closeLand(mc, p, to);
         if (land == null) {
-            return false;
+            // no "real ground" near the spot (it's up on a branch or a mushroom block): warp onto the block the stand
+            // spot is on. It used to give up silently here and walk under the tree for 13 s
+            BlockPos under = BlockPos.containing(to.x, to.y - 0.5, to.z);
+            if (com.ryclient.hunting.HuntEther.landing(mc, under) && !Forager.tree.contains(under)) {
+                land = under;
+            } else {
+                Log.log("forager", "something in the way to %s (%s) but nowhere to warp onto there", Log.p(Forager.spot), why);
+                return false;
+            }
         }
         closeWarpAt = now;
         Log.log("forager", "something in the way to %s (%.0f blocks, %s): etherwarping to %s", Log.p(Forager.spot), d, why, Log.p(land));
@@ -264,9 +281,10 @@ public final class ForagerWalk {
         }
         // a stand spot 3+ blocks up: keep checking every second on the way (it checked once, at a moment it
         // couldn't warp, then jumped all the way round the outside instead of warping straight up)
-        boolean climb = Forager.spot.getY() - p.getY() >= 2.0; // two blocks up is already worth a warp
+        boolean climb = Forager.spot.getY() - p.getY() >= 1.0; // one block up already: warp rather than jump
         long nowMs = System.currentTimeMillis();
-        if (Forager.spot.equals(checkedSpot) && !(climb && nowMs - checkedAt > 1000L)) {
+        // look again every second on the way, not once per spot: the ground ahead may turn rough
+        if (Forager.spot.equals(checkedSpot) && nowMs - checkedAt <= 1000L) {
             return false;
         }
         if (!p.onGround()) {
@@ -285,7 +303,7 @@ public final class ForagerWalk {
             && Math.abs(to.y - p.getY()) <= 1.5 && com.ryclient.pathfinding.AotvTravel.clearLine(mc.level, p.position(), to)) {
             return false;
         }
-        if (dTo <= 10.0 || climb && dTo <= 40.0) {
+        if (dTo <= 14.0 || climb && dTo <= 40.0) {
             return closeWarp(mc, p, to);
         }
         if (Forager.perched
@@ -855,6 +873,15 @@ public final class ForagerWalk {
             trunkZ /= Forager.foot.size();
         }
         double var7 = Forager.cfg().jump && !base ? ForagerJumps.jumpHeight(var1) : 0.0;
+        // trunk mined out: the middle of the tree is open now, and the branches are all round it. Stand in it
+        // (it stayed out at the edge and reached, then walked round for the far side's logs)
+        boolean trunkGone = !Forager.trunk.isEmpty();
+        for (BlockPos t : Forager.trunk) {
+            if (Forager.level.getBlockState(t).is(net.minecraft.tags.BlockTags.LOGS)) {
+                trunkGone = false;
+                break;
+            }
+        }
 
         for (int var9 = -4; var9 <= 4; var9++) {
             for (int var10 = -4; var10 <= 4; var10++) {
@@ -871,7 +898,12 @@ public final class ForagerWalk {
                             double fromTrunk = Math.hypot(var13.x - trunkX, var13.z - trunkZ);
                             boolean sameLevel = Math.abs(var13.y - var4.y) <= 1.0;
                             // up on a ledge/branch already: staying at this height may be further from the trunk
-                            var18 += Math.max(0.0, fromTrunk - (sameLevel ? 6.0 : 4.0)) * (sameLevel ? 3.0 : 6.0);
+                            if (trunkGone) {
+                                // trunk gone: pull in toward the middle (within ~1.5 blocks of it)
+                                var18 += Math.max(0.0, fromTrunk - 1.5) * 2.5;
+                            } else {
+                                var18 += Math.max(0.0, fromTrunk - (sameLevel ? 6.0 : 4.0)) * (sameLevel ? 3.0 : 6.0);
+                            }
                             // going down costs a lot more than across: it dropped to the ground, then had to jump
                             // (or warp) all the way back up for the next logs
                             if (var13.y < var4.y - 1.0 && !base) {

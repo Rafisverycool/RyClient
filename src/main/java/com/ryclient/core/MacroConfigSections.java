@@ -65,6 +65,14 @@ public abstract class MacroConfigSections {
 
     public static class VisualsCfg {
         public boolean packDisabler = false;
+        /** Profit / rates tracker on the HUD. */
+        public boolean rateTracker = false;
+        /** RyClient's messages in chat. */
+        public boolean chatMessages = true;
+        /** Debug log files (ryclient/logs). */
+        public boolean fileLogs = true;
+        /** OPSEC mode: no RyClient chat, no logs, no trackers (overrides the three above). */
+        public boolean opsec = false;
         public boolean fullbright = false;
         public int font = 0;
         public boolean vignette = true;

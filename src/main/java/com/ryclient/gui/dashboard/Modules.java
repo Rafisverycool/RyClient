@@ -68,6 +68,10 @@ public final class Modules {
                 Miner.stop(mc, "Mining module turned off.");
                 MiningQol.stop(mc);
             }
+            case FARMING -> {
+                com.ryclient.farming.PestDestroyer.stop(mc, null);
+                com.ryclient.farming.Farmer.stop(mc, "Farming module turned off.");
+            }
             case FORAGING -> Forager.stop(mc, "Foraging module turned off.");
             case HUNTING -> {
                 Hunter.stop(mc, "Hunting module turned off.");

@@ -403,7 +403,10 @@ public final class AirGo {
             case RISE -> {
                 // no need to go any higher: a clear line to the target means dive straight at it, and being above all
                 // the ground on the way means cruise on, instead of climbing to the full cruising height first
-                if (!p.onGround() && pos.distanceTo(target) < 140.0 && TeleportRay.lineClear(mc.level, p, pos, target)) {
+                // from the ground too: it used to climb first anyway, then aim back down at the target and bump its
+                // head on leaves on the way up. The check is at feet and head height, so leaves in the way count
+                if (pos.distanceTo(target) < 140.0 && TeleportRay.lineClear(mc.level, p, pos, target)) {
+                    Log.log("airgo", "clear line to target from %s: no climb, straight there", Log.p(p.blockPosition()));
                     phase = Phase.DIVE;
                     riseAim = null;
                     return;
@@ -1093,6 +1096,11 @@ public final class AirGo {
         int ether = com.ryclient.hunting.HuntWarps.etherSlot(p);
         int mana = com.ryclient.hunting.Hunter.mana();
         if (ether < 0 || com.ryclient.pathfinding.LobbySwap.lowMana() || mana >= 0 && mana < 120) {
+            return false;
+        }
+        // falling (mid-air after an AOTV hop): the aim can't settle before you've dropped 8+ blocks and it gave up
+        // ("fell while aiming") three times in a row, then dived. Only line up from the ground or a near-still hover
+        if (!p.onGround() && p.getDeltaMovement().y < -0.2) {
             return false;
         }
         BlockPos goalLand = targetBlock.below();

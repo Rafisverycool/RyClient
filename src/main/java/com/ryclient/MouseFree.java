@@ -35,9 +35,12 @@ public final class MouseFree {
             release(mc);
             freedForMacro = true;
         }
-        if (!running && wasRunning && freedForMacro) {
+        // macro stopped: grab the mouse back, whether the macro let go of it or you did (the release key) while it
+        // ran. Only in the game window with no menu open; tabbed out it grabs once you click back in (vanilla)
+        if (!running && wasRunning && (freedForMacro || RyClient.mouseFree)) {
             freedForMacro = false;
-            if (mc.isWindowActive() && mc.gui.screen() == null && !RyClient.mouseFree && !m.isMouseGrabbed()) {
+            RyClient.mouseFree = false;
+            if (mc.isWindowActive() && mc.gui.screen() == null && !m.isMouseGrabbed()) {
                 m.grabMouse();
             }
         }
