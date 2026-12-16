@@ -35,8 +35,8 @@ public class BreakScreen extends Screen {
         super.extractRenderState(var1, var2, var3, var4);
         String var5 = "Scheduler";
         String var6 = Scheduler.status();
-        var1.text(this.font, var5, (this.width - this.font.width(var5)) / 2, this.height / 2 - 24, -724230, true);
-        var1.text(this.font, var6, (this.width - this.font.width(var6)) / 2, this.height / 2 - 8, -6382936, true);
+        var1.text(this.font, var5, (this.width - this.font.width(var5)) / 2, this.height / 2 - 24, -724230, false);
+        var1.text(this.font, var6, (this.width - this.font.width(var6)) / 2, this.height / 2 - 8, -6382936, false);
     }
 
     @Override

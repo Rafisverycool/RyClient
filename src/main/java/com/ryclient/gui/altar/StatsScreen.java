@@ -101,13 +101,13 @@ public class StatsScreen extends BrowserScreen {
     protected void extractPage(GuiGraphicsExtractor var1, int var2, int var3, float var4) {
         MacroConfig.Stats var5 = this.cfg().stats;
         GuiUtil.roundedRect(var1, this.left + 4, this.top + 4, this.w - 8, 22, 6, Theme.header());
-        var1.text(this.font, "Stats", this.left + 12, this.top + 11, Theme.accent(), true);
+        var1.text(this.font, "Stats", this.left + 12, this.top + 11, Theme.accent(), false);
         String var6 = this.resetLabel();
         int var7 = this.font.width(var6) + 16;
         int var8 = this.left + this.w - 10 - var7;
         boolean var9 = var2 >= var8 && var2 < var8 + var7 && var3 >= this.top + 6 && var3 < this.top + 24;
         GuiUtil.roundedRect(var1, var8, this.top + 7, var7, 16, 6, this.resetArmed ? -1059037088 : (var9 ? Theme.accent(85) : 687865855));
-        var1.text(this.font, var6, var8 + 8, this.top + 11, -724230, true);
+        var1.text(this.font, var6, var8 + 8, this.top + 11, -724230, false);
         double var10 = this.macro.lifetimeAltarProfit();
         double var12 = var5.craftProfit();
         double var14 = var10 + var12;
@@ -126,7 +126,7 @@ public class StatsScreen extends BrowserScreen {
         for (int var22 = 0; var22 < var18.length; var22++) {
             int var23 = this.left + 12 + var22 * (var21 + var20);
             GuiUtil.roundedRect(var1, var23, var19, var21, 40, 7, 419430399);
-            var1.text(this.font, var18[var22][0], var23 + 8, var19 + 7, -5198146, true);
+            var1.text(this.font, var18[var22][0], var23 + 8, var19 + 7, -5198146, false);
             boolean var24 = var22 != 1;
             boolean var25 = var18[var22][1].startsWith("-") && var18[var22][1].length() > 1;
             int var26 = !var24 ? -724230 : (var25 ? -1863536 : -8070750);
@@ -134,12 +134,12 @@ public class StatsScreen extends BrowserScreen {
             var27.pushMatrix();
             var27.translate(var23 + 8, var19 + 20);
             var27.scale(1.5F, 1.5F);
-            var1.text(this.font, this.font.plainSubstrByWidth(var18[var22][1], (int)((var21 - 12) / 1.5F)), 0, 0, var26, true);
+            var1.text(this.font, this.font.plainSubstrByWidth(var18[var22][1], (int)((var21 - 12) / 1.5F)), 0, 0, var26, false);
             var27.popMatrix();
         }
 
         int var41 = var19 + 52;
-        var1.text(this.font, "CRAFTED ITEMS", this.left + 12, var41, Theme.accent(), true);
+        var1.text(this.font, "CRAFTED ITEMS", this.left + 12, var41, Theme.accent(), false);
         int[] var42 = new int[]{
             this.left + 12,
             this.left + this.w - 12 - 320,
@@ -153,9 +153,9 @@ public class StatsScreen extends BrowserScreen {
 
         for (int var45 = 0; var45 < var43.length; var45++) {
             if (var45 == 0) {
-                var1.text(this.font, var43[var45], var42[0] + 20, var44, -5198146, true);
+                var1.text(this.font, var43[var45], var42[0] + 20, var44, -5198146, false);
             } else {
-                var1.text(this.font, var43[var45], var42[var45 + 1] - this.font.width(var43[var45]), var44, -5198146, true);
+                var1.text(this.font, var43[var45], var42[var45 + 1] - this.font.width(var43[var45]), var44, -5198146, false);
             }
         }
 
@@ -165,7 +165,7 @@ public class StatsScreen extends BrowserScreen {
         int var28 = this.top + this.h - 10;
         this.scroll = Math.min(this.scroll, Math.max(0, var46.size() * 20 - (var28 - var47)));
         if (var46.isEmpty()) {
-            var1.text(this.font, "Nothing crafted yet. Start Craft mode and it shows up here.", this.left + 12, var47 + 4, -5198146, true);
+            var1.text(this.font, "Nothing crafted yet. Start Craft mode and it shows up here.", this.left + 12, var47 + 4, -5198146, false);
         }
 
         var1.enableScissor(this.left + 6, var47, this.left + this.w - 6, var28);
@@ -181,16 +181,16 @@ public class StatsScreen extends BrowserScreen {
 
                 var1.item(ItemIcons.get((String)var31.getKey()), var42[0], var29 + 2);
                 String var34 = var32.name != null ? var32.name : BazaarCatalog.pretty((String)var31.getKey());
-                var1.text(this.font, this.font.plainSubstrByWidth(var34, var42[1] - var42[0] - 90), var42[0] + 20, var29 + 6, -724230, true);
+                var1.text(this.font, this.font.plainSubstrByWidth(var34, var42[1] - var42[0] - 90), var42[0] + 20, var29 + 6, -724230, false);
                 String var35 = String.format(Locale.ROOT, "%,d", var32.crafted);
-                var1.text(this.font, var35, var42[2] - this.font.width(var35), var29 + 6, -724230, true);
+                var1.text(this.font, var35, var42[2] - this.font.width(var35), var29 + 6, -724230, false);
                 String var36 = DragonCalc.coins(var32.spent);
                 String var37 = DragonCalc.coins(var32.earned);
-                var1.text(this.font, var36, var42[3] - this.font.width(var36), var29 + 6, -5198146, true);
-                var1.text(this.font, var37, var42[4] - this.font.width(var37), var29 + 6, -5198146, true);
+                var1.text(this.font, var36, var42[3] - this.font.width(var36), var29 + 6, -5198146, false);
+                var1.text(this.font, var37, var42[4] - this.font.width(var37), var29 + 6, -5198146, false);
                 double var38 = var32.earned - var32.spent;
                 String var40 = DragonCalc.signed(var38);
-                var1.text(this.font, var40, var42[5] - this.font.width(var40), var29 + 6, var38 >= 0.0 ? -8070750 : -1863536, true);
+                var1.text(this.font, var40, var42[5] - this.font.width(var40), var29 + 6, var38 >= 0.0 ? -8070750 : -1863536, false);
             }
 
             var29 += 20;

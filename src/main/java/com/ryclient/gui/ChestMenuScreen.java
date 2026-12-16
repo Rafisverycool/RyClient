@@ -257,7 +257,7 @@ public abstract class ChestMenuScreen extends Screen {
 
     private void drawBar(GuiGraphicsExtractor var1, int var2, int var3) {
         String var4 = this.original.getString();
-        var1.text(this.font, this.original, (this.width - this.font.width(var4)) / 2, 10, -724230, true);
+        var1.text(this.font, this.original, (this.width - this.font.width(var4)) / 2, 10, -724230, false);
         ArrayList<int[]> var5 = new ArrayList<>();
 
         for (Slot var7 : this.chest()) {

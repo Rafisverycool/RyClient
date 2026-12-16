@@ -146,32 +146,92 @@ public final class Rates {
                 rows.add(new String[]{"Trees", fmt(TREES.got) + "  (" + fmt((long) (TREES.got * 3_600_000.0 / Math.max(1, TREES.activeMs))) + "/h)"});
             }
         }
-        int h = 52 + rows.size() * 11 + 6;
-        com.ryclient.gui.GuiUtil.roundedRect(g, x, y, w, h, 8, 0xC0101014);
-        com.ryclient.gui.GuiUtil.roundedRect(g, x, y, 3, h, 1, accent | 0xFF000000);
-        // icon in a circle
-        int cx = x + 10;
-        int cy = y + 8;
-        com.ryclient.gui.GuiUtil.roundedRect(g, cx, cy, 26, 26, 13, 0xFF24242C);
-        com.ryclient.gui.GuiUtil.roundedRect(g, cx + 1, cy + 1, 24, 24, 12, 0xFF18181E);
-        if (t != null) {
-            com.ryclient.gui.GuiUtil.item(g, t.icon(), cx + 5, cy + 5, 16.0F);
-        } else {
-            com.ryclient.gui.GuiUtil.item(g, com.ryclient.gui.GuiUtil.COINS, cx + 5, cy + 5, 16.0F);
+        // plain, game-like card: item + name, gold profit with its rate, then "what · per hour" lines
+        long now = System.nanoTime();
+        float dt = lastFrame == 0L ? 1.0F : Math.min(0.1F, (now - lastFrame) / 1.0E9F);
+        lastFrame = now;
+        if (coins && profit > lastProfit && lastProfit != Long.MIN_VALUE) {
+            gainFlash = 1.0F;
         }
-        boolean on = t != null && t.running.getAsBoolean();
-        g.text(f, t != null ? t.name : "Session", cx + 32, cy + 4, 0xFFFFFFFF, false);
-        g.text(f, on ? "Running" : "Stopped", cx + 32, cy + 15, on ? 0xFF6EE07A : 0xFF8A8A96, false);
-        // profit, big
-        String p = coins ? (profit >= 0 ? "+" : "") + fmt(profit) + " coins" : "Coins: no purse";
-        g.text(f, p, x + 10, y + 40, profit >= 0 ? 0xFFF5C451 : 0xFFE0605A, true);
-        int ry = y + 54;
-        for (String[] r : rows) {
-            g.text(f, r[0], x + 10, ry, 0xFF9A9AA6, false);
-            g.text(f, r[1], x + w - 8 - f.width(r[1]), ry, 0xFFE8E8EE, false);
-            ry += 11;
+        lastProfit = coins ? profit : Long.MIN_VALUE;
+        shownProfit += (profit - shownProfit) * Math.min(1.0, dt * 6.0);
+        if (Math.abs(profit - shownProfit) < 1.0) {
+            shownProfit = profit;
+        }
+        gainFlash = Math.max(0.0F, gainFlash - dt * 1.2F);
+
+        // just what matters: profit and its rate (raw counts like logs cut were noise)
+        List<String[]> lines = new ArrayList<>();
+        long cms = System.currentTimeMillis() - sessionStart;
+        String rate = coins && cms > 60_000 ? fmt((long) (profit * 3_600_000.0 / cms)) + "/h" : "";
+
+        com.ryclient.gui.GuiFont.active = true;
+        try {
+            int pad = 5;
+            boolean on = t != null && t.running.getAsBoolean();
+            String name = t != null ? t.name : "Session";
+            String clock = clockS(ms);
+            boolean up = profit >= 0;
+            String big = coins ? (up ? "+" : "") + fmt(Math.round(shownProfit)) : "no purse";
+            int bigW = (int) Math.ceil(f.width(big) * 1.25F);
+            w = Math.max(14 + f.width(name) + 10 + f.width(clock), 13 + bigW + (rate.isEmpty() ? 0 : 6 + f.width(rate)));
+            for (String[] l : lines) {
+                w = Math.max(w, f.width(l[0]) + 10 + f.width(l[1]) + (l[2].isEmpty() ? 0 : 6 + f.width(l[2])));
+            }
+            w += 2 * pad;
+            int linesTop = y + 30;
+            int h = lines.isEmpty() ? 28 : linesTop - y + (lines.size() - 1) * 10 + 8 + pad;
+
+            com.ryclient.gui.GuiUtil.roundedRect(g, x, y, w, h, 3, com.ryclient.gui.Theme.frame() & 0x00FFFFFF | 0xE0000000);
+            int lx = x + pad;
+
+            // header: the module's own item, its name in the theme colour, the clock
+            com.ryclient.gui.GuiUtil.item(g, t != null ? t.icon() : sessionIcon(), lx - 1, y + pad - 2, 11.0F);
+            g.text(f, name, lx + 13, y + pad, on ? accent | 0xFF000000 : 0xFFB4B8C2, false);
+            g.text(f, t == null || on ? clock : "paused", x + w - pad - f.width(t == null || on ? clock : "paused"), y + pad, 0xFF8C919C, false);
+
+            // profit in SkyBlock gold, a short shine when coins come in
+            int pc = !coins ? 0xFF8C919C : (up ? com.ryclient.gui.Ui.blend(0xFFFFB933, 0xFFFFF1C9, gainFlash) : 0xFFFF6E6E);
+            com.ryclient.gui.GuiUtil.item(g, com.ryclient.gui.GuiUtil.COINS, lx - 1, y + 15, 10.0F);
+            var pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(lx + 12, y + 15);
+            pose.scale(1.25F, 1.25F);
+            g.text(f, big, 0, 0, pc, false);
+            pose.popMatrix();
+            if (!rate.isEmpty()) {
+                g.text(f, rate, x + w - pad - f.width(rate), y + 17, 0xFF8C919C, false);
+            }
+
+            int ry = linesTop;
+            for (String[] l : lines) {
+                g.text(f, l[0], lx, ry, 0xFF8C919C, false);
+                int rx = x + w - pad;
+                if (!l[2].isEmpty()) {
+                    rx -= f.width(l[2]);
+                    g.text(f, l[2], rx, ry, 0xFF8C919C, false);
+                    rx -= 6;
+                }
+                g.text(f, l[1], rx - f.width(l[1]), ry, 0xFFECEEF2, false);
+                ry += 10;
+            }
+        } finally {
+            com.ryclient.gui.GuiFont.active = false;
         }
     }
+
+    private static long lastFrame;
+    private static net.minecraft.world.item.ItemStack sessionIcon;
+
+    private static net.minecraft.world.item.ItemStack sessionIcon() {
+        if (sessionIcon == null) {
+            sessionIcon = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CLOCK);
+        }
+        return sessionIcon;
+    }
+    private static long lastProfit = Long.MIN_VALUE;
+    private static double shownProfit;
+    private static float gainFlash;
 
     private static String cap(String s) {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);

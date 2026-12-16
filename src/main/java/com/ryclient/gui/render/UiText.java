@@ -34,7 +34,27 @@ public final class UiText {
     }
 
     /** Width of one character in GUI pixels, or NaN when the game's font should measure it. */
+    /** Symbols the UI fonts don't have, drawn as RyClient's own icons so they match the text instead of falling back to the game's pixel font. */
+    static String symbol(int cp) {
+        return switch (cp) {
+            case 0x25BE, 0x25BC -> "chevronDown";
+            case 0x25B4, 0x25B2 -> "chevronUp";
+            case 0x25B8, 0x25BA, 0x203A -> "chevronRight";
+            case 0x2713, 0x2714 -> "check";
+            case 0x26A0 -> "warn";
+            case 0x25CF -> "dotFill";
+            case 0x25CB -> "rec";
+            case 0x25A0 -> "squareFill";
+            case 0x2605 -> "starFill";
+            case 0x27F3, 0x21BB -> "rotate";
+            default -> null;
+        };
+    }
+
     public static float advance(int cp, Style style) {
+        if (symbol(cp) != null && UiFonts.current() != null) {
+            return UiFonts.size() + 1.0F;
+        }
         TtfFont f = UiFonts.current();
         if (f == null || !f.has(cp)) {
             return Float.NaN;
@@ -87,6 +107,14 @@ public final class UiText {
             TextColor tc = st.getColor();
             int col = tc == null ? color : color & 0xFF000000 | tc.getValue() & 0xFFFFFF;
             boolean bold = st.isBold();
+            String icon = symbol(c.cp());
+            if (icon != null) {
+                // sized to the text, sitting on its baseline; the 1/r pose makes these device pixels
+                int sz = Math.round(em * 0.95F);
+                Icons.draw(g, icon, Math.round(pen), base - Math.round(em * 0.78F), Math.max(4, sz), col);
+                pen += (UiFonts.size() + 1.0F) * r;
+                continue;
+            }
             if (!f.has(c.cp())) {
                 String s = new String(Character.toChars(c.cp()));
                 fallbacks.add(new Fallback(s, Math.round(pen / r), col));

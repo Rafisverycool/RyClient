@@ -258,7 +258,7 @@ public abstract class SkillScreenBase extends BrowserScreen {
         var1.pose().pushMatrix();
         var1.pose().translate(this.cx + 12, var4 + 8);
         var1.pose().scale(1.5F, 1.5F);
-        var1.text(this.font, "⚠ " + var2, 0, 0, -46518, true);
+        var1.text(this.font, "⚠ " + var2, 0, 0, -46518, false);
         var1.pose().popMatrix();
         int var7 = var4 + 28;
 

@@ -314,7 +314,7 @@ public class LeapScreen extends Screen {
         this.y0 = (this.height - var8) / 2;
         if (this.menu != null && var5.stream().allMatch(Objects::isNull)) {
             String var21 = "Waiting for teammates...";
-            var1.text(this.font, var21, (this.width - this.font.width(var21)) / 2, this.height / 2 - 4, -6382936, true);
+            var1.text(this.font, var21, (this.width - this.font.width(var21)) / 2, this.height / 2 - 4, -6382936, false);
         } else {
             int var9 = (int)this.lx(var2);
             int var10 = (int)this.ly(var3);
@@ -356,7 +356,7 @@ public class LeapScreen extends Screen {
             if (this.dropFor >= 0) {
                 var1.nextStratum();
                 int[] var22 = this.dropBox(this.dropFor);
-                GuiUtil.roundedPanel(var1, var22[0], var22[1], var22[2], var22[3], 8, -266857448, 1090519039);
+                GuiUtil.roundedPanel(var1, var22[0], var22[1], var22[2], var22[3], 8, (com.ryclient.gui.Theme.surfRgb(0.094F) | 0xF0000000), 1090519039);
                 String var23 = cfg().leapOrder.get(this.dropFor);
 
                 for (int var24 = 0; var24 < CLASSES.length; var24++) {
